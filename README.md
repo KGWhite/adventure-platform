@@ -58,7 +58,7 @@ Adventure Platform (`adventure-platform`) 是一個**實體 RPG 遊戲平台／�
   - **大螢幕待機時也顯示完整資訊**：冒險者先看大螢幕再決定，所以待機畫面不再只是等待：商店顯示完整商品一覽（價格、數值、階級需求），公會顯示委託告示板，Boss 關顯示 Boss 數值與行動卡技能組合表，狀態查詢顯示各等級的功績門檻與解鎖技能（`GET /api/v1/status/levels`）。
   - **大螢幕與手機同步**：冒險者可能只看大螢幕，商店大螢幕刷卡後顯示金幣與完整商品陳列（含鎖定原因），店員點選商品時同步放大；公會大螢幕顯示與櫃台手機相同的狀態、裝備與委託；按「下一位」或「換卡」時大螢幕回到待機（`shop.scanned`、`shop.item_previewed`、`guild.scanned`、`station.cleared`）。
   - **相機刷卡**：各崗位統一使用 `useQrScanner`，優先用瀏覽器內建 `BarcodeDetector`（Android Chrome），不支援時（iPhone Safari、桌機）改用 jsQR 解碼；切換崗位會釋放前一個崗位的相機與 NFC。
-  - **NFC 刷卡（Android Chrome）**：公會、商店、Boss 身分辨識與狀態崗位都可用 Web NFC 讀冒險者卡（卡片需寫入 `adventure://player/<憑證>` 的 NDEF 文字或網址記錄），讀到一張卡後自動停止感應；Boss 戰鬥中的行動卡也可用 NFC。iPhone 瀏覽器不支援 Web NFC，只能刷 QR。
+  - **NFC 刷卡（Android Chrome）**：公會、商店、Boss 身分辨識與狀態崗位都可用 Web NFC 讀冒險者卡（卡片需寫入 `https://<網域>/c/player/<憑證>` 的 NDEF 網址記錄），讀到一張卡後自動停止感應；Boss 戰鬥中的行動卡也可用 NFC。iPhone 瀏覽器不支援 Web NFC，只能刷 QR。
   - **權限**：會改變遊戲狀態的世界節點端點（戰鬥、商店、公會、任務、裝備）改為僅限 `STAFF` 或 `ADMIN`；`/guild`、`/actor/*` 需登入；`/status` 與所有 `/display/*` 維持公開。
 - **已完成：Rank Up 階級晉升**：
   - **晉升流程**：功績達到下一階級門檻後，工作人員在公會櫃台送出申請，由 `ADMIN` 或勾選「公會管理員」的工作人員核准或退回；有審核權限的人可在櫃台一步完成。一次升一階，功績不扣除，同一位冒險者只能有一筆待審申請，退回後可立即重新申請。
@@ -69,6 +69,10 @@ Adventure Platform (`adventure-platform`) 是一個**實體 RPG 遊戲平台／�
   - **任務管理 `/admin/quests`**：新增、編輯與開關公會委託（目標 Boss、擊敗次數、金幣與功績報酬、階級限制）；儲存後公會大螢幕的告示板立即更新。關閉接取後，已接取的冒險者仍可完成並領獎。
   - **獎勵設定 `/admin/rewards`**：設定每次擊敗 Boss 發放的金幣與功績，從下一場戰鬥開始生效。
   - **Seed 不覆蓋任務**：既有任務不再於 API 啟動時被重設。
+- **已完成：卡片網址格式**：
+  - NFC 與 QR Code 內容改為一般網址：冒險者卡 `https://<網域>/c/player/<憑證>`、行動卡 `https://<網域>/c/action/<卡片值>`。iPhone 與 Android 都能開啟；手機直接開啟時只顯示卡片說明，遊戲中的掃描仍在各崗位進行。
+  - 卡片只在自己的網站有效，正式與測試環境的卡片不會混用。舊的 `adventure://` 卡片仍可掃描。
+  - `/admin/credentials` 可複製每張冒險者卡與行動卡的網址。
 - **下一步候選**：
   - 晉升 Boss 戰。
 
@@ -173,6 +177,7 @@ Adventure Platform (`adventure-platform`) 是一個**實體 RPG 遊戲平台／�
 | `/user/quests` | `USER` | 公會委託告示欄（唯讀）：讀取 `GET /api/v1/quests` 顯示任務與金幣／功績報酬，並提示前往 `/guild` 掃卡接取與領獎 |
 | `/user/rewards` | `USER` | 公會獎勵兌換所：功績兌換獎勵（Coming soon 整備中） |
 | `/admin` | `ADMIN` | 公會管理控制台：總覽數據卡片、冒險者名冊、階級門檻清單、憑證管理、工作人員、任務管理、晉升審核與獎勵設定 |
+| `/c/player/:value`、`/c/action/:value` | 公開 | **卡片網址**：手機直接開啟 NFC 或 QR 卡片時顯示的說明頁，不讀取冒險者資料 |
 | `/status` | 公開 / 現場 | **冒險者狀態終端 (Status Terminal)**：給小朋友自助刷 ID 卡的平板／大螢幕畫面，待機時顯示各等級解鎖的技能，顯示等級徽章、升級進度、技能卡牆（已學會／未解鎖），升級後播放 LEVEL UP 演出；20 秒無操作回到待機 |
 | `/staff` | `STAFF`、`ADMIN` | **工作人員總控台 (Staff Console)**：一支手機扮演所有崗位，上方崗位切換列（公會、商店、Boss、狀態），切換時大螢幕 `/display` 同步切換；各崗位保留畫面狀態（進行中的 Boss 戰不中斷），內建測試卡，兼作統一測試入口 |
 | `/guild` | `STAFF`、`ADMIN` | **公會實體終端機 (Guild Terminal)**：平板/Kiosk 終端，QR 或 NFC 掃卡、檢視冒險者狀態、接取委託、任務完成領獎結算、階級晉升申請與審核、裝備與卸下裝備 |
@@ -408,9 +413,10 @@ cp .env.example .env
 | :--- | :--- | :--- |
 | `SEED_DEMO_DATA` | `true`：建立測試帳號與測試卡，登入頁顯示一鍵代入按鈕 | `false`（未設定時也是 `false`） |
 | `ADMIN_USERNAME` / `ADMIN_PASSWORD` | 可留空 | 必填（密碼至少 8 個字元）。僅在資料庫沒有任何 `ADMIN` 帳號時用來建立第一位管理員 |
+| `CARD_BASE_URL` | 可留空：使用目前開啟的網址 | 正式網域，例如 `https://adventure.example.com`。會寫在每張實體卡片上，大量製卡前請先確定 |
 | `JWT_SECRET`、`POSTGRES_PASSWORD` | 可用範例值 | 必須換成自己的隨機值；範例值公開在原始碼中 |
 
-> 變更 `SEED_DEMO_DATA` 後需以 `docker compose up --build` 重新建置 Web 映像檔。曾以測試資料啟動過的資料庫會保留測試帳號，正式環境請使用全新的資料庫。
+> 變更 `SEED_DEMO_DATA` 或 `CARD_BASE_URL` 後需以 `docker compose up --build` 重新建置 Web 映像檔。曾以測試資料啟動過的資料庫會保留測試帳號，正式環境請使用全新的資料庫。
 
 ### 2. 產生開發用 TLS 憑證
 

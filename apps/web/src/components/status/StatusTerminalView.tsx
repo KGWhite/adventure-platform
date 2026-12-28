@@ -4,7 +4,7 @@ import { useLevelGuide } from '../../hooks/useLevelGuide.js';
 import { useQrScanner } from '../../hooks/useQrScanner.js';
 import type { StatusScanResponse } from '../../types/progression.js';
 import { playScanFeedback } from '../../utils/scanFeedback.js';
-import { WRONG_CARD_FOR_IDENTITY, parseScanPayload } from '../../utils/scanPayload.js';
+import { identityCardProblem, parseScanPayload } from '../../utils/scanPayload.js';
 import { StatusScreen } from './StatusScreen.js';
 import { NOTICE_MS, STATUS_DEMO_CARDS, useStatusPresenter } from './statusPresenter.js';
 import './StatusTerminalView.css';
@@ -52,8 +52,9 @@ export function StatusTerminalView() {
 
   const handlePayload = (raw: string) => {
     const payload = parseScanPayload(raw);
-    if (payload.kind === 'card') {
-      showNotice(WRONG_CARD_FOR_IDENTITY);
+    const problem = identityCardProblem(payload);
+    if (problem) {
+      showNotice(problem);
       return;
     }
     scanCard(payload.value);

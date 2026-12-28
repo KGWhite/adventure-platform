@@ -96,7 +96,7 @@ Represents physical or digital identification tokens assigned to adventurers.
   - *Phase 1 Focus*: Leverages `CredentialType.QRCODE` as the static carrier printed on physical Adventure Cards, resolved by Camera-based Scanners.
   - *1:N Player-to-Credential Mapping*: Supports token rotation, revocation of lost cards, and multi-credential binding without mutating the underlying adventurer profile.
   - *Future NFC Upgrade*: An adventurer starting with a QR card can subsequently register an `NFC` token under the same profile, allowing both credentials to resolve to the same character without profile migration.
-  - *Stateless Token Rule*: `value` stores only a static token (e.g. `adventure://player/{token}`); dynamic state (HP, gold, merit) is strictly persisted in server domain tables.
+  - *Stateless Token Rule*: `value` stores only a static token (the last part of the card link `https://<site>/c/player/{token}`); dynamic state (HP, gold, merit) is strictly persisted in server domain tables.
 
 ### Quest (`quests` table)
 Represents a task or mission available to adventurers in the game world.
@@ -241,7 +241,7 @@ Immutable audit record of a gold purchase.
 ### ActionCard (`action_cards` table)
 A shared venue action card — "what am I doing", as opposed to `Credential` — "who am I". Not owned by any adventurer.
 - `id`: Unique identifier (CUID)
-- `value`: Unique token printed on the physical carrier (QR `adventure://card/<value>` or NFC NDEF record), e.g. `card-fire-001`
+- `value`: Unique token printed on the physical carrier (QR code or NFC URI record `https://<site>/c/action/<value>`), e.g. `card-fire-001`
 - `type`: Enum `ActionCardType` (`STRIKE`, `FIRE`, `WATER`, `WIND`)
 - `label`: Optional printed label for on-site identification
 - `enabled`: Availability toggle
@@ -382,10 +382,10 @@ The platform implements a lightweight token-based authentication mechanism desig
 - App icon: guild crest logo (`public/favicon.svg`) with `any` (192 / 512) and `maskable` (512) manifest icons, plus `apple-touch-icon-180x180.png` for iOS home screens.
 
 ### Known Limitations & Scope Discipline
-- **Quest Workflow**: Acceptance, boss-defeat progress, and reward claiming are implemented through `PlayerQuest` at `/guild`. Admin quest management UI and `QuestCompletion` review are not implemented. `/user/quests` is a read-only quest list.
+- **Quest Workflow**: Acceptance, boss-defeat progress, and reward claiming are implemented through `PlayerQuest` at `/guild`. Admins manage quests at `/admin/quests`. `QuestCompletion` review is not implemented. `/user/quests` is a read-only quest list.
 - **Guild Merit Ledger**: Battle victories and quest claims write `MeritLedger` entries and increment the cached `AdventurerProfile.merit`.
 - **Levels vs Ranks**: Levels rise automatically with merit and unlock battle skills; ranks still require promotion review. Physical skill card handout is not tracked.
-- **Promotions**: `PromotionRequest` model exists; promotion eligibility checking and admin review approval workflows are scheduled for future phases. **No automatic rank-up logic exists.**
+- **Promotions**: Staff submit and admins or guild managers review promotions at `/guild`; admins also at `/admin/promotions`. **No automatic rank-up logic exists.** There is no promotion boss battle yet.
 - **Rewards**: `Reward` model exists as an extensible schema skeleton; reward fulfillment, physical dispenser triggers, and animation playback are deliberately not implemented in this phase.
 - **Shop & Equipment**: One shop (`shop-01`) sells weapons and armor; equipping happens at purchase time or at `/guild`. Selling back, consumables, stock limits, quest-unlocked items and admin item management are not implemented. Battle reward items (e.g. `Black Knight Medal`) are not added to the inventory.
 - **Hardware Integration**: QR Codes are scanned with the device camera in the browser (`/guild`, `/actor/boss`, `/actor/shop/:shopId`) or entered manually. `/actor/boss` card mode can also read NFC tags through Web NFC (Chrome on Android only). No RFID readers, USB / Bluetooth NFC readers or native drivers exist yet.

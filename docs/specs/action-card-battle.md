@@ -162,11 +162,11 @@ interface BattleState {
 
 | 載體 | 內容 |
 |---|---|
-| QR Code | `adventure://card/<value>`，例如 `adventure://card/card-fire-001` |
-| NFC（NDEF） | 單一 Text 或 URI record，內容同上 |
+| QR Code | `https://<網域>/c/action/<value>`，例如 `https://adventure.example.com/c/action/card-fire-001` |
+| NFC（NDEF） | 單一 URI record，內容同上 |
 | 手動模式 | 直接送出 seed 卡片值 |
 
-- 前端解析規則：`adventure://player/` 開頭為身分卡，`adventure://card/` 開頭為行動卡。卡片模式下讀到身分卡會提示「這是冒險者卡，請刷行動卡」；身分掃描時讀到行動卡則反過來提示。
+- 前端解析規則：`/c/player/` 網址為身分卡，`/c/action/` 網址為行動卡；網域與本站（或 `CARD_BASE_URL`）不同時拒絕並顯示卡片所屬網域。舊格式 `adventure://player/`、`adventure://card/` 仍可讀取。卡片模式下讀到身分卡會提示「這是冒險者卡，請刷行動卡」；身分掃描時讀到行動卡則反過來提示。
 - 不帶前綴的純文字值沿用現狀：身分掃描時視為 `credentialValue`，卡片模式下視為 `cardValue`。
 
 ## 6. API

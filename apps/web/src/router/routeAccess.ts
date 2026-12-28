@@ -1,7 +1,8 @@
 import type { Role } from '../types/auth.js';
 
-// Big screens and the /status kiosk are read-only and need no login
-export const isPublicPath = (path: string) => path.startsWith('/display') || path.startsWith('/status');
+// Big screens, the /status kiosk and card links (/c/...) are read-only and need no login
+export const isPublicPath = (path: string) =>
+  path.startsWith('/display') || path.startsWith('/status') || path.startsWith('/c/');
 
 // World node controls that change game state: STAFF or ADMIN only
 export const isStaffPath = (path: string) =>

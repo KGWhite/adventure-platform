@@ -13,8 +13,8 @@ import type {
 import { apiFetch } from '../../utils/apiFetch.js';
 import { playScanFeedback } from '../../utils/scanFeedback.js';
 import {
-  WRONG_CARD_FOR_ACTION,
-  WRONG_CARD_FOR_IDENTITY,
+  actionCardProblem,
+  identityCardProblem,
   parseScanPayload,
 } from '../../utils/scanPayload.js';
 import './BossActorView.css';
@@ -152,8 +152,9 @@ export function BossActorView({ nodeId, embedded = false, active = true }: BossA
 
   const handleIdentityPayload = (raw: string) => {
     const payload = parseScanPayload(raw);
-    if (payload.kind === 'card') {
-      setErrorMsg(WRONG_CARD_FOR_IDENTITY);
+    const problem = identityCardProblem(payload);
+    if (problem) {
+      setErrorMsg(problem);
       return;
     }
     setCredentialInput(payload.value);
@@ -261,8 +262,9 @@ export function BossActorView({ nodeId, embedded = false, active = true }: BossA
 
   const handleCardPayload = (raw: string) => {
     const payload = parseScanPayload(raw);
-    if (payload.kind === 'player') {
-      setErrorMsg(WRONG_CARD_FOR_ACTION);
+    const problem = actionCardProblem(payload);
+    if (problem) {
+      setErrorMsg(problem);
       return;
     }
     playCard(payload.value);

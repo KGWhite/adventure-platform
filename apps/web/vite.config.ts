@@ -2,6 +2,12 @@ import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
+// Written on physical cards, so a typo must stop the build
+const cardBaseUrl = process.env.VITE_CARD_BASE_URL?.trim();
+if (cardBaseUrl && !/^https:\/\/[^/]+\/?$/.test(cardBaseUrl)) {
+  throw new Error(`VITE_CARD_BASE_URL must look like https://example.com, got "${cardBaseUrl}"`);
+}
+
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [

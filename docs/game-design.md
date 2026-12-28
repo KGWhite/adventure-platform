@@ -93,7 +93,7 @@ Scanner (抽象介面)
 **第一階段嚴禁將完整的玩家狀態資料編碼寫入 QR Code 中。**
 
 - **QR Code 內容**：僅包含唯一憑證代碼或 Token，例如：
-  `adventure://player/{credentialToken}` 或 `cuid_cl9xyz...`
+  `https://{網域}/c/player/{credentialToken}` 或 `cuid_cl9xyz...`
 - **嚴格禁止包含**：
   - 金幣（Gold）
   - 功績（Merit）
@@ -496,7 +496,7 @@ $$\text{Adventure ID (QR)} + \text{Actor Device} + \text{Game Server} + \text{Wo
 
 ### 12.1 已確認方向 (Confirmed Directions)
 - [x] **實體互動核心**：Adventure ID（實體識別）、Actor Device（真人控制）、Display Node（現實世界呈現）、Game Server（規則裁決）。
-- [x] **第一階段憑證技術**：QR Code 實體卡片為主；Android Chrome 可選用 NFC 卡（卡片寫入與 QR 相同的 `adventure://player/…` 內容），iPhone 瀏覽器不支援 Web NFC，仍以 QR 為準。
+- [x] **第一階段憑證技術**：QR Code 實體卡片為主；Android Chrome 可選用 NFC 卡（卡片寫入與 QR 相同的 `https://<網域>/c/player/…` 網址），iPhone 瀏覽器不支援 Web NFC，仍以 QR 為準。
 - [x] **憑證與身分解耦**：QR Code 僅是 Credential Carrier，遊戲核心只識別 Player Identity。
 - [x] **控制與呈現分離**：Actor Device = Control，Display Node = Presentation。
 - [x] **通訊協定架構**：Command 採 REST API，即時狀態與動畫推播採 WebSocket。
