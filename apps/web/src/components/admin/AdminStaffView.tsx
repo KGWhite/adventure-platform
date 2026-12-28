@@ -2,12 +2,15 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
+import Checkbox from '@mui/material/Checkbox';
 import Dialog from '@mui/material/Dialog';
 import DialogActions from '@mui/material/DialogActions';
 import DialogContent from '@mui/material/DialogContent';
 import DialogTitle from '@mui/material/DialogTitle';
+import FormControlLabel from '@mui/material/FormControlLabel';
 import Paper from '@mui/material/Paper';
 import Stack from '@mui/material/Stack';
+import Switch from '@mui/material/Switch';
 import Table from '@mui/material/Table';
 import TableBody from '@mui/material/TableBody';
 import TableCell from '@mui/material/TableCell';
@@ -23,6 +26,7 @@ const MIN_PASSWORD_LENGTH = 8;
 interface StaffAccount {
   id: string;
   username: string;
+  isGuildManager: boolean;
   createdAt: string;
 }
 
@@ -38,8 +42,11 @@ export function AdminStaffView({ apiUrl, token }: AdminStaffViewProps) {
   const [createOpen, setCreateOpen] = useState(false);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [isGuildManager, setIsGuildManager] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [updatingId, setUpdatingId] = useState<string | null>(null);
+  const [updateError, setUpdateError] = useState<string | null>(null);
   const [createdName, setCreatedName] = useState<string | null>(null);
 
   const loadStaff = useCallback(async () => {
@@ -62,6 +69,7 @@ export function AdminStaffView({ apiUrl, token }: AdminStaffViewProps) {
   const openCreate = () => {
     setUsername('');
     setPassword('');
+    setIsGuildManager(false);
     setCreateError(null);
     setCreatedName(null);
     setCreateOpen(true);
@@ -85,7 +93,7 @@ export function AdminStaffView({ apiUrl, token }: AdminStaffViewProps) {
       const res = await fetch(`${apiUrl}/api/v1/users/staff`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ username: name, password }),
+        body: JSON.stringify({ username: name, password, isGuildManager }),
       });
       if (res.status === 409) throw new Error(`帳號「${name}」已經有人使用`);
       if (!res.ok) throw new Error(`建立失敗 (HTTP ${res.status})`);
@@ -97,6 +105,24 @@ export function AdminStaffView({ apiUrl, token }: AdminStaffViewProps) {
       setCreateError(err instanceof Error ? err.message : '建立失敗');
     } finally {
       setIsSubmitting(false);
+    }
+  };
+
+  const handleManagerChange = async (account: StaffAccount, next: boolean) => {
+    setUpdatingId(account.id);
+    setUpdateError(null);
+    try {
+      const res = await fetch(`${apiUrl}/api/v1/users/staff/${account.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ isGuildManager: next }),
+      });
+      if (!res.ok) throw new Error(`更新「${account.username}」失敗 (HTTP ${res.status})`);
+      await loadStaff();
+    } catch (err) {
+      setUpdateError(err instanceof Error ? err.message : '更新失敗');
+    } finally {
+      setUpdatingId(null);
     }
   };
 
@@ -124,6 +150,12 @@ export function AdminStaffView({ apiUrl, token }: AdminStaffViewProps) {
         </Alert>
       )}
 
+      {updateError && (
+        <Alert severity="error" onClose={() => setUpdateError(null)} sx={{ mb: 2 }}>
+          {updateError}
+        </Alert>
+      )}
+
       {loadError ? (
         <ErrorState title="名單載入失敗" message={loadError} onRetry={loadStaff} />
       ) : staff === null ? (
@@ -140,6 +172,7 @@ export function AdminStaffView({ apiUrl, token }: AdminStaffViewProps) {
             <TableHead sx={{ bgcolor: 'rgba(240, 233, 218, 0.6)' }}>
               <TableRow>
                 <TableCell sx={{ fontWeight: 700, color: 'text.secondary', fontSize: '0.95rem' }}>帳號</TableCell>
+                <TableCell sx={{ fontWeight: 700, color: 'text.secondary', fontSize: '0.95rem' }}>公會管理員（可審核晉升）</TableCell>
                 <TableCell sx={{ fontWeight: 700, color: 'text.secondary', fontSize: '0.95rem' }}>建立時間</TableCell>
               </TableRow>
             </TableHead>
@@ -147,6 +180,14 @@ export function AdminStaffView({ apiUrl, token }: AdminStaffViewProps) {
               {staff.map((account) => (
                 <TableRow key={account.id} hover sx={{ '&:last-child td': { border: 0 } }}>
                   <TableCell sx={{ fontWeight: 700 }}>{account.username}</TableCell>
+                  <TableCell>
+                    <Switch
+                      checked={account.isGuildManager}
+                      disabled={updatingId === account.id}
+                      onChange={(e) => handleManagerChange(account, e.target.checked)}
+                      slotProps={{ input: { 'aria-label': `${account.username} 是公會管理員` } }}
+                    />
+                  </TableCell>
                   <TableCell sx={{ color: 'text.secondary' }}>
                     {new Date(account.createdAt).toLocaleDateString()}
                   </TableCell>
@@ -181,6 +222,12 @@ export function AdminStaffView({ apiUrl, token }: AdminStaffViewProps) {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 helperText={`至少 ${MIN_PASSWORD_LENGTH} 個字元，請另外告知工作人員`}
+              />
+              <FormControlLabel
+                control={
+                  <Checkbox checked={isGuildManager} onChange={(e) => setIsGuildManager(e.target.checked)} />
+                }
+                label="公會管理員（可審核晉升）"
               />
             </Stack>
           </DialogContent>

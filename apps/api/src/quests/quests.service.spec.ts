@@ -5,6 +5,7 @@ import { CredentialsModule } from '../credentials/credentials.module.js';
 import { EventsModule } from '../events/events.module.js';
 import { EventsService } from '../events/events.service.js';
 import { InventoryService } from '../inventory/inventory.service.js';
+import { PromotionsService } from '../promotions/promotions.service.js';
 import { ProgressionService } from '../progression/progression.service.js';
 import { PrismaModule } from '../prisma/prisma.module.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -42,6 +43,13 @@ describe('QuestsService (Guild + Quest Vertical Slice)', () => {
         {
           provide: ProgressionService,
           useValue: { syncLevel: vi.fn().mockResolvedValue(null), emitLevelUp: vi.fn() },
+        },
+        {
+          provide: PromotionsService,
+          useValue: {
+            getStatus: vi.fn().mockResolvedValue(null),
+            celebratePending: vi.fn().mockResolvedValue(null),
+          },
         },
         {
           provide: InventoryService,

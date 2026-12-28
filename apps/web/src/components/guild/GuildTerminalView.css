@@ -902,3 +902,41 @@
   flex-direction: column;
   flex: 1;
 }
+
+/* Rank promotion */
+
+.promotion-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin-top: 1.25rem;
+  padding: 1rem;
+  border-radius: 8px;
+  background: rgba(13, 17, 26, 0.6);
+  border: 1px solid rgba(212, 175, 55, 0.4);
+}
+
+.promotion-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.promotion-head > * {
+  white-space: nowrap;
+}
+
+.promotion-hint {
+  margin: 0;
+  color: #cbd5e0;
+  font-size: 0.9rem;
+}
+
+.promotion-actions {
+  display: flex;
+  gap: 0.75rem;
+}
+
+.promotion-actions .action-btn {
+  flex: 1;
+}

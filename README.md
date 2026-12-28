@@ -60,8 +60,14 @@ Adventure Platform (`adventure-platform`) 是一個**實體 RPG 遊戲平台／�
   - **相機刷卡**：各崗位統一使用 `useQrScanner`，優先用瀏覽器內建 `BarcodeDetector`（Android Chrome），不支援時（iPhone Safari、桌機）改用 jsQR 解碼；切換崗位會釋放前一個崗位的相機與 NFC。
   - **NFC 刷卡（Android Chrome）**：公會、商店、Boss 身分辨識與狀態崗位都可用 Web NFC 讀冒險者卡（卡片需寫入 `adventure://player/<憑證>` 的 NDEF 文字或網址記錄），讀到一張卡後自動停止感應；Boss 戰鬥中的行動卡也可用 NFC。iPhone 瀏覽器不支援 Web NFC，只能刷 QR。
   - **權限**：會改變遊戲狀態的世界節點端點（戰鬥、商店、公會、任務、裝備）改為僅限 `STAFF` 或 `ADMIN`；`/guild`、`/actor/*` 需登入；`/status` 與所有 `/display/*` 維持公開。
+- **已完成：Rank Up 階級晉升**：
+  - **晉升流程**：功績達到下一階級門檻後，工作人員在公會櫃台送出申請，由 `ADMIN` 或勾選「公會管理員」的工作人員核准或退回；有審核權限的人可在櫃台一步完成。一次升一階，功績不扣除，同一位冒險者只能有一筆待審申請，退回後可立即重新申請。
+  - **晉升儀式**：核准時公會大螢幕播放晉升演出與新解鎖的商品；在管理後台核准的，於冒險者下次到公會掃卡時播放一次。
+  - **管理後台**：`/admin/promotions` 查詢與審核申請，`/admin/staff` 設定誰是公會管理員。
+  - **階級限制**：接取委託時檢查 `requiredRankId`，階級不足回傳 `409 RANK_REQUIRED`。
 - **下一步候選**：
-  - Rank Up（階級晉升考核）。
+  - 任務與獎勵管理後台。
+  - 晉升 Boss 戰。
 
 ---
 
@@ -110,6 +116,7 @@ Adventure Platform (`adventure-platform`) 是一個**實體 RPG 遊戲平台／�
                                │  ├── AdventurersModule  │
                                │  ├── RanksModule        │
                                │  ├── CredentialsModule  │
+                               │  ├── PromotionsModule   │
                                │  ├── QuestsModule       │
                                │  ├── BossesModule       │
                                │  ├── BattlesModule      │
@@ -140,7 +147,8 @@ Adventure Platform (`adventure-platform`) 是一個**實體 RPG 遊戲平台／�
 
 ### 3. 安全性與權限保護 (Authorization & Protection)
 - **後端防護**：管理員專用 API（如 `GET /api/v1/admin/summary`）受 `RolesGuard` 與 `@Roles(Role.ADMIN)` 保護；`USER` 請求將直接遭到拒絕並回傳 `403 Forbidden`。
-- **管理類寫入端點**：`POST /api/v1/users`、`POST /api/v1/adventurers`、`POST /api/v1/credentials` 同樣僅限 `ADMIN`（未帶 Token 回傳 `401`，`USER` 回傳 `403`）。`POST /api/v1/users` 不接受用戶端指定 `role`，新建帳號一律為 `USER`；工作人員帳號由 `POST /api/v1/users/staff` 建立（一律為 `STAFF`，密碼至少 8 個字元），名單以 `GET /api/v1/users/staff` 查詢，兩者同樣僅限 `ADMIN`。
+- **管理類寫入端點**：`POST /api/v1/users`、`POST /api/v1/adventurers`、`POST /api/v1/credentials` 同樣僅限 `ADMIN`（未帶 Token 回傳 `401`，`USER` 回傳 `403`）。`POST /api/v1/users` 不接受用戶端指定 `role`，新建帳號一律為 `USER`；工作人員帳號由 `POST /api/v1/users/staff` 建立（一律為 `STAFF`，密碼至少 8 個字元），名單以 `GET /api/v1/users/staff` 查詢，「公會管理員」權限以 `PATCH /api/v1/users/staff/:id` 開關（`isGuildManager`，立即生效），三者同樣僅限 `ADMIN`。
+- **晉升審核端點**：`POST /api/v1/promotions` 送出申請僅限 `STAFF` 或 `ADMIN`；核准與退回（`/:id/approve`、`/:id/reject`）僅限 `ADMIN` 或 `isGuildManager` 的 `STAFF`，其他工作人員回傳 `403 GUILD_MANAGER_REQUIRED`；`GET /api/v1/promotions` 僅限 `ADMIN`。
 - **世界節點寫入端點**：會改變遊戲狀態的端點僅限 `STAFF` 或 `ADMIN`（`@StaffOnly()`；未帶 Token 回傳 `401`，`USER` 回傳 `403`）：`POST /battles/scan`、`POST /battles`、`POST /battles/:id/attack`、`POST /battles/:id/cards`、`POST /battles/:id/reward`、`POST /shops/:shopId/scan`、`POST /shops/:shopId/purchases`、`POST /guild/scan`、`POST /player-quests`、`POST /player-quests/:id/claim`、`POST /players/:playerId/equipment`、`DELETE /players/:playerId/equipment/:slot`、`POST /shops/:shopId/preview`、`PUT /stage`、`POST /stage/clear`。`POST /status/scan`、所有 `GET` 查詢端點與即時事件維持公開。
 - **請求驗證**：API 啟用全域 `ValidationPipe`（`whitelist` + `forbidNonWhitelisted` + `transform`），所有 Request Body DTO 以 `class-validator` 宣告規則；缺漏必填欄位或夾帶未宣告欄位一律回傳 `400 Bad Request`。
 - **前端路由守衛**：
@@ -160,10 +168,10 @@ Adventure Platform (`adventure-platform`) 是一個**實體 RPG 遊戲平台／�
 | `/user/profile` | `USER` | 冒險者個人詳細檔案：帳號 ID、階級詳細門檻、綁定憑證清單與登出功能 |
 | `/user/quests` | `USER` | 公會委託告示欄（唯讀）：讀取 `GET /api/v1/quests` 顯示任務與金幣／功績報酬，並提示前往 `/guild` 掃卡接取與領獎 |
 | `/user/rewards` | `USER` | 公會獎勵兌換所：功績兌換獎勵（Coming soon 整備中） |
-| `/admin` | `ADMIN` | 公會管理控制台：總覽數據卡片、冒險者名冊、階級門檻清單、憑證管理，未開放功能清楚標註 Coming soon |
+| `/admin` | `ADMIN` | 公會管理控制台：總覽數據卡片、冒險者名冊、階級門檻清單、憑證管理、工作人員、晉升審核，未開放功能清楚標註 Coming soon |
 | `/status` | 公開 / 現場 | **冒險者狀態終端 (Status Terminal)**：給小朋友自助刷 ID 卡的平板／大螢幕畫面，待機時顯示各等級解鎖的技能，顯示等級徽章、升級進度、技能卡牆（已學會／未解鎖），升級後播放 LEVEL UP 演出；20 秒無操作回到待機 |
 | `/staff` | `STAFF`、`ADMIN` | **工作人員總控台 (Staff Console)**：一支手機扮演所有崗位，上方崗位切換列（公會、商店、Boss、狀態），切換時大螢幕 `/display` 同步切換；各崗位保留畫面狀態（進行中的 Boss 戰不中斷），內建測試卡，兼作統一測試入口 |
-| `/guild` | `STAFF`、`ADMIN` | **公會實體終端機 (Guild Terminal)**：平板/Kiosk 終端，QR 或 NFC 掃卡、檢視冒險者狀態、接取委託、任務完成領獎結算、裝備與卸下裝備 |
+| `/guild` | `STAFF`、`ADMIN` | **公會實體終端機 (Guild Terminal)**：平板/Kiosk 終端，QR 或 NFC 掃卡、檢視冒險者狀態、接取委託、任務完成領獎結算、階級晉升申請與審核、裝備與卸下裝備 |
 | `/actor/boss` | `STAFF`、`ADMIN` | **世界角色終端 (World Actor)**：Boss 操偶師專用，手機單手操作，相機或 NFC 掃卡辨識、發起戰鬥；可切換按鈕攻擊或行動卡攻擊（相機連續掃描、Web NFC、手動卡片） |
 | `/actor/shop/:shopId` | `STAFF`、`ADMIN` | **商店店主終端 (World Actor)**：店主手機以 QR 或 NFC 掃卡（預設 `shop-01`），顯示可購清單與鎖定原因、確認購買並可立即裝備 |
 | `/display` | 公開 / 現場 | **跟隨模式大螢幕 (Follow Display)**：依 `/staff` 目前崗位切換為公會、商店、Boss 或狀態查詢大畫面；未選崗位時顯示「冒險者世界」待機畫面 |
@@ -196,8 +204,9 @@ Adventure Platform (`adventure-platform`) 是一個**實體 RPG 遊戲平台／�
    - `AdminAdventurersView`：冒險者名冊管理，採用標準 MUI Table 排版，支援冒險者詳細資料彈窗與新冒險者登記表單。
    - `AdminRanksView`：完全依據資料庫配置之階級順位、代碼與晉升功績門檻清單。
    - `AdminCredentialsView`：通用憑證抽象管理，支援 QR Code、RFID、NFC 等不同載體登記與狀態管理，不綁定單一硬體技術。
-   - `AdminStaffView`：工作人員帳號名單與建立（`/admin/staff`）。
-   - `AdminComingSoonView`：未開放之後端業務（任務管理、晉升審批、獎勵發放）清楚標註「Coming soon」，避免虛構 CRUD 行為。
+   - `AdminStaffView`：工作人員帳號名單、建立與公會管理員權限（`/admin/staff`）。
+   - `AdminPromotionsView`：晉升申請查詢、核准與退回（`/admin/promotions`）。
+   - `AdminComingSoonView`：未開放之後端業務（任務管理、獎勵發放）清楚標註「Coming soon」，避免虛構 CRUD 行為。
 6. **體驗版面隔離與主題一致性 (`src/layouts/`)**：
    - `UserLayout`：專屬冒險者消費端遊戲化體驗，支援行動優先觸控與底部導覽。
    - `AdminLayout`：專屬公會管理員管理效率體驗，具備側邊抽屜導覽與管理表格。
@@ -238,7 +247,7 @@ Adventure Platform (`adventure-platform`) 是一個**實體 RPG 遊戲平台／�
 ## MVP Game Domain Skeleton & Intended Flow (Phase 4)
 
 
-Phase 4 完成了核心遊戲領域模型的資料庫與領域骨架。其後的 Boss、Guild + Quest 與 Shop + Equipment Vertical Slice 已在此骨架上加入 `PlayerQuest`、`Boss`、`Battle`、`Item`、`Shop`、`ShopItem`、`PlayerItem`、`Purchase` 與任務接取／領獎、商店購買與裝備流程；晉升審核（`PromotionRequest`）與獎勵派發（`Reward`）仍未實作。完整欄位請見 [docs/architecture/domain-model.md](docs/architecture/domain-model.md)。
+Phase 4 完成了核心遊戲領域模型的資料庫與領域骨架。其後的 Boss、Guild + Quest 與 Shop + Equipment Vertical Slice 已在此骨架上加入 `PlayerQuest`、`Boss`、`Battle`、`Item`、`Shop`、`ShopItem`、`PlayerItem`、`Purchase` 與任務接取／領獎、商店購買、裝備與晉升審核（`PromotionRequest`）流程；獎勵派發（`Reward`）仍未實作。完整欄位請見 [docs/architecture/domain-model.md](docs/architecture/domain-model.md)。
 
 ### 1. 預期 MVP 完整遊戲與升遷循環 (Intended MVP Flow)
 
@@ -261,7 +270,7 @@ Phase 4 完成了核心遊戲領域模型的資料庫與領域骨架。其後的
 | **`Quest`** | `id`, `title`, `description`, `objectiveType`, `targetId`, `targetCount`, `rewardGold`, `rewardMerit`, `requiredRankId`, `meritReward`（舊欄位）, `enabled` | 宣告式任務定義（目前僅 `defeat_boss`）。不建立複雜任務類型、遞迴、前置依賴、計時器、地圖或多人協同行為。 |
 | **`QuestCompletion`** | `id`, `questId`, `adventurerId`, `status`, `completedAt`, `approvedAt`, `approvedBy` | 任務完成紀錄與審核狀態（`PENDING` / `APPROVED` / `REJECTED`），為管理員審核流程預留；目前的 Guild 任務流程改用 `PlayerQuest`，未寫入此表。 |
 | **`MeritLedger`** | `id`, `adventurerId`, `amount`, `reason`, `sourceType`, `sourceId`, `createdAt` | **功績帳本模式**：每筆功績變動都寫入不可變帳本以供追溯與稽核；`AdventurerProfile.merit` 是同一交易內同步遞增的餘額快取，不是唯一資料來源。目前寫入來源為 `BATTLE_VICTORY` 與 `QUEST_REWARD`。 |
-| **`PromotionRequest`** | `id`, `adventurerId`, `fromRankId`, `toRankId`, `status`, `reviewedBy`, `reviewedAt` | **嚴格禁止自動升階**：功績累積達標僅代表「具備晉升資格」，必須經由申請並由公會管理員審查核准後方能升階。 |
+| **`PromotionRequest`** | `id`, `adventurerId`, `fromRankId`, `toRankId`, `status`, `requestedBy`, `reviewedBy`, `reviewedAt`, `reviewNote`, `celebratedAt` | **嚴格禁止自動升階**：功績累積達標僅代表「具備晉升資格」，必須經由申請並由公會管理員審查核准後方能升階。 |
 | **`Item` / `Shop` / `ShopItem`** | `Item`: `id`, `name`, `type` (`WEAPON` / `ARMOR`), `attack`, `defense`, `iconKey`；`ShopItem`: `shopId`, `itemId`, `price`, `requiredRankId`, `sortOrder` | 物品定義與商店上架分離：同一物品可在不同商店以不同價格與階級限制販售。目前僅有裝備類物品，無消耗品。 |
 | **`PlayerItem` / `Purchase`** | `PlayerItem`: `playerId`, `itemId`, `equipped`；`Purchase`: `price`, `goldBefore`, `goldAfter`, `requestId` | 背包與裝備狀態合一（每種裝備最多持有一件，每個欄位最多一件 `equipped`）。`Purchase` 為金幣消費稽核紀錄，`requestId` 唯一以保證重送不重複扣款。 |
 | **`ActionCard`** | `id`, `value`, `type` (`STRIKE` / `FIRE` / `WATER` / `WIND`), `label`, `enabled` | 場地共用的實體行動卡（回答「我要做什麼」），與身分用的 `Credential`（回答「我是誰」）分開。技能組合規則以程式常數定義，不建資料表。 |
@@ -302,6 +311,7 @@ adventure-platform/
 │   │       ├── health/           # 健康檢查端點 GET /api/v1/health
 │   │       ├── inventory/        # 冒險者背包、裝備與卸下、裝備數值計算模組
 │   │       ├── prisma/           # PrismaService / PrismaModule
+│   │       ├── promotions/       # 階級晉升申請、審核與晉升儀式模組
 │   │       ├── quests/           # 任務查詢、接取、進度更新與報酬領取模組
 │   │       ├── progression/      # 等級換算、技能解鎖與 /status 掃卡模組
 │   │       ├── ranks/            # 階級模組 (F..S)
@@ -495,14 +505,15 @@ Host Network (Debian 13)
 | **Health API** | [https://localhost/api/v1/health](https://localhost/api/v1/health) | 健康檢查，回傳 `{"status":"ok"}` |
 | **Auth API** | [https://localhost/api/v1/auth/login](https://localhost/api/v1/auth/login) | 登入端點（簽發 JWT） |
 | **Admin API** | [https://localhost/api/v1/admin/summary](https://localhost/api/v1/admin/summary) | 管理員保護端點（僅限 ADMIN，USER 存取回傳 403） |
-| **Staff Accounts API** | `GET`、`POST https://localhost/api/v1/users/staff` | 工作人員帳號名單與建立（僅限 ADMIN） |
+| **Staff Accounts API** | `GET`、`POST https://localhost/api/v1/users/staff` | 工作人員帳號名單與建立；`PATCH /users/staff/:id` 設定公會管理員（僅限 ADMIN） |
+| **Promotions API** | `POST https://localhost/api/v1/promotions` | 送出晉升申請（STAFF、ADMIN）；`/:id/approve`、`/:id/reject` 審核（ADMIN 或公會管理員）；`GET /promotions?status=` 查詢（僅限 ADMIN） |
 | **Ranks API** | [https://localhost/api/v1/ranks](https://localhost/api/v1/ranks) | 查詢所有冒險者階級（F 到 S） |
 | **Adventurers API** | [https://localhost/api/v1/adventurers](https://localhost/api/v1/adventurers) | 查詢冒險者檔案；建立 (`POST`) 僅限 ADMIN |
 | **Credentials API** | [https://localhost/api/v1/credentials](https://localhost/api/v1/credentials) | 查詢冒險者憑證；登記 (`POST`) 僅限 ADMIN |
 | **Quests API** | [https://localhost/api/v1/quests](https://localhost/api/v1/quests) | 查詢公會可用任務清單 |
 | **PlayerQuests API** | `POST https://localhost/api/v1/player-quests` | 接取任務（綁定冒險者憑證與任務）。本列起至 Battles API 的寫入端點僅限 STAFF、ADMIN |
 | **Claim Reward API** | `POST https://localhost/api/v1/player-quests/:id/claim` | 領取任務達成報酬（原子寫入 Gold / Merit） |
-| **Guild Scan API** | `POST https://localhost/api/v1/guild/scan` | 公會終端掃描冒險者憑證，回傳角色狀態與任務 |
+| **Guild Scan API** | `POST https://localhost/api/v1/guild/scan` | 公會終端掃描冒險者憑證，回傳角色狀態、任務與晉升進度 |
 | **Shops API** | `POST https://localhost/api/v1/shops/:shopId/scan`、`/purchases`、`/preview` | 商店掃卡（可購清單與鎖定原因）、購買交易與同步選中商品到大螢幕；`GET /shops/:shopId` 取得商品目錄 |
 | **Inventory API** | `GET https://localhost/api/v1/players/:playerId/inventory` | 冒險者背包與裝備；`POST /players/:playerId/equipment` 裝備、`DELETE /players/:playerId/equipment/:slot` 卸下 |
 | **Bosses API** | [https://localhost/api/v1/bosses](https://localhost/api/v1/bosses) | 查詢世界 Boss 列表與數值 |
@@ -511,7 +522,7 @@ Host Network (Debian 13)
 | **Level Guide API** | [https://localhost/api/v1/status/levels](https://localhost/api/v1/status/levels) | 各等級功績門檻與技能解鎖等級（公開；供狀態查詢與 Boss 待機畫面） |
 | **Status Scan API** | `POST https://localhost/api/v1/status/scan` | `/status` 終端與狀態查詢崗位刷卡：等級進度、已學會與未解鎖技能、NEW 標記（公開；同時推送 `status.viewed`） |
 | **Stage API** | [https://localhost/api/v1/stage](https://localhost/api/v1/stage) | 查詢工作人員目前崗位（公開）；`PUT /stage` 切換崗位並推送 `stage.changed`、`POST /stage/clear` 讓崗位大螢幕回到待機（僅限 STAFF、ADMIN） |
-| **Events WebSocket**| `wss://localhost/ws` | 即時通訊雙向閘道（`player.*`, `battle.*`, `quest.*`, `shop.*`, `equipment.*`, `card.*`, `skill.*`, `adventurer.level_up`, `stage.changed`, `status.viewed`, `guild.scanned`, `station.cleared`） |
+| **Events WebSocket**| `wss://localhost/ws` | 即時通訊雙向閘道（`player.*`, `battle.*`, `quest.*`, `shop.*`, `equipment.*`, `card.*`, `skill.*`, `adventurer.level_up`, `adventurer.rank_up`, `stage.changed`, `status.viewed`, `guild.scanned`, `station.cleared`） |
 | **PostgreSQL** | 內部 `postgres:5432` | 資料庫連接埠（Docker 整合環境僅限內部存取；本機原始碼模式可按需暴露） |
 
 > **瀏覽器自簽憑證警告說明**：本地自簽憑證未經公認 CA 簽署，首次進入瀏覽器會顯示安全警告（如「您的連線不是私人連線」），請點選 **進階** ──► **繼續前往 localhost（不安全）** 即可正常使用。
@@ -535,7 +546,7 @@ PWA 功能（Web App Manifest 安裝、Service Worker 快取）嚴格要求在�
 `prisma db seed` 會建立以下預設資料，API 容器每次啟動也會執行。標示（測試）的帳號、檔案與憑證僅在 `SEED_DEMO_DATA=true` 時建立，且只在不存在時建立：重新啟動不會重設既有帳號的密碼、金幣或功績。要還原測試資料，請重建資料庫。
 - **預設階級**：Rank F、E、D、C、B、A、S（具有升階門檻與排序）。
 - **（測試）管理員**：`username: admin`, 密碼: `admin123`（角色: `ADMIN`）── 登入後進入 `/admin`。
-- **（測試）工作人員**：`username: staff`, 密碼: `staff123`（角色: `STAFF`）── 登入後進入 `/staff`。
+- **（測試）工作人員**：`username: staff`, 密碼: `staff123`（角色: `STAFF`，公會管理員）── 登入後進入 `/staff`。
 - **（測試）冒險者**：`username: adventurer`, 密碼: `adventurer123`（角色: `USER`）── 登入後進入 `/user`。
 - **（測試）冒險者個人檔案**：名稱 `Rookie Adventurer`，預設階級為 `Rank F`。
 - **（測試）Demo 冒險者**：`aria`（Aria）與 `leon`（Leon），密碼同為 `adventurer123`（角色: `USER`）。

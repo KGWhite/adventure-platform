@@ -4,11 +4,12 @@ import { EventsModule } from '../events/events.module.js';
 import { InventoryModule } from '../inventory/inventory.module.js';
 import { ProgressionModule } from '../progression/progression.module.js';
 import { PrismaModule } from '../prisma/prisma.module.js';
+import { PromotionsModule } from '../promotions/promotions.module.js';
 import { QuestsController } from './quests.controller.js';
 import { QuestsService } from './quests.service.js';
 
 @Module({
-  imports: [PrismaModule, CredentialsModule, EventsModule, InventoryModule, ProgressionModule],
+  imports: [PrismaModule, CredentialsModule, EventsModule, InventoryModule, ProgressionModule, PromotionsModule],
   controllers: [QuestsController],
   providers: [QuestsService],
   exports: [QuestsService],

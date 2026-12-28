@@ -1,6 +1,7 @@
 import { IsNotEmpty, IsOptional, IsString } from 'class-validator';
 import type { InventoryView } from '../inventory/inventory.types.js';
 import type { LevelUp } from '../progression/levels.js';
+import type { PromotionStatus, RankSummary, RankUpData } from '../promotions/promotions.types.js';
 
 export type PlayerQuestStatus = 'accepted' | 'completed' | 'claimed';
 
@@ -15,7 +16,8 @@ export interface QuestData {
   rewardGold: number;
   rewardMerit: number;
   enabled: boolean;
-  requiredRankId?: string | null;
+  /** Lowest rank that may accept the quest; null for everyone */
+  requiredRank: RankSummary | null;
 }
 
 export interface PlayerQuestData {
@@ -71,6 +73,10 @@ export interface GuildScanResult {
   activeQuest: PlayerQuestData | null;
   availableQuests: QuestData[];
   inventory: InventoryView | null;
+  /** null for adventurers that are not in the database */
+  promotion: PromotionStatus | null;
+  /** A promotion approved while the adventurer was away, shown once */
+  rankUp: RankUpData | null;
 }
 
 export interface ClaimRewardResult {

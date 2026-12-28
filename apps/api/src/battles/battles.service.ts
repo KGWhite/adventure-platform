@@ -80,6 +80,7 @@ export class BattlesService {
       player: {
         id: player.id,
         name: player.name,
+        rank: player.rank,
         level: levelForMerit(player.merit),
         hp: player.hp,
         maxHp: player.maxHp,
@@ -164,6 +165,7 @@ export class BattlesService {
         id: player.id,
         name: player.name,
         level: battle.playerLevel,
+        rank: player.rank,
         hp: battle.playerHp,
         maxHp: battle.playerMaxHp,
         attack: battle.playerAttack,

@@ -1,3 +1,5 @@
+import type { PromotionStatus, RankUpData } from '../promotions/promotions.types.js';
+
 export type GameEventType =
   | 'player.scanned'
   | 'battle.started'
@@ -16,6 +18,7 @@ export type GameEventType =
   | 'skill.cast'
   | 'skill.fizzled'
   | 'adventurer.level_up'
+  | 'adventurer.rank_up'
   | 'stage.changed'
   | 'status.viewed'
   | 'shop.scanned'
@@ -34,6 +37,7 @@ export interface PlayerScannedData {
   player: {
     id: string;
     name: string;
+    rank: string;
     level: number;
     hp: number;
     maxHp: number;
@@ -49,6 +53,7 @@ export interface BattleStartedData {
     id: string;
     name: string;
     level: number;
+    rank: string;
     hp: number;
     maxHp: number;
     attack: number;
@@ -199,6 +204,11 @@ export interface AdventurerLevelUpData {
   toLevel: number;
   unlockedSkills: { id: string; name: string; cards: string[]; requiredLevel: number }[];
   source: 'BATTLE_VICTORY' | 'QUEST_REWARD';
+}
+
+export interface AdventurerRankUpData extends RankUpData {
+  /** The adventurer's promotion status after ranking up */
+  promotion: PromotionStatus;
 }
 
 export interface StageChangedData {

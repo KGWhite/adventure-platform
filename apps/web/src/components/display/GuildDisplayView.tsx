@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useGameEvents } from '../../hooks/useGameEvents.js';
 import type { GameEvent } from '../../types/battle.js';
 import type { AdventurerLevelUpData } from '../../types/progression.js';
+import type { AdventurerRankUpData } from '../../types/promotion.js';
 import type {
   GuildScanResponse,
   PlayerQuest,
@@ -14,7 +15,7 @@ import { sfx } from '../../utils/audioEffects.js';
 import { SLOT_LABELS, itemIcon, itemStatLabel } from '../../utils/itemIcons.js';
 import './GuildDisplayView.css';
 
-type DisplayState = 'IDLE' | 'COUNTER' | 'ACCEPTED' | 'REWARD' | 'LEVEL_UP';
+type DisplayState = 'IDLE' | 'COUNTER' | 'ACCEPTED' | 'REWARD' | 'LEVEL_UP' | 'RANK_UP';
 
 const IDLE_AFTER_MS = 60_000;
 const SHOWCASE_MS = 6_000;
@@ -33,7 +34,7 @@ function questTarget(quest: Quest) {
 
 // Guild hall big screen: the quest board while idle; once the counter scans
 // a card it mirrors the counter view (status, equipment, quests) and plays
-// quest acceptance, reward and level-up moments.
+// quest acceptance, reward, level-up and rank-up moments.
 export function GuildDisplayView({ nodeId }: { nodeId?: string } = {}) {
   const displayIdMatch = window.location.pathname.match(/^\/display\/([^/]+)/);
   const displayId = nodeId ?? (displayIdMatch ? displayIdMatch[1] : 'guild-01');
@@ -56,12 +57,13 @@ export function GuildDisplayView({ nodeId }: { nodeId?: string } = {}) {
   const [accepted, setAccepted] = useState<QuestAcceptedData | null>(null);
   const [reward, setReward] = useState<QuestRewardClaimedData | null>(null);
   const [levelUp, setLevelUp] = useState<AdventurerLevelUpData | null>(null);
+  const [rankUp, setRankUp] = useState<AdventurerRankUpData | null>(null);
   const [audioEnabled, setAudioEnabled] = useState(true);
 
   const idleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const showcaseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  // A level-up that arrives while the reward is on screen plays right after it
-  const pendingLevelUpRef = useRef<AdventurerLevelUpData | null>(null);
+  // Celebrations that arrive while another one is on screen play right after it
+  const pendingMomentsRef = useRef<(() => void)[]>([]);
 
   useEffect(() => {
     fetch('/api/v1/quests')
@@ -87,7 +89,7 @@ export function GuildDisplayView({ nodeId }: { nodeId?: string } = {}) {
     [idleTimerRef, showcaseTimerRef].forEach((ref) => {
       if (ref.current) clearTimeout(ref.current);
     });
-    pendingLevelUpRef.current = null;
+    pendingMomentsRef.current = [];
     setDisplayState('IDLE');
     setView(null);
   };
@@ -101,17 +103,22 @@ export function GuildDisplayView({ nodeId }: { nodeId?: string } = {}) {
     setDisplayState(state);
     if (showcaseTimerRef.current) clearTimeout(showcaseTimerRef.current);
     showcaseTimerRef.current = setTimeout(() => {
-      const pending = pendingLevelUpRef.current;
-      if (pending) {
-        pendingLevelUpRef.current = null;
-        setLevelUp(pending);
-        sfx.playVictory();
-        showcase('LEVEL_UP');
+      const next = pendingMomentsRef.current.shift();
+      if (next) {
+        next();
       } else {
         setDisplayState(viewRef.current ? 'COUNTER' : 'IDLE');
       }
     }, SHOWCASE_MS);
     scheduleIdle();
+  };
+
+  const celebrate = (moment: () => void) => {
+    if (['REWARD', 'LEVEL_UP', 'RANK_UP'].includes(displayStateRef.current)) {
+      pendingMomentsRef.current.push(moment);
+    } else {
+      moment();
+    }
   };
 
   // Applies a change to the mirrored counter view of the given adventurer
@@ -134,7 +141,7 @@ export function GuildDisplayView({ nodeId }: { nodeId?: string } = {}) {
         // The counter rescans to refresh; only greet a new adventurer
         if (data.player.id !== viewRef.current?.player.id || displayStateRef.current === 'IDLE') {
           if (showcaseTimerRef.current) clearTimeout(showcaseTimerRef.current);
-          pendingLevelUpRef.current = null;
+          pendingMomentsRef.current = [];
           setDisplayState('COUNTER');
           sfx.playScan();
         }
@@ -199,13 +206,26 @@ export function GuildDisplayView({ nodeId }: { nodeId?: string } = {}) {
           ...current,
           player: { ...current.player, level: data.toLevel },
         }));
-        if (displayStateRef.current === 'REWARD') {
-          pendingLevelUpRef.current = data;
-        } else {
+        celebrate(() => {
           setLevelUp(data);
           sfx.playVictory();
           showcase('LEVEL_UP');
-        }
+        });
+        break;
+      }
+
+      case 'adventurer.rank_up': {
+        const data = event.data as AdventurerRankUpData;
+        updateView(data.playerId, (current) => ({
+          ...current,
+          player: { ...current.player, rank: data.toRank.name },
+          promotion: data.promotion,
+        }));
+        celebrate(() => {
+          setRankUp(data);
+          sfx.playVictory();
+          showcase('RANK_UP');
+        });
         break;
       }
 
@@ -241,6 +261,7 @@ export function GuildDisplayView({ nodeId }: { nodeId?: string } = {}) {
 
   const adventurer = view?.player;
   const activeQuest = view?.activeQuest ?? null;
+  const nextRank = view?.promotion?.nextRank ?? null;
 
   return (
     <div className="guild-display-root">
@@ -309,6 +330,13 @@ export function GuildDisplayView({ nodeId }: { nodeId?: string } = {}) {
                 <span>🪙 {adventurer.gold}</span>
                 <span>🎖️ {adventurer.merit}</span>
               </div>
+              {nextRank && (
+                <div className="guild-status-promotion">
+                  {adventurer.merit >= nextRank.promotionThreshold
+                    ? `✨ 可以晉升 ${nextRank.name}！`
+                    : `晉升 ${nextRank.name} 還差 ${nextRank.promotionThreshold - adventurer.merit} 功績`}
+                </div>
+              )}
 
               {view.inventory && (
                 <div className="guild-equipment">
@@ -395,6 +423,9 @@ export function GuildDisplayView({ nodeId }: { nodeId?: string } = {}) {
                       <div key={quest.id} className="guild-quest-entry">
                         <div className="guild-quest-entry-title">{quest.title}</div>
                         <div className="guild-quest-target">目標：{questTarget(quest)}</div>
+                        {quest.requiredRank && quest.requiredRank.order > (view.promotion?.rank.order ?? 0) && (
+                          <div className="guild-quest-target">🔒 需要 {quest.requiredRank.name} 以上</div>
+                        )}
                         <div className="guild-quest-rewards">
                           <span>🪙 {quest.rewardGold}</span>
                           <span>🎖️ {quest.rewardMerit}</span>
@@ -437,6 +468,19 @@ export function GuildDisplayView({ nodeId }: { nodeId?: string } = {}) {
                 學會了 {skill.name}！
               </div>
             ))}
+          </div>
+        )}
+
+        {displayState === 'RANK_UP' && rankUp && (
+          <div className="guild-moment">
+            <div className="guild-moment-banner">🎖️ 階級晉升！</div>
+            <div className="guild-moment-level">{rankUp.toRank.name}</div>
+            <div className="guild-moment-sub">恭喜 {rankUp.playerName}！</div>
+            {rankUp.unlockedItems.length > 0 && (
+              <div className="guild-moment-skill">
+                商店解鎖：{rankUp.unlockedItems.map((item) => item.name).join('、')}
+              </div>
+            )}
           </div>
         )}
       </main>

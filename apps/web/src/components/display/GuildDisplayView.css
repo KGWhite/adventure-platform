@@ -359,7 +359,13 @@
   font-weight: 800;
 }
 
-/* Quest accepted / reward / level up moments */
+.guild-status-promotion {
+  font-size: 1.4rem;
+  font-weight: 700;
+  color: #fde68a;
+}
+
+/* Quest accepted / reward / level up / rank up moments */
 
 .guild-moment {
   animation: guild-pop 0.6s cubic-bezier(0.2, 1.4, 0.4, 1);

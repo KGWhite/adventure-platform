@@ -120,6 +120,7 @@ export class ProgressionService {
         player: {
           id: player.id,
           name: player.displayName,
+          rank: player.currentRank.name,
           level,
           hp: player.hp,
           maxHp: player.maxHp,

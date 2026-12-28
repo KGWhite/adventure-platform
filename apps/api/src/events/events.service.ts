@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import type { Response } from 'express';
 import type {
   AdventurerLevelUpData,
+  AdventurerRankUpData,
   BattleAttackData,
   BattleDamageData,
   BattleDefeatData,
@@ -151,6 +152,10 @@ export class EventsService {
 
   emitAdventurerLevelUp(displayId: string, data: AdventurerLevelUpData) {
     return this.emit('adventurer.level_up', displayId, data);
+  }
+
+  emitAdventurerRankUp(displayId: string, data: AdventurerRankUpData) {
+    return this.emit('adventurer.rank_up', displayId, data);
   }
 
   emitStageChanged(data: StageChangedData) {
