@@ -8,6 +8,7 @@ import {
 import type { Prisma } from '@prisma/client';
 import { CredentialsService } from '../credentials/credentials.service.js';
 import { EventsService } from '../events/events.service.js';
+import { GoldService } from '../gold/gold.service.js';
 import { InventoryService } from '../inventory/inventory.service.js';
 import { ProgressionService } from '../progression/progression.service.js';
 import { requireDatabase } from '../prisma/database-errors.js';
@@ -76,6 +77,7 @@ export class QuestsService {
     private readonly inventoryService: InventoryService,
     private readonly progressionService: ProgressionService,
     private readonly promotionsService: PromotionsService,
+    private readonly goldService: GoldService,
   ) {}
 
   /** Quests open for acceptance. The demo quest only stands in while the database is unreachable. */
@@ -418,8 +420,8 @@ export class QuestsService {
   }
 
   /** Pays out a completed quest at the guild counter. */
-  async claimReward(playerQuestId: string): Promise<ClaimRewardResult> {
-    return this.payReward(playerQuestId, async (tx) => {
+  async claimReward(playerQuestId: string, operatorId: string): Promise<ClaimRewardResult> {
+    return this.payReward(playerQuestId, operatorId, async (tx) => {
       // Of several concurrent claims only one matches COMPLETED
       const { count } = await tx.playerQuest.updateMany({
         where: { id: playerQuestId, status: 'COMPLETED' },
@@ -431,7 +433,7 @@ export class QuestsService {
 
   /** A staff member saw the goal met: finishes the quest and pays it in one step. */
   async confirmQuest(playerQuestId: string, operatorId: string): Promise<ClaimRewardResult> {
-    return this.payReward(playerQuestId, async (tx) => {
+    return this.payReward(playerQuestId, operatorId, async (tx) => {
       const current = await tx.playerQuest.findUnique({
         where: { id: playerQuestId },
         include: { quest: true },
@@ -461,6 +463,7 @@ export class QuestsService {
    */
   private async payReward(
     playerQuestId: string,
+    operatorId: string,
     close: (tx: Prisma.TransactionClient) => Promise<boolean>,
   ): Promise<ClaimRewardResult> {
     const { playerQuest, player, levelUp } = await requireDatabase(() =>
@@ -484,12 +487,17 @@ export class QuestsService {
         }
 
         const { quest } = current;
+        await this.goldService.change(tx, {
+          adventurerId: current.playerId,
+          amount: quest.rewardGold,
+          sourceType: 'QUEST_REWARD',
+          sourceId: playerQuestId,
+          note: quest.title,
+          operatorId,
+        });
         const profile = await tx.adventurerProfile.update({
           where: { id: current.playerId },
-          data: {
-            gold: { increment: quest.rewardGold },
-            merit: { increment: quest.rewardMerit },
-          },
+          data: { merit: { increment: quest.rewardMerit } },
         });
         await tx.meritLedger.create({
           data: {

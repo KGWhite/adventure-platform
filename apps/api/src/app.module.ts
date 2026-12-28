@@ -9,6 +9,7 @@ import { BattlesModule } from './battles/battles.module.js';
 import { BossesModule } from './bosses/bosses.module.js';
 import { CredentialsModule } from './credentials/credentials.module.js';
 import { EventsModule } from './events/events.module.js';
+import { GoldModule } from './gold/gold.module.js';
 import { LeaderboardModule } from './leaderboard/leaderboard.module.js';
 import { HealthModule } from './health/health.module.js';
 import { InventoryModule } from './inventory/inventory.module.js';
@@ -44,6 +45,7 @@ import { UsersModule } from './users/users.module.js';
     StageModule,
     LeaderboardModule,
     PrizesModule,
+    GoldModule,
   ],
   controllers: [AppController],
   providers: [AppService],

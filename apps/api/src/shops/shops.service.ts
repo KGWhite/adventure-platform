@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import {
   BadRequestException,
   ConflictException,
@@ -8,6 +9,7 @@ import {
 } from '@nestjs/common';
 import type { AdventurerProfile, Item, Rank, ShopItem } from '@prisma/client';
 import { EventsService } from '../events/events.service.js';
+import { GoldService } from '../gold/gold.service.js';
 import { InventoryService, toItemView } from '../inventory/inventory.service.js';
 import type { InventoryView } from '../inventory/inventory.types.js';
 import { isUniqueViolation, requireDatabase } from '../prisma/database-errors.js';
@@ -71,6 +73,7 @@ export class ShopsService {
     private readonly prisma: PrismaService,
     private readonly inventoryService: InventoryService,
     private readonly eventsService: EventsService,
+    private readonly goldService: GoldService,
   ) {}
 
   async getShop(shopId: string): Promise<ShopCatalogView> {
@@ -149,7 +152,7 @@ export class ShopsService {
     });
   }
 
-  async purchase(shopId: string, dto: PurchaseDto): Promise<PurchaseResult> {
+  async purchase(shopId: string, dto: PurchaseDto, operatorId: string): Promise<PurchaseResult> {
     const displayId = dto.displayId || shopId;
     const equip = dto.equip ?? false;
 
@@ -178,9 +181,9 @@ export class ShopsService {
         throw this.rankRequiredError(shopItem);
       }
 
-      let purchaseId: string;
+      const purchaseId = randomUUID();
       try {
-        purchaseId = await this.prisma.$transaction(async (tx) => {
+        await this.prisma.$transaction(async (tx) => {
           const owned = await tx.playerItem.findUnique({
             where: { playerId_itemId: { playerId: player.id, itemId: shopItem.itemId } },
           });
@@ -188,13 +191,17 @@ export class ShopsService {
             throw this.alreadyOwnedError(shopItem);
           }
 
-          // Conditional debit: also takes the profile row lock, so concurrent
-          // purchases for the same adventurer are serialized from here on.
-          const debited = await tx.adventurerProfile.updateMany({
-            where: { id: player.id, gold: { gte: shopItem.price } },
-            data: { gold: { decrement: shopItem.price } },
+          // Also takes the profile row lock, so concurrent purchases for the
+          // same adventurer are serialized from here on.
+          const gold = await this.goldService.change(tx, {
+            adventurerId: player.id,
+            amount: -shopItem.price,
+            sourceType: 'SHOP_PURCHASE',
+            sourceId: purchaseId,
+            note: shopItem.item.name,
+            operatorId,
           });
-          if (debited.count === 0) {
+          if (gold === null) {
             throw shopError(
               ConflictException,
               409,
@@ -210,12 +217,9 @@ export class ShopsService {
             data: { playerId: player.id, itemId: shopItem.itemId, equipped: equip },
           });
 
-          const { gold } = await tx.adventurerProfile.findUniqueOrThrow({
-            where: { id: player.id },
-            select: { gold: true },
-          });
-          const purchase = await tx.purchase.create({
+          await tx.purchase.create({
             data: {
+              id: purchaseId,
               playerId: player.id,
               shopId,
               itemId: shopItem.itemId,
@@ -225,7 +229,6 @@ export class ShopsService {
               requestId: dto.requestId,
             },
           });
-          return purchase.id;
         });
       } catch (error) {
         if (isUniqueViolation(error, 'requestId')) {

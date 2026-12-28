@@ -52,8 +52,8 @@ export class QuestsController {
   // 5. Claim reward for completed quest
   @StaffOnly()
   @Post('player-quests/:id/claim')
-  async claimReward(@Param('id') id: string) {
-    return this.questsService.claimReward(id);
+  async claimReward(@Param('id') id: string, @CurrentUser() operator: RequestUser) {
+    return this.questsService.claimReward(id, operator.id);
   }
 
   /** Confirms a staff_confirm quest on site and pays its reward. */

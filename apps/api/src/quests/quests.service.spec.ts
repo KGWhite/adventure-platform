@@ -4,6 +4,7 @@ import { Prisma } from '@prisma/client';
 import { CredentialsModule } from '../credentials/credentials.module.js';
 import { EventsModule } from '../events/events.module.js';
 import { EventsService } from '../events/events.service.js';
+import { GoldService } from '../gold/gold.service.js';
 import { InventoryService } from '../inventory/inventory.service.js';
 import { PromotionsService } from '../promotions/promotions.service.js';
 import { ProgressionService } from '../progression/progression.service.js';
@@ -41,6 +42,7 @@ describe('QuestsService (Guild + Quest Vertical Slice)', () => {
       imports: [PrismaModule, EventsModule, CredentialsModule],
       providers: [
         QuestsService,
+        { provide: GoldService, useValue: { change: vi.fn() } },
         {
           provide: ProgressionService,
           useValue: { syncLevel: vi.fn().mockResolvedValue(null), emitLevelUp: vi.fn() },
@@ -204,7 +206,7 @@ describe('QuestsService (Guild + Quest Vertical Slice)', () => {
         new Prisma.PrismaClientInitializationError('connection refused', 'test'),
       );
 
-      await expect(questsService.claimReward(pq.id)).rejects.toThrow(ServiceUnavailableException);
+      await expect(questsService.claimReward(pq.id, 'staff-1')).rejects.toThrow(ServiceUnavailableException);
 
       expect(emitClaimedSpy).not.toHaveBeenCalled();
       // Still waiting at the counter, so the claim can be retried

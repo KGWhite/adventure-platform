@@ -1,4 +1,5 @@
 import { Body, Controller, Get, HttpCode, Param, Post } from '@nestjs/common';
+import { CurrentUser, type RequestUser } from '../auth/decorators/current-user.decorator.js';
 import { StaffOnly } from '../auth/decorators/staff-only.decorator.js';
 import { ShopsService } from './shops.service.js';
 import { PreviewItemDto, PurchaseDto, ShopScanDto } from './shops.types.js';
@@ -28,7 +29,11 @@ export class ShopsController {
 
   @StaffOnly()
   @Post(':shopId/purchases')
-  async purchase(@Param('shopId') shopId: string, @Body() dto: PurchaseDto) {
-    return this.shopsService.purchase(shopId, dto);
+  async purchase(
+    @Param('shopId') shopId: string,
+    @Body() dto: PurchaseDto,
+    @CurrentUser() operator: RequestUser,
+  ) {
+    return this.shopsService.purchase(shopId, dto, operator.id);
   }
 }

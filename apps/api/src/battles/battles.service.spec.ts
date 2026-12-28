@@ -9,6 +9,7 @@ import { PrismaModule } from '../prisma/prisma.module.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { EventsService } from '../events/events.service.js';
 import { ActionCardsService } from '../action-cards/action-cards.service.js';
+import { GoldService } from '../gold/gold.service.js';
 import { InventoryService } from '../inventory/inventory.service.js';
 import { ProgressionService } from '../progression/progression.service.js';
 import { PromotionsService } from '../promotions/promotions.service.js';
@@ -39,6 +40,7 @@ describe('BattlesService (Vertical Slice MVP)', () => {
       imports: [PrismaModule, EventsModule, CredentialsModule, BossesModule],
       providers: [
         BattlesService,
+        { provide: GoldService, useValue: { change: vi.fn() } },
         { provide: InventoryService, useValue: inventoryService },
         { provide: ActionCardsService, useValue: actionCardsService },
         { provide: ProgressionService, useValue: progressionService },
