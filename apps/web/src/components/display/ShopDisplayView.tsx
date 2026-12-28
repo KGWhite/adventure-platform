@@ -190,6 +190,13 @@ export function ShopDisplayView({ nodeId }: { nodeId?: string } = {}) {
         break;
       }
 
+      // Changes made while disconnected were missed
+      case 'screen.snapshot': {
+        backToIdle();
+        loadCatalog();
+        break;
+      }
+
       case 'station.cleared': {
         backToIdle();
         break;

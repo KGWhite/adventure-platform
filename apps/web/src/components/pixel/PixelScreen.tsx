@@ -69,7 +69,7 @@ export function PixelScreen({
       </header>
       <main className="pixel-screen-main">{children}</main>
       <footer className="pixel-screen-foot">
-        {connected ? hint : <span className="px-gold">連線中斷，正在重新連線。</span>}
+        {connected ? hint : <span className="px-gold">重新連線中，請稍候。</span>}
       </footer>
     </div>
   );

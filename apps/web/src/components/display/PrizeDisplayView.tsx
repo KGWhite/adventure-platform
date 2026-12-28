@@ -121,6 +121,7 @@ export function PrizeDisplayView() {
         loadCatalog();
         break;
       case 'station.cleared':
+      case 'screen.snapshot':
         backToIdle();
         break;
     }
@@ -128,7 +129,7 @@ export function PrizeDisplayView() {
 
   useEffect(() => {
     loadCatalog();
-  }, [connected, loadCatalog]);
+  }, [loadCatalog]);
 
   const preview = scan?.prizes.find((prize) => prize.id === previewId) ?? null;
 

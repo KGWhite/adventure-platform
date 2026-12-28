@@ -90,6 +90,7 @@ export interface BattleDamageData {
   playerMaxHp: number;
   bossHp: number;
   bossMaxHp: number;
+  turnNumber: number;
   exam: BattleExam | null;
 }
 

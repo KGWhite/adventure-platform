@@ -122,8 +122,10 @@ export function GuildCounter({ active = true }: { active?: boolean } = {}) {
   useGameEvents('guild-01', (event: GameEvent) => {
     if (!playerData) return;
     if (
-      (event.type === 'quest.completed' || event.type === 'quest.progress_updated') &&
-      event.data?.playerId === playerData.id
+      // Progress made while disconnected was missed
+      event.type === 'screen.snapshot' ||
+      ((event.type === 'quest.completed' || event.type === 'quest.progress_updated') &&
+        event.data?.playerId === playerData.id)
     ) {
       scanGuildTerminal(playerData.credentialValue || credentialInput);
     }

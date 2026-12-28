@@ -611,6 +611,7 @@ export class BattlesService {
       playerMaxHp: battle.playerMaxHp,
       bossHp: battle.bossHp,
       bossMaxHp: battle.bossMaxHp,
+      turnNumber: battle.lastTurn!.turnNumber,
       exam,
     });
 

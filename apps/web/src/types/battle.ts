@@ -1,5 +1,6 @@
 import type { LevelUp } from './progression.js';
 import type { RankSummary } from './promotion.js';
+import type { StageState } from './stage.js';
 
 export type BattleStatus = 'active' | 'victory' | 'defeat' | 'abandoned';
 
@@ -124,6 +125,24 @@ export interface SkillFizzledData {
   cards: ActionCardKind[];
 }
 
+/**
+ * What a screen shows right now: the first message on every connection. It
+ * replaces everything shown before, without sound or animation.
+ */
+export interface ScreenSnapshotData {
+  stage: StageState;
+  /** The battle running at this station */
+  battle: {
+    battleId: string;
+    player: { name: string; rank: string | null; hp: number; maxHp: number };
+    boss: { name: string; hp: number; maxHp: number };
+    turnNumber: number;
+    exam: BattleExam | null;
+    castSlot: ActionCardKind[];
+    comboDeadline: string | null;
+  } | null;
+}
+
 export type GameEventType =
   | 'player.scanned'
   | 'battle.started'
@@ -132,7 +151,7 @@ export type GameEventType =
   | 'battle.victory'
   | 'battle.defeat'
   | 'reward.received'
-  | 'connection.established'
+  | 'screen.snapshot'
   | 'quest.accepted'
   | 'quest.progress_updated'
   | 'quest.completed'

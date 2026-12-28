@@ -245,6 +245,12 @@ What happened in a battle, one row per start, attack, card and combo timeout.
 - `result`: The turn, or the card's result and skill, as JSON
 - `createdAt`: Timestamp
 
+### Stage (`stage` table)
+The station the staff phone is operating, so `/display` returns to it after a restart. A single row.
+- `id`: Always 1 (check constraint)
+- `nodeId`: Station ID, or null for the idle screen
+- `updatedAt`: Timestamp
+
 ### Item (`items` table)
 Catalog definition of an equippable item.
 - `id`: Stable slug (e.g., `item-wooden-sword`)
@@ -421,8 +427,7 @@ The platform implements a lightweight token-based authentication mechanism desig
 | `POST` | `/api/v1/stage/clear` | **STAFF / ADMIN** | Return one station's big screen to idle (`station.cleared`); does not change the current station |
 | `GET` | `/api/v1/battles/:id` | Public (terminal) | Get battle state |
 | `GET` | `/api/v1/promotions/mine` | Authenticated | The caller's own promotion and exam status |
-| `GET` | `/api/v1/events/stream` | Public | SSE event stream (WebSocket at `/ws`) |
-| `GET` | `/api/v1/events/status` | Public | Realtime gateway status |
+| `GET` | `/api/v1/events/status` | Public | Number of connected screens (realtime events are at `/ws`) |
 
 > [!WARNING]
 > Endpoints marked **Public (terminal)** are used by on-site terminals without authentication: the `/status` kiosk, and read-only queries from the staff terminals. Endpoints that change game state require a `STAFF` or `ADMIN` token.

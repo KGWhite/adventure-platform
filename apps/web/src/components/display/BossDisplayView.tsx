@@ -7,6 +7,7 @@ import type {
   BattleReward,
   CardScannedData,
   GameEvent,
+  ScreenSnapshotData,
   SkillCastData,
   SkillFizzledData,
 } from '../../types/battle.js';
@@ -57,6 +58,8 @@ interface ChallengerData {
 interface BattleDisplayData {
   battleId: string;
   playerName: string;
+  /** Known when the screen joined a running battle; otherwise the challenger has it */
+  playerRank?: string | null;
   playerHp: number;
   playerMaxHp: number;
   bossName: string;
@@ -128,6 +131,15 @@ export function BossDisplayView({ nodeId }: { nodeId?: string } = {}) {
     resetTimerRef.current = interval as any;
   };
 
+  const showCards = (cards: ActionCardKind[], comboDeadline: string | null) => {
+    setCardSlot(cards);
+    setCombo(
+      comboDeadline
+        ? { deadline: comboDeadline, remainingMs: Math.max(0, new Date(comboDeadline).getTime() - Date.now()) }
+        : null,
+    );
+  };
+
   const clearCards = () => {
     setCardSlot([]);
     setCombo(null);
@@ -154,6 +166,26 @@ export function BossDisplayView({ nodeId }: { nodeId?: string } = {}) {
     [],
   );
 
+  // Shows a running battle as it stands, without sound or animation
+  const showBattle = (battle: NonNullable<ScreenSnapshotData['battle']>) => {
+    setBattleData({
+      battleId: battle.battleId,
+      playerName: battle.player.name,
+      playerRank: battle.player.rank,
+      playerHp: battle.player.hp,
+      playerMaxHp: battle.player.maxHp,
+      bossName: battle.boss.name,
+      bossHp: battle.boss.hp,
+      bossMaxHp: battle.boss.maxHp,
+      lastPlayerDamage: null,
+      lastBossDamage: null,
+      turnCount: battle.turnNumber,
+      exam: battle.exam,
+    });
+    showCards(battle.castSlot, battle.comboDeadline);
+    setDisplayState('BATTLE');
+  };
+
   const resetToIdle = () => {
     clearCards();
     stopResetTimer();
@@ -171,6 +203,16 @@ export function BossDisplayView({ nodeId }: { nodeId?: string } = {}) {
 
   const handleGameEvent = (event: GameEvent) => {
     switch (event.type) {
+      case 'screen.snapshot': {
+        const { battle } = event.data as ScreenSnapshotData;
+        effectQueueRef.current = [];
+        if (effectTimerRef.current) clearTimeout(effectTimerRef.current);
+        playNextEffect();
+        resetToIdle();
+        if (battle) showBattle(battle);
+        break;
+      }
+
       case 'player.scanned': {
         const p = event.data.player;
         stopResetTimer();
@@ -225,7 +267,7 @@ export function BossDisplayView({ nodeId }: { nodeId?: string } = {}) {
             bossHp: dmg.bossHp,
             lastPlayerDamage: dmg.playerDamageDealt,
             lastBossDamage: dmg.bossDamageDealt,
-            turnCount: prev.turnCount + 1,
+            turnCount: dmg.turnNumber,
             exam: dmg.exam,
           };
         });
@@ -241,12 +283,7 @@ export function BossDisplayView({ nodeId }: { nodeId?: string } = {}) {
 
       case 'card.scanned': {
         const d = event.data as CardScannedData;
-        setCardSlot(d.castSlot);
-        setCombo(
-          d.comboDeadline
-            ? { deadline: d.comboDeadline, remainingMs: Math.max(0, new Date(d.comboDeadline).getTime() - Date.now()) }
-            : null,
-        );
+        showCards(d.castSlot, d.comboDeadline);
         if (audioEnabled) sfx.playScan();
         break;
       }
@@ -328,7 +365,7 @@ export function BossDisplayView({ nodeId }: { nodeId?: string } = {}) {
     sfx.enabled = audioEnabled;
   }, [audioEnabled]);
 
-  const heroRank = (challenger?.rank ?? 'F').replace(/^Rank /, '');
+  const heroRank = (challenger?.rank ?? battleData?.playerRank ?? 'F').replace(/^Rank /, '');
   const isBattle = displayState === 'BATTLE' && battleData !== null;
   const outcome = displayState === 'VICTORY' || displayState === 'DEFEAT';
 

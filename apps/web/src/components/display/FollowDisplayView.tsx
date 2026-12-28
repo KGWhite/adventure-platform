@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useGameEvents } from '../../hooks/useGameEvents.js';
-import type { GameEvent } from '../../types/battle.js';
-import { STATIONS, type StageChangedData, type StageState, type StationNodeId } from '../../types/stage.js';
+import type { GameEvent, ScreenSnapshotData } from '../../types/battle.js';
+import { STATIONS, type StageChangedData, type StationNodeId } from '../../types/stage.js';
 import { drawCastle, drawHero } from '../pixel/art.js';
 import { PixelIcon } from '../pixel/PixelIcon.js';
 import { PixelScreen } from '../pixel/PixelScreen.js';
@@ -31,34 +31,24 @@ function StationDisplay({ nodeId }: { nodeId: StationNodeId }) {
 }
 
 // /display: the big screen follows the station the /staff phone is operating.
-// The server holds the current station; this screen asks for it on load and
-// after every reconnect, and switches on `stage.changed`.
+// The server holds the current station and sends it on every connection; this
+// screen switches on `stage.changed`.
 export function FollowDisplayView() {
   const [nodeId, setNodeIdValue] = useState<StationNodeId | null>(null);
   // Station screens shown so far stay mounted (hidden) and keep following
   // their node's events, so switching back shows e.g. a battle in progress
   const [visited, setVisited] = useState<StationNodeId[]>([]);
 
-  const setNodeId = useCallback((next: StationNodeId | null) => {
+  const setNodeId = (next: StationNodeId | null) => {
     setNodeIdValue(next);
     if (next) setVisited((prev) => (prev.includes(next) ? prev : [...prev, next]));
-  }, []);
-
-  const refresh = useCallback(() => {
-    fetch('/api/v1/stage')
-      .then((res) => (res.ok ? res.json() : null))
-      .then((stage: StageState | null) => stage && setNodeId(stage.nodeId))
-      .catch(() => {});
-  }, [setNodeId]);
+  };
 
   // `stage.changed` is broadcast to every display, so a fixed channel is enough
-  const { connected } = useGameEvents('stage', (event: GameEvent<StageChangedData>) => {
-    if (event.type === 'stage.changed') setNodeId(event.data.nodeId);
+  const { connected } = useGameEvents('stage', (event: GameEvent) => {
+    if (event.type === 'screen.snapshot') setNodeId((event.data as ScreenSnapshotData).stage.nodeId);
+    if (event.type === 'stage.changed') setNodeId((event.data as StageChangedData).nodeId);
   });
-
-  useEffect(() => {
-    if (connected) refresh();
-  }, [connected, refresh]);
 
   return (
     <>

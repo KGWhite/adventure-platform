@@ -5,5 +5,6 @@ import { StageService } from './stage.service.js';
 @Module({
   controllers: [StageController],
   providers: [StageService],
+  exports: [StageService],
 })
 export class StageModule {}

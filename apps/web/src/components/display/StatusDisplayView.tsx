@@ -10,11 +10,12 @@ import { useStatusPresenter } from '../status/statusPresenter.js';
 export function StatusDisplayView({ nodeId }: { nodeId?: string } = {}) {
   const displayIdMatch = window.location.pathname.match(/^\/display\/([^/]+)/);
   const displayId = nodeId ?? (displayIdMatch ? displayIdMatch[1] : 'status-01');
-  const { phase, status, present } = useStatusPresenter();
+  const { phase, status, present, backToIdle } = useStatusPresenter();
   const guide = useLevelGuide();
 
-  const { connected } = useGameEvents(displayId, (event: GameEvent<StatusScanResponse>) => {
-    if (event.type === 'status.viewed') present(event.data);
+  const { connected } = useGameEvents(displayId, (event: GameEvent) => {
+    if (event.type === 'status.viewed') present(event.data as StatusScanResponse);
+    if (event.type === 'screen.snapshot') backToIdle();
   });
 
   return <StatusScreen phase={phase} status={status} guide={guide} connected={connected} />;

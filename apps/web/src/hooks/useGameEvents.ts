@@ -1,121 +1,69 @@
 import { useEffect, useRef, useState } from 'react';
 import type { GameEvent } from '../types/battle.js';
 
+const RECONNECT_MS = 3_000;
+// The server sends a heartbeat every 10 seconds. After this long without a
+// message the connection is dead, even if the browser has not noticed.
+const SILENCE_LIMIT_MS = 25_000;
+
+// Follows a station's events. Every connection starts with `screen.snapshot`,
+// which replaces what was shown before; connected is true from then on.
 export function useGameEvents(displayId: string, onEvent: (event: GameEvent) => void) {
   const [connected, setConnected] = useState(false);
-  const [transport, setTransport] = useState<'ws' | 'sse' | 'disconnected'>('disconnected');
   const onEventRef = useRef(onEvent);
   onEventRef.current = onEvent;
 
   useEffect(() => {
     let ws: WebSocket | null = null;
-    let sse: EventSource | null = null;
-    let isCleanedUp = false;
-    let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+    let reconnectTimer: ReturnType<typeof setTimeout> | undefined;
+    let silenceTimer: ReturnType<typeof setTimeout> | undefined;
 
-    function connectWs() {
-      if (isCleanedUp) return;
-
-      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      const wsUrl = `${protocol}//${window.location.host}/ws?displayId=${encodeURIComponent(displayId)}`;
-
-      try {
-        ws = new WebSocket(wsUrl);
-
-        ws.onopen = () => {
-          if (isCleanedUp) {
-            ws?.close();
-            return;
-          }
-          setConnected(true);
-          setTransport('ws');
-          // Send explicit subscription message
-          ws?.send(JSON.stringify({ action: 'subscribe', displayId }));
-        };
-
-        ws.onmessage = (event) => {
-          try {
-            const data: GameEvent = JSON.parse(event.data);
-            if (data && data.type) {
-              onEventRef.current(data);
-            }
-          } catch {
-            // Ignore non-json
-          }
-        };
-
-        ws.onerror = () => {
-          // Fallback to SSE if WS fails
-          if (!connected && !sse) {
-            connectSse();
-          }
-        };
-
-        ws.onclose = () => {
-          setConnected(false);
-          setTransport('disconnected');
-          if (!isCleanedUp) {
-            // Try reconnecting in 3 seconds
-            reconnectTimer = setTimeout(() => {
-              connectWs();
-            }, 3000);
-          }
-        };
-      } catch {
-        connectSse();
-      }
-    }
-
-    function connectSse() {
-      if (isCleanedUp || sse) return;
-
-      const sseUrl = `/api/v1/events/stream?displayId=${encodeURIComponent(displayId)}`;
-      try {
-        sse = new EventSource(sseUrl);
-
-        sse.onopen = () => {
-          if (isCleanedUp) {
-            sse?.close();
-            return;
-          }
-          setConnected(true);
-          setTransport('sse');
-        };
-
-        sse.onmessage = (event) => {
-          try {
-            const data: GameEvent = JSON.parse(event.data);
-            if (data && data.type) {
-              onEventRef.current(data);
-            }
-          } catch {
-            // Ignore
-          }
-        };
-
-        sse.onerror = () => {
-          setConnected(false);
-          setTransport('disconnected');
-        };
-      } catch {
-        // SSE error
-      }
-    }
-
-    connectWs();
-
-    return () => {
-      isCleanedUp = true;
-      if (reconnectTimer) clearTimeout(reconnectTimer);
+    // Lets go of the current connection, so it can never deliver again
+    const disconnect = () => {
+      clearTimeout(reconnectTimer);
+      clearTimeout(silenceTimer);
       if (ws) {
+        ws.onmessage = null;
         ws.onclose = null;
         ws.close();
-      }
-      if (sse) {
-        sse.close();
+        ws = null;
       }
     };
+
+    const expectMessage = () => {
+      clearTimeout(silenceTimer);
+      silenceTimer = setTimeout(() => {
+        setConnected(false);
+        connect();
+      }, SILENCE_LIMIT_MS);
+    };
+
+    const connect = () => {
+      disconnect();
+      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+      ws = new WebSocket(
+        `${protocol}//${window.location.host}/ws?displayId=${encodeURIComponent(displayId)}`,
+      );
+      expectMessage();
+
+      ws.onmessage = (message) => {
+        expectMessage();
+        const event: GameEvent | { type: 'heartbeat' } = JSON.parse(message.data);
+        if (event.type === 'heartbeat') return;
+        if (event.type === 'screen.snapshot') setConnected(true);
+        onEventRef.current(event);
+      };
+
+      ws.onclose = () => {
+        setConnected(false);
+        clearTimeout(silenceTimer);
+        reconnectTimer = setTimeout(connect, RECONNECT_MS);
+      };
+    };
+
+    connect();
+    return disconnect;
   }, [displayId]);
 
-  return { connected, transport };
+  return { connected };
 }
