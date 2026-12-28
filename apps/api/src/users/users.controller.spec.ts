@@ -51,6 +51,7 @@ describe('Admin-only write endpoints', () => {
   it.each([
     ['POST /users', UsersController, 'createUser'],
     ['POST /adventurers', AdventurersController, 'createAdventurer'],
+    ['POST /adventurers/register', AdventurersController, 'registerAdventurer'],
     ['POST /credentials', CredentialsController, 'createCredential'],
   ])('%s should require an authenticated ADMIN', (_route, controller, method) => {
     const handler = Object.getOwnPropertyDescriptor(controller.prototype, method)?.value;

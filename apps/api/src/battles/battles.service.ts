@@ -86,7 +86,6 @@ export class BattlesService {
         maxHp: player.maxHp,
         gold: player.gold,
         merit: player.merit,
-        credentialValue: player.credentialValue,
       },
     });
 

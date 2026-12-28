@@ -1,0 +1,60 @@
+.print-sheet-container {
+  display: none;
+}
+
+@media print {
+  body.printing-cards {
+    overflow: visible !important; /* An open dialog locks scrolling */
+    padding: 0 !important;
+    background: #fff;
+  }
+
+  body.printing-cards > *:not(.print-sheet-container) {
+    display: none !important;
+  }
+
+  body.printing-cards > .print-sheet-container {
+    display: block;
+  }
+}
+
+.print-sheet {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4mm;
+}
+
+.print-card {
+  display: flex;
+  align-items: center;
+  gap: 4mm;
+  width: 85.6mm;
+  height: 54mm;
+  padding: 4mm;
+  border: 0.2mm dashed #999;
+  border-radius: 3mm;
+  background: #fff;
+  color: #000;
+  break-inside: avoid;
+}
+
+.print-card-qr {
+  flex: none;
+  width: 40mm;
+  height: 40mm;
+}
+
+.print-card-text {
+  min-width: 0;
+}
+
+.print-card-kind {
+  font-size: 9pt;
+}
+
+.print-card-title {
+  font-size: 14pt;
+  font-weight: 700;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}

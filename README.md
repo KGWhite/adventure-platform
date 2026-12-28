@@ -72,7 +72,10 @@ Adventure Platform (`adventure-platform`) 是一個**實體 RPG 遊戲平台／�
 - **已完成：卡片網址格式**：
   - NFC 與 QR Code 內容改為一般網址：冒險者卡 `https://<網域>/c/player/<憑證>`、行動卡 `https://<網域>/c/action/<卡片值>`。iPhone 與 Android 都能開啟；手機直接開啟時只顯示卡片說明，遊戲中的掃描仍在各崗位進行。
   - 卡片只在自己的網站有效，正式與測試環境的卡片不會混用。舊的 `adventure://` 卡片仍可掃描。
-  - `/admin/credentials` 可複製每張冒險者卡與行動卡的網址。
+- **已完成：冒險者登記與製卡**：
+  - **一步登記**：`/admin/adventurers` 只要輸入稱號，就會同時建立帳號、冒險者檔案與一張卡，接著直接製卡。自動建立的帳號沒有可用的密碼，冒險者以卡片識別身分。
+  - **製卡**：列印信用卡大小的 QR Code 卡片，或用 Android 手機的 Chrome 把同一個網址寫入 NFC 卡片／貼紙；`/admin/credentials` 可為既有的冒險者卡與行動卡製卡，也可整批列印。尚未設定 `CARD_BASE_URL` 時會提醒不要大量製卡。
+  - **卡片識別碼保護**：查詢冒險者與憑證需以 `STAFF` 或 `ADMIN` 登入，公開的即時事件也不再包含識別碼。
 - **下一步候選**：
   - 晉升 Boss 戰。
 
@@ -210,7 +213,7 @@ Adventure Platform (`adventure-platform`) 是一個**實體 RPG 遊戲平台／�
 5. **管理員專用元件與高效率管理介面 (`src/components/admin/` & `AdminLayout`)**：
    - `AdminLayout`：頂部 `AppBar` 搭配側邊欄 `Drawer`（桌面常駐 240px 導覽，行動端自動摺疊為漢堡選單抽屜），主內容區自動配合位移。
    - `AdminDashboard`：公會真實營運指標（冒險者數、階級數、已發行憑證數與系統帳號數）。
-   - `AdminAdventurersView`：冒險者名冊管理，採用標準 MUI Table 排版，支援冒險者詳細資料彈窗與新冒險者登記表單。
+   - `AdminAdventurersView`：冒險者名冊管理，採用標準 MUI Table 排版，支援冒險者詳細資料彈窗，並可一步登記新冒險者與製卡。
    - `AdminRanksView`：完全依據資料庫配置之階級順位、代碼與晉升功績門檻清單。
    - `AdminCredentialsView`：通用憑證抽象管理，支援 QR Code、RFID、NFC 等不同載體登記與狀態管理，不綁定單一硬體技術。
    - `AdminStaffView`：工作人員帳號名單、建立與公會管理員權限（`/admin/staff`）。
@@ -519,8 +522,8 @@ Host Network (Debian 13)
 | **Staff Accounts API** | `GET`、`POST https://localhost/api/v1/users/staff` | 工作人員帳號名單與建立；`PATCH /users/staff/:id` 設定公會管理員（僅限 ADMIN） |
 | **Promotions API** | `POST https://localhost/api/v1/promotions` | 送出晉升申請（STAFF、ADMIN）；`/:id/approve`、`/:id/reject` 審核（ADMIN 或公會管理員）；`GET /promotions?status=` 查詢（僅限 ADMIN） |
 | **Ranks API** | [https://localhost/api/v1/ranks](https://localhost/api/v1/ranks) | 查詢所有冒險者階級（F 到 S） |
-| **Adventurers API** | [https://localhost/api/v1/adventurers](https://localhost/api/v1/adventurers) | 查詢冒險者檔案；建立 (`POST`) 僅限 ADMIN |
-| **Credentials API** | [https://localhost/api/v1/credentials](https://localhost/api/v1/credentials) | 查詢冒險者憑證；登記 (`POST`) 僅限 ADMIN |
+| **Adventurers API** | [https://localhost/api/v1/adventurers](https://localhost/api/v1/adventurers) | 查詢冒險者檔案（STAFF／ADMIN）；一步登記並發卡 (`POST /adventurers/register`) 與建立檔案 (`POST`) 僅限 ADMIN |
+| **Credentials API** | [https://localhost/api/v1/credentials](https://localhost/api/v1/credentials) | 查詢冒險者憑證（STAFF／ADMIN）；登記 (`POST`) 僅限 ADMIN |
 | **Quests API** | [https://localhost/api/v1/quests](https://localhost/api/v1/quests) | 查詢公會可用任務清單；`POST /quests`、`PUT /quests/:id` 新增與編輯、`GET /admin/quests` 查詢全部任務（僅限 ADMIN） |
 | **PlayerQuests API** | `POST https://localhost/api/v1/player-quests` | 接取任務（綁定冒險者憑證與任務）。本列起至 Battles API 的寫入端點僅限 STAFF、ADMIN |
 | **Claim Reward API** | `POST https://localhost/api/v1/player-quests/:id/claim` | 領取任務達成報酬（原子寫入 Gold / Merit） |
