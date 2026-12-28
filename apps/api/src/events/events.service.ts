@@ -158,6 +158,11 @@ export class EventsService {
     return this.emit('adventurer.rank_up', displayId, data);
   }
 
+  /** Quest definitions were edited; displays reload their quest board. */
+  emitQuestsChanged() {
+    return this.emit('quests.changed', 'all', {});
+  }
+
   emitStageChanged(data: StageChangedData) {
     return this.emit('stage.changed', 'all', data);
   }

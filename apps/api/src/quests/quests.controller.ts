@@ -4,12 +4,19 @@ import {
   Get,
   Param,
   Post,
+  Put,
+  UseGuards,
 } from '@nestjs/common';
+import { Role } from '@prisma/client';
+import { Roles } from '../auth/decorators/roles.decorator.js';
 import { StaffOnly } from '../auth/decorators/staff-only.decorator.js';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
+import { RolesGuard } from '../auth/guards/roles.guard.js';
 import { QuestsService } from './quests.service.js';
 import {
   AcceptQuestDto,
   GuildScanDto,
+  SaveQuestDto,
 } from './quests.types.js';
 
 @Controller()
@@ -53,5 +60,27 @@ export class QuestsController {
   @Post('guild/scan')
   async scanGuild(@Body() dto: GuildScanDto) {
     return this.questsService.scanGuild(dto.credentialValue, dto.displayId);
+  }
+
+  // 7. Admin: list (including disabled), create and edit quest definitions
+  @Get('admin/quests')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(Role.ADMIN)
+  async listAllQuests() {
+    return this.questsService.findAllForAdmin();
+  }
+
+  @Post('quests')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(Role.ADMIN)
+  async createQuest(@Body() dto: SaveQuestDto) {
+    return this.questsService.createQuest(dto);
+  }
+
+  @Put('quests/:id')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(Role.ADMIN)
+  async updateQuest(@Param('id') id: string, @Body() dto: SaveQuestDto) {
+    return this.questsService.updateQuest(id, dto);
   }
 }

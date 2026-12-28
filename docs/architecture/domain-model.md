@@ -110,8 +110,9 @@ Represents a task or mission available to adventurers in the game world.
 - `rewardMerit`: Merit points granted upon claiming quest reward (default: `0`)
 - `meritReward`: Legacy Phase 4 merit field kept for compatibility; read only as a fallback when `rewardMerit` is missing
 - `requiredRankId`: Optional foreign key to `Rank`; accepting the quest below this rank returns `409 RANK_REQUIRED` (compared by `Rank.order`)
-- `enabled`: Active/inactive toggle
+- `enabled`: Whether the quest can be accepted; adventurers who already hold a disabled quest can still finish and claim it
 - `createdAt`, `updatedAt`: Timestamps
+- **Editing**: Admins create and edit quests at `/admin/quests`. Accepted quests keep their own `targetCount`; the reward is the one set when it is claimed. Quests are disabled rather than deleted, because deleting one would delete its `PlayerQuest` history.
 - **Design Principle**: Scope is deliberately minimal. Does not use a complex scripting engine or DSL; objectives are purely declarative.
 
 ### PlayerQuest (`player_quests` table)
@@ -185,6 +186,7 @@ Represents a World Boss adversary encountered at physical challenge nodes.
 - `hp`: Current baseline health points (e.g. `150`)
 - `maxHp`: Maximum health points (e.g. `150`)
 - `attackPower`: Base attack damage capacity (e.g. `15`)
+- `rewardGold`, `rewardMerit`: Paid for each victory (defaults `120` / `10`), editable at `/admin/rewards`. A battle uses the values from when it started.
 - `createdAt`, `updatedAt`: Timestamps
 
 ### Battle (`battles` table)
@@ -358,7 +360,7 @@ The platform implements a lightweight token-based authentication mechanism desig
 - `/login`: Public login form with quick demo autofill buttons.
 - `/user`: Mobile-first Adventurer Dashboard. Displays display name, rank, guild merit, credential status, and read-only equipment / backpack.
 - `/user/profile`, `/user/quests`, `/user/rewards`: Adventurer sub-pages (rewards is Coming soon).
-- `/admin`: Guild Administration Console with sidebar navigation for Dashboard, Adventurers, Ranks, Credentials, Quests (Coming soon), Promotions (Coming soon), and Rewards (Coming soon).
+- `/admin`: Guild Administration Console with sidebar navigation for Dashboard, Adventurers, Ranks, Credentials, Staff, Quests, Promotions, and Rewards.
 - `/staff`: Staff console (`STAFF` / `ADMIN`): one phone switches between the guild, shop, boss and status stations.
 - `/guild`, `/actor/boss`, `/actor/shop/:shopId`: On-site staff terminals (`STAFF` / `ADMIN`).
 - `/status`, `/display`, `/display/:displayId`: Public on-site screens (no login required). `/display` follows the staff console's station; `/display/guild-01` and `/display/status-01` are the guild and status big screens.

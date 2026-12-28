@@ -51,7 +51,6 @@ interface NavItemConfig {
   key: AdminTab;
   label: string;
   icon: ReactNode;
-  isComingSoon?: boolean;
 }
 
 const ADMIN_NAV_ITEMS: NavItemConfig[] = [
@@ -60,9 +59,9 @@ const ADMIN_NAV_ITEMS: NavItemConfig[] = [
   { key: 'ranks', label: '階級體系 Ranks', icon: <MilitaryTechOutlinedIcon /> },
   { key: 'credentials', label: '憑證管理 Credentials', icon: <BadgeOutlinedIcon /> },
   { key: 'staff', label: '工作人員 Staff', icon: <SupportAgentOutlinedIcon /> },
-  { key: 'quests', label: '任務系統 Quests', icon: <AssignmentOutlinedIcon />, isComingSoon: true },
+  { key: 'quests', label: '任務系統 Quests', icon: <AssignmentOutlinedIcon /> },
   { key: 'promotions', label: '晉升審核 Promotions', icon: <HowToRegOutlinedIcon /> },
-  { key: 'rewards', label: '獎勵設定 Rewards', icon: <CardGiftcardOutlinedIcon />, isComingSoon: true },
+  { key: 'rewards', label: '獎勵設定 Rewards', icon: <CardGiftcardOutlinedIcon /> },
 ];
 
 export function AdminLayout({ children, currentTab, onTabChange }: AdminLayoutProps) {
@@ -130,20 +129,6 @@ export function AdminLayout({ children, currentTab, onTabChange }: AdminLayoutPr
                   }
                 />
 
-                {item.isComingSoon && (
-                  <Chip
-                    label="Soon"
-                    size="small"
-                    variant="outlined"
-                    sx={{
-                      height: 20,
-                      fontSize: '0.75rem',
-                      fontWeight: 600,
-                      color: 'text.secondary',
-                      borderColor: 'divider',
-                    }}
-                  />
-                )}
               </ListItemButton>
             </ListItem>
           );

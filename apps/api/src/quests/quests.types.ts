@@ -1,4 +1,15 @@
-import { IsNotEmpty, IsOptional, IsString } from 'class-validator';
+import { Transform } from 'class-transformer';
+import {
+  IsBoolean,
+  IsInt,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  Max,
+  MaxLength,
+  Min,
+} from 'class-validator';
+import { MAX_PAYOUT } from '../bosses/bosses.types.js';
 import type { InventoryView } from '../inventory/inventory.types.js';
 import type { LevelUp } from '../progression/levels.js';
 import type { PromotionStatus, RankSummary, RankUpData } from '../promotions/promotions.types.js';
@@ -18,6 +29,11 @@ export interface QuestData {
   enabled: boolean;
   /** Lowest rank that may accept the quest; null for everyone */
   requiredRank: RankSummary | null;
+}
+
+export interface AdminQuestData extends QuestData {
+  /** Adventurers who have accepted the quest and not claimed it yet */
+  activeCount: number;
 }
 
 export interface PlayerQuestData {
@@ -46,6 +62,51 @@ export class AcceptQuestDto {
   @IsString()
   @IsNotEmpty()
   questId!: string;
+}
+
+const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
+
+/** A full quest definition, used both to create and to replace one. */
+export class SaveQuestDto {
+  @Transform(trim)
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(80)
+  title!: string;
+
+  @Transform(trim)
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(500)
+  description!: string;
+
+  /** Boss to defeat */
+  @IsString()
+  @IsNotEmpty()
+  targetId!: string;
+
+  @IsInt()
+  @Min(1)
+  @Max(99)
+  targetCount!: number;
+
+  @IsInt()
+  @Min(0)
+  @Max(MAX_PAYOUT)
+  rewardGold!: number;
+
+  @IsInt()
+  @Min(0)
+  @Max(MAX_PAYOUT)
+  rewardMerit!: number;
+
+  /** Lowest rank that may accept the quest; omit or null for everyone */
+  @IsOptional()
+  @IsString()
+  requiredRankCode?: string | null;
+
+  @IsBoolean()
+  enabled!: boolean;
 }
 
 export class GuildScanDto {

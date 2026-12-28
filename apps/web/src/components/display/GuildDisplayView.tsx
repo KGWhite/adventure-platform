@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useGameEvents } from '../../hooks/useGameEvents.js';
 import type { GameEvent } from '../../types/battle.js';
 import type { AdventurerLevelUpData } from '../../types/progression.js';
@@ -65,12 +65,16 @@ export function GuildDisplayView({ nodeId }: { nodeId?: string } = {}) {
   // Celebrations that arrive while another one is on screen play right after it
   const pendingMomentsRef = useRef<(() => void)[]>([]);
 
-  useEffect(() => {
+  const loadQuests = useCallback(() => {
     fetch('/api/v1/quests')
-      .then((res) => (res.ok ? res.json() : []))
+      .then((res) => (res.ok ? res.json() : Promise.reject(new Error(`HTTP ${res.status}`))))
       .then((data: Quest[]) => setQuests(data.filter((quest) => quest.enabled)))
       .catch(() => {});
   }, []);
+
+  useEffect(() => {
+    loadQuests();
+  }, [loadQuests]);
 
   useEffect(() => {
     sfx.enabled = audioEnabled;
@@ -247,6 +251,11 @@ export function GuildDisplayView({ nodeId }: { nodeId?: string } = {}) {
           };
         });
         scheduleIdle();
+        break;
+      }
+
+      case 'quests.changed': {
+        loadQuests();
         break;
       }
 

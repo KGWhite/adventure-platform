@@ -5,6 +5,7 @@ import {
   Logger,
   NotFoundException,
 } from '@nestjs/common';
+import type { Prisma } from '@prisma/client';
 import { CredentialsService } from '../credentials/credentials.service.js';
 import { EventsService } from '../events/events.service.js';
 import { InventoryService } from '../inventory/inventory.service.js';
@@ -15,10 +16,12 @@ import { PromotionsService } from '../promotions/promotions.service.js';
 import type { RankSummary } from '../promotions/promotions.types.js';
 import type {
   AcceptQuestDto,
+  AdminQuestData,
   ClaimRewardResult,
   GuildScanResult,
   PlayerQuestData,
   QuestData,
+  SaveQuestDto,
 } from './quests.types.js';
 
 const DEMO_QUEST: QuestData = {
@@ -39,12 +42,27 @@ function toRankSummary(rank: RankSummary | null): RankSummary | null {
   return rank && { code: rank.code, name: rank.name, order: rank.order };
 }
 
+type QuestWithRank = Prisma.QuestGetPayload<{ include: { requiredRank: true } }>;
+
+function toQuestData(quest: QuestWithRank): QuestData {
+  return {
+    id: quest.id,
+    name: quest.title,
+    title: quest.title,
+    description: quest.description,
+    objectiveType: 'defeat_boss',
+    targetId: quest.targetId ?? 'boss-01',
+    targetCount: quest.targetCount,
+    rewardGold: quest.rewardGold,
+    rewardMerit: quest.rewardMerit,
+    enabled: quest.enabled,
+    requiredRank: toRankSummary(quest.requiredRank),
+  };
+}
+
 @Injectable()
 export class QuestsService {
   private readonly logger = new Logger(QuestsService.name);
-  private readonly inMemoryQuests = new Map<string, QuestData>([
-    [DEMO_QUEST.id, { ...DEMO_QUEST }],
-  ]);
 
   constructor(
     private readonly prisma: PrismaService,
@@ -55,68 +73,86 @@ export class QuestsService {
     private readonly promotionsService: PromotionsService,
   ) {}
 
+  /** Quests open for acceptance. The demo quest only stands in while the database is unreachable. */
   async findAll(): Promise<QuestData[]> {
-    try {
-      const dbQuests = await (this.prisma as any).quest?.findMany?.({
+    const quests = await this.prisma.quest
+      .findMany({
         where: { enabled: true },
         orderBy: { createdAt: 'asc' },
         include: { requiredRank: true },
-      });
-      if (dbQuests && dbQuests.length > 0) {
-        return dbQuests.map((q: any) => ({
-          id: q.id,
-          name: q.title,
-          title: q.title,
-          description: q.description,
-          objectiveType: (q.objectiveType as 'defeat_boss') || 'defeat_boss',
-          targetId: q.targetId || 'boss-01',
-          targetCount: q.targetCount ?? 1,
-          rewardGold: q.rewardGold ?? 200,
-          rewardMerit: q.rewardMerit ?? q.meritReward ?? 20,
-          enabled: q.enabled,
-          requiredRank: toRankSummary(q.requiredRank),
-        }));
-      }
-    } catch {
-      // Fallback
-    }
-
-    return Array.from(this.inMemoryQuests.values()).filter((q) => q.enabled);
+      })
+      .catch(() => null);
+    return quests ? quests.map(toQuestData) : [{ ...DEMO_QUEST }];
   }
 
   async findById(id: string): Promise<QuestData> {
-    try {
-      const dbQuest = await (this.prisma as any).quest?.findUnique?.({
-        where: { id },
-        include: { requiredRank: true },
-      });
-      if (dbQuest) {
-        return {
-          id: dbQuest.id,
-          name: dbQuest.title,
-          title: dbQuest.title,
-          description: dbQuest.description,
-          objectiveType: (dbQuest.objectiveType as 'defeat_boss') || 'defeat_boss',
-          targetId: dbQuest.targetId || 'boss-01',
-          targetCount: dbQuest.targetCount ?? 1,
-          rewardGold: dbQuest.rewardGold ?? 200,
-          rewardMerit: dbQuest.rewardMerit ?? dbQuest.meritReward ?? 20,
-          enabled: dbQuest.enabled,
-          requiredRank: toRankSummary(dbQuest.requiredRank),
-        };
-      }
-    } catch {
-      // Fallback
-    }
-
-    const quest = this.inMemoryQuests.get(id);
+    const quest = await this.prisma.quest
+      .findUnique({ where: { id }, include: { requiredRank: true } })
+      .then((found) => found && toQuestData(found))
+      .catch(() => (id === DEMO_QUEST.id ? { ...DEMO_QUEST } : null));
     if (!quest) {
-      if (id === 'quest-defeat-black-knight') {
-        return { ...DEMO_QUEST };
-      }
       throw new NotFoundException(`Quest with ID "${id}" not found`);
     }
-    return { ...quest };
+    return quest;
+  }
+
+  /** Every quest, disabled ones included, for the admin console. */
+  async findAllForAdmin(): Promise<AdminQuestData[]> {
+    const quests = await requireDatabase(() =>
+      this.prisma.quest.findMany({
+        orderBy: { createdAt: 'asc' },
+        include: {
+          requiredRank: true,
+          _count: {
+            select: { playerQuests: { where: { status: { in: ['ACCEPTED', 'COMPLETED'] } } } },
+          },
+        },
+      }),
+    );
+    return quests.map((quest) => ({
+      ...toQuestData(quest),
+      activeCount: quest._count.playerQuests,
+    }));
+  }
+
+  async createQuest(dto: SaveQuestDto): Promise<QuestData> {
+    return this.saveQuest(dto, (data) =>
+      this.prisma.quest.create({ data, include: { requiredRank: true } }),
+    );
+  }
+
+  /**
+   * Adventurers who already hold the quest keep their target count, and are
+   * paid the reward set at the time they claim.
+   */
+  async updateQuest(id: string, dto: SaveQuestDto): Promise<QuestData> {
+    return this.saveQuest(dto, async (data) => {
+      if ((await this.prisma.quest.count({ where: { id } })) === 0) {
+        throw new NotFoundException(`Quest with ID "${id}" not found`);
+      }
+      return this.prisma.quest.update({ where: { id }, data, include: { requiredRank: true } });
+    });
+  }
+
+  private async saveQuest(
+    { requiredRankCode, ...fields }: SaveQuestDto,
+    write: (data: Prisma.QuestUncheckedCreateInput) => Promise<QuestWithRank>,
+  ): Promise<QuestData> {
+    const quest = await requireDatabase(async () => {
+      const [boss, rank] = await Promise.all([
+        this.prisma.boss.findUnique({ where: { id: fields.targetId } }),
+        requiredRankCode
+          ? this.prisma.rank.findUnique({ where: { code: requiredRankCode } })
+          : null,
+      ]);
+      if (!boss) throw new BadRequestException(`Boss "${fields.targetId}" does not exist`);
+      if (requiredRankCode && !rank) {
+        throw new BadRequestException(`Rank "${requiredRankCode}" does not exist`);
+      }
+      return write({ ...fields, requiredRankId: rank?.id ?? null });
+    });
+    this.eventsService.emitQuestsChanged();
+    return toQuestData(quest);
   }
 
   async findActivePlayerQuest(playerId: string): Promise<PlayerQuestData | null> {
