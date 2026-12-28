@@ -28,8 +28,8 @@ pnpm --filter @adventure-platform/api prisma:generate
 # 套用資料庫遷移
 pnpm --filter @adventure-platform/api db:migrate
 
-# 寫入開發 Seed 資料
-pnpm --filter @adventure-platform/api db:seed
+# 寫入遊戲資料與開發測試帳號 (不加 SEED_DEMO_DATA 時不建立測試帳號)
+SEED_DEMO_DATA=true pnpm --filter @adventure-platform/api db:seed
 
 # 啟動開發伺服器 (watch mode, http://localhost:3000)
 pnpm --filter @adventure-platform/api start:dev
@@ -37,7 +37,7 @@ pnpm --filter @adventure-platform/api start:dev
 # 單元測試
 pnpm --filter @adventure-platform/api test
 
-# 整合測試 (需已遷移並 seed 的獨立測試資料庫；會重設 Aria 的金幣、階級與背包)
+# 整合測試 (需已遷移並以 SEED_DEMO_DATA=true seed 的獨立測試資料庫；會重設 Aria 的金幣、階級與背包)
 DATABASE_URL=<test-database-url> pnpm --filter @adventure-platform/api test:e2e
 
 # 建置

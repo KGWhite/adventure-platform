@@ -78,7 +78,7 @@ The platform is designed as a **Modular Monolith** prioritizing simplicity, deve
    - **Root Providers**: Application wrapped in `ThemeProvider` and `CssBaseline`.
    - **Shared Layout Primitives**: `src/components/common/` (`PageContainer`, `PageHeader`, `LoadingState`, `EmptyState`, `ErrorState`).
    - **Adventurer Components**: `src/components/adventurer/` (`RankBadge` for data-driven rank presentation, `MeritProgress` for threshold/merit tracking, `CredentialStatusCard` for license status).
-   - **Admin Components**: `src/components/admin/` (`AdminDashboard` metrics, `AdminAdventurersView` table & modal, `AdminRanksView` DB configuration, `AdminCredentialsView` generic token management, `AdminComingSoonView`).
+   - **Admin Components**: `src/components/admin/` (`AdminDashboard` metrics, `AdminAdventurersView` table & modal, `AdminRanksView` DB configuration, `AdminCredentialsView` generic token management, `AdminStaffView` staff accounts, `AdminComingSoonView`).
    - **Layout Shells**: `src/layouts/` (`UserLayout` featuring mobile-first AppBar + BottomNavigation; `AdminLayout` featuring AppBar + persistent/collapsible Drawer sidebar sharing the same central theme).
    - **Routing & Protection**: Client-side history navigation with role-based route protection:
      - `/login`: Public authentication page with quick demo account buttons.
@@ -112,7 +112,7 @@ The platform is designed as a **Modular Monolith** prioritizing simplicity, deve
      - `HealthModule`: Health monitoring (`GET /api/v1/health`)
      - `AuthModule`: Token-based authentication (`POST /auth/login`, `GET /auth/me`, `POST /auth/logout`) with `JwtStrategy` and `RolesGuard`.
      - `AdminModule`: Protected administrative operations (`GET /admin/summary`), restricted to `ADMIN` role.
-     - `UsersModule`: Identity management and password hashing (passwords never exposed). `POST /users` is restricted to `ADMIN` and always creates `USER` accounts (client-supplied `role` is rejected).
+     - `UsersModule`: Identity management and password hashing (passwords never exposed). `POST /users` is restricted to `ADMIN` and always creates `USER` accounts (client-supplied `role` is rejected). `POST /users/staff` creates `STAFF` accounts and `GET /users/staff` lists them, both `ADMIN` only.
      - `AdventurersModule`: Adventurer profile management and rank assignment. `POST /adventurers` is restricted to `ADMIN`.
      - `RanksModule`: Database-driven rank tiers (F through S).
      - `CredentialsModule`: Token and tag identification abstraction (QRCODE, RFID, NFC) with in-memory fallback. `POST /credentials` is restricted to `ADMIN`.
@@ -121,7 +121,7 @@ The platform is designed as a **Modular Monolith** prioritizing simplicity, deve
      - `BattlesModule`: Combat sessions (`POST /battles/scan`, `POST /battles`, `POST /battles/:id/attack`, `POST /battles/:id/cards`, `GET /battles/:id`); snapshots equipment stats from `InventoryModule` at battle start. Action card combos (`battles/skills.ts`), the 6s combo timer and the 2s per-card cooldown live in API memory; actions on one battle are serialized.
      - `ActionCardsModule`: Shared venue action cards (`GET /action-cards`) and card value resolution for battles. Requires the database.
      - `ProgressionModule`: Merit-based levels and skill unlocks (`apps/api/src/progression/levels.ts`), level sync after merit gains (used by battles and quests), the `/status` kiosk scan (`POST /status/scan`, requires the database), and the public level guide (`GET /status/levels`: merit thresholds and skill unlock levels) shown on idle status and boss screens.
-     - `QuestsModule`: Quest management (`GET /quests`, `GET /quests/:id`, `POST /player-quests`, `GET /player-quests/player/:id`, `POST /player-quests/:id/claim`, `POST /guild/scan`).
+     - `QuestsModule`: Quest management (`GET /quests`, `GET /quests/:id`, `POST /player-quests`, `GET /player-quests/player/:id`, `POST /player-quests/:id/claim`, `POST /guild/scan`). Claiming requires the database: a conditional status update, the payout and the ledger entry share one transaction.
      - `InventoryModule`: Adventurer inventory and equipment (`GET /players/:playerId/inventory`, `POST /players/:playerId/equipment`, `DELETE /players/:playerId/equipment/:slot`).
      - `ShopsModule`: Shop catalog, scan and purchase transactions (`GET /shops/:shopId`, `POST /shops/:shopId/scan`, `POST /shops/:shopId/purchases`). Requires the database (no in-memory fallback).
      - `StageModule`: The station the single staff phone is operating (`GET /stage` public, `PUT /stage` `STAFF` / `ADMIN`), held in API memory (an API restart returns to no station). Switching broadcasts `stage.changed` to every display so the follow-mode `/display` switches with the phone; `POST /stage/clear` sends one station's big screen back to idle (`station.cleared`) when the staff member moves on to the next adventurer. Station IDs are defined in `stage/stations.ts` and mirrored in `apps/web/src/types/stage.ts`.

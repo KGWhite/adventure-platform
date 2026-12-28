@@ -36,7 +36,7 @@ Adventure Platform (`adventure-platform`) 是一個**實體 RPG 遊戲平台／�
   - **公會實體終端機 (Guild Terminal)**：`/guild`（適合平板、筆電與固定 Kiosk 終端，相機 QR 掃描與測試卡片切換、冒險者狀態、任務接取、進度條與華麗任務完成領獎動效）。
   - **Server 決定權威與解耦架構**：Boss 戰鬥模組、Boss Actor 與 Boss Display 完全不包含 Quest 規則；戰鬥勝利經由 Domain Handler 自動更新任務進度並推播 WebSocket 事件。
   - **獎勵所有權明確分離 (Reward Ownership)**：明確劃分 Battle Reward（擊敗 Boss 直接獲得）與 Quest Reward（公會委託達成領取）。
-  - **防重複完成與重複領獎保護 (Double Claim Protection)**：以 `PlayerQuest` 狀態檢查阻擋重複 Claim；尚未以資料庫條件更新保證並行請求下的安全性。
+  - **防重複完成與重複領獎保護 (Double Claim Protection)**：領獎以資料庫條件更新（`COMPLETED` → `CLAIMED`）與發放金幣、功績、帳本紀錄在同一筆交易完成，並行請求只會發放一次；寫入失敗時整筆還原、不推送事件，任務仍可再次領獎。領獎不使用記憶體 fallback，資料庫不可用時回 `503`。
 - **已完成：Shop + Equipment Vertical Slice MVP (首個金幣消費閉環)**：規格見 [docs/specs/shop-equipment.md](docs/specs/shop-equipment.md)。
   - 閉環：**戰鬥／任務取得金幣 → 店主 `/actor/shop/shop-01` 掃卡 → 依階級、金幣與持有狀態顯示可購清單 → 確認購買（可立即裝備）→ `/display/shop-01` 播放購得動效 → 於 `/guild` 換裝 → 下一場 Boss 戰套用裝備數值**。
   - **裝備欄位**：武器（`WEAPON`，加攻擊）與防具（`ARMOR`，減少 Boss 反擊傷害，最低 1 點）；裝備數值於開戰時快照。
@@ -140,7 +140,7 @@ Adventure Platform (`adventure-platform`) 是一個**實體 RPG 遊戲平台／�
 
 ### 3. 安全性與權限保護 (Authorization & Protection)
 - **後端防護**：管理員專用 API（如 `GET /api/v1/admin/summary`）受 `RolesGuard` 與 `@Roles(Role.ADMIN)` 保護；`USER` 請求將直接遭到拒絕並回傳 `403 Forbidden`。
-- **管理類寫入端點**：`POST /api/v1/users`、`POST /api/v1/adventurers`、`POST /api/v1/credentials` 同樣僅限 `ADMIN`（未帶 Token 回傳 `401`，`USER` 回傳 `403`）。`POST /api/v1/users` 不接受用戶端指定 `role`，新建帳號一律為 `USER`。
+- **管理類寫入端點**：`POST /api/v1/users`、`POST /api/v1/adventurers`、`POST /api/v1/credentials` 同樣僅限 `ADMIN`（未帶 Token 回傳 `401`，`USER` 回傳 `403`）。`POST /api/v1/users` 不接受用戶端指定 `role`，新建帳號一律為 `USER`；工作人員帳號由 `POST /api/v1/users/staff` 建立（一律為 `STAFF`，密碼至少 8 個字元），名單以 `GET /api/v1/users/staff` 查詢，兩者同樣僅限 `ADMIN`。
 - **世界節點寫入端點**：會改變遊戲狀態的端點僅限 `STAFF` 或 `ADMIN`（`@StaffOnly()`；未帶 Token 回傳 `401`，`USER` 回傳 `403`）：`POST /battles/scan`、`POST /battles`、`POST /battles/:id/attack`、`POST /battles/:id/cards`、`POST /shops/:shopId/scan`、`POST /shops/:shopId/purchases`、`POST /guild/scan`、`POST /player-quests`、`POST /player-quests/:id/claim`、`POST /players/:playerId/equipment`、`DELETE /players/:playerId/equipment/:slot`、`POST /shops/:shopId/preview`、`PUT /stage`、`POST /stage/clear`。`POST /status/scan`、所有 `GET` 查詢端點與即時事件維持公開。
 - **請求驗證**：API 啟用全域 `ValidationPipe`（`whitelist` + `forbidNonWhitelisted` + `transform`），所有 Request Body DTO 以 `class-validator` 宣告規則；缺漏必填欄位或夾帶未宣告欄位一律回傳 `400 Bad Request`。
 - **前端路由守衛**：
@@ -196,6 +196,7 @@ Adventure Platform (`adventure-platform`) 是一個**實體 RPG 遊戲平台／�
    - `AdminAdventurersView`：冒險者名冊管理，採用標準 MUI Table 排版，支援冒險者詳細資料彈窗與新冒險者登記表單。
    - `AdminRanksView`：完全依據資料庫配置之階級順位、代碼與晉升功績門檻清單。
    - `AdminCredentialsView`：通用憑證抽象管理，支援 QR Code、RFID、NFC 等不同載體登記與狀態管理，不綁定單一硬體技術。
+   - `AdminStaffView`：工作人員帳號名單與建立（`/admin/staff`）。
    - `AdminComingSoonView`：未開放之後端業務（任務管理、晉升審批、獎勵發放）清楚標註「Coming soon」，避免虛構 CRUD 行為。
 6. **體驗版面隔離與主題一致性 (`src/layouts/`)**：
    - `UserLayout`：專屬冒險者消費端遊戲化體驗，支援行動優先觸控與底部導覽。
@@ -388,6 +389,14 @@ Docker Compose 是本專案 MVP 的整合運行與環境標準，以 Nginx 作�
 cp .env.example .env
 ```
 
+| 變數 | 開發 | 正式環境 |
+| :--- | :--- | :--- |
+| `SEED_DEMO_DATA` | `true`：建立測試帳號與測試卡，登入頁顯示一鍵代入按鈕 | `false`（未設定時也是 `false`） |
+| `ADMIN_USERNAME` / `ADMIN_PASSWORD` | 可留空 | 必填（密碼至少 8 個字元）。僅在資料庫沒有任何 `ADMIN` 帳號時用來建立第一位管理員 |
+| `JWT_SECRET`、`POSTGRES_PASSWORD` | 可用範例值 | 必須換成自己的隨機值；範例值公開在原始碼中 |
+
+> 變更 `SEED_DEMO_DATA` 後需以 `docker compose up --build` 重新建置 Web 映像檔。曾以測試資料啟動過的資料庫會保留測試帳號，正式環境請使用全新的資料庫。
+
 ### 2. 產生開發用 TLS 憑證
 
 啟動前請先產生本機開發用自簽 TLS 憑證：
@@ -486,6 +495,7 @@ Host Network (Debian 13)
 | **Health API** | [https://localhost/api/v1/health](https://localhost/api/v1/health) | 健康檢查，回傳 `{"status":"ok"}` |
 | **Auth API** | [https://localhost/api/v1/auth/login](https://localhost/api/v1/auth/login) | 登入端點（簽發 JWT） |
 | **Admin API** | [https://localhost/api/v1/admin/summary](https://localhost/api/v1/admin/summary) | 管理員保護端點（僅限 ADMIN，USER 存取回傳 403） |
+| **Staff Accounts API** | `GET`、`POST https://localhost/api/v1/users/staff` | 工作人員帳號名單與建立（僅限 ADMIN） |
 | **Ranks API** | [https://localhost/api/v1/ranks](https://localhost/api/v1/ranks) | 查詢所有冒險者階級（F 到 S） |
 | **Adventurers API** | [https://localhost/api/v1/adventurers](https://localhost/api/v1/adventurers) | 查詢冒險者檔案；建立 (`POST`) 僅限 ADMIN |
 | **Credentials API** | [https://localhost/api/v1/credentials](https://localhost/api/v1/credentials) | 查詢冒險者憑證；登記 (`POST`) 僅限 ADMIN |
@@ -522,14 +532,14 @@ PWA 功能（Web App Manifest 安裝、Service Worker 快取）嚴格要求在�
 
 ## Development Seed Data
 
-執行 `prisma db seed` 將建立以下預設資料：
+`prisma db seed` 會建立以下預設資料，API 容器每次啟動也會執行。標示（測試）的帳號、檔案與憑證僅在 `SEED_DEMO_DATA=true` 時建立，且只在不存在時建立：重新啟動不會重設既有帳號的密碼、金幣或功績。要還原測試資料，請重建資料庫。
 - **預設階級**：Rank F、E、D、C、B、A、S（具有升階門檻與排序）。
-- **測試管理員**：`username: admin`, 密碼: `admin123`（角色: `ADMIN`）── 登入後進入 `/admin`。
-- **測試工作人員**：`username: staff`, 密碼: `staff123`（角色: `STAFF`）── 登入後進入 `/staff`。
-- **測試冒險者**：`username: adventurer`, 密碼: `adventurer123`（角色: `USER`）── 登入後進入 `/user`。
-- **冒險者個人檔案**：名稱 `Rookie Adventurer`，預設階級為 `Rank F`。
-- **Demo 冒險者**：`aria`（Aria）與 `leon`（Leon），密碼同為 `adventurer123`（角色: `USER`）。
-- **測試憑證**：`ADV-DEV-001-QR` (`QRCODE`) 與 `ADV-DEV-001-NFC` (`NFC`) 屬於 Rookie Adventurer；`cred-demo-001` 屬於 Aria、`cred-demo-002` 屬於 Leon（皆為 `QRCODE`）。
+- **（測試）管理員**：`username: admin`, 密碼: `admin123`（角色: `ADMIN`）── 登入後進入 `/admin`。
+- **（測試）工作人員**：`username: staff`, 密碼: `staff123`（角色: `STAFF`）── 登入後進入 `/staff`。
+- **（測試）冒險者**：`username: adventurer`, 密碼: `adventurer123`（角色: `USER`）── 登入後進入 `/user`。
+- **（測試）冒險者個人檔案**：名稱 `Rookie Adventurer`，預設階級為 `Rank F`。
+- **（測試）Demo 冒險者**：`aria`（Aria）與 `leon`（Leon），密碼同為 `adventurer123`（角色: `USER`）。
+- **（測試）憑證**：`ADV-DEV-001-QR` (`QRCODE`) 與 `ADV-DEV-001-NFC` (`NFC`) 屬於 Rookie Adventurer；`cred-demo-001` 屬於 Aria、`cred-demo-002` 屬於 Leon（皆為 `QRCODE`）。
 - **世界 Boss**：`boss-01` Black Knight（HP 150）。
 - **任務**：`First Steps in the Guild`（`quest-starter-001`，50 功績）與 `討伐黑騎士 (Defeat the Black Knight)`（`quest-defeat-black-knight`，目標 `boss-01`，報酬 200 Gold / 20 功績）。
 - **初始獎勵骨架**：`Guild Welcome Badge`（`virtual_item` 類型，演示擴充點）。
@@ -563,8 +573,8 @@ pnpm prisma:generate
 # 執行資料庫遷移
 pnpm --filter @adventure-platform/api db:migrate
 
-# 寫入預設階級與開發測試資料
-pnpm --filter @adventure-platform/api db:seed
+# 寫入預設階級、遊戲資料與開發測試帳號
+SEED_DEMO_DATA=true pnpm --filter @adventure-platform/api db:seed
 ```
 
 ### 4. 啟動個別開發服務
