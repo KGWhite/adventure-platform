@@ -12,7 +12,8 @@ import {
   AdminCredentialsView,
   AdminStaffView,
   AdminPromotionsView,
-  AdminComingSoonView,
+  AdminQuestsView,
+  AdminRewardsView,
   type AdminSummaryMetrics,
 } from './admin/index.js';
 
@@ -149,23 +150,15 @@ export function AdminView() {
       case 'staff':
         return <AdminStaffView apiUrl={apiUrl} token={token} />;
       case 'quests':
-        return (
-          <AdminComingSoonView
-            title="任務管理系統 (Quests)"
-            subtitle="管理公會任務委託、設定階級接取門檻與功績獎勵。"
-            featureName="任務管理"
-            onBackToDashboard={() => handleTabChange('dashboard')}
-          />
-        );
+        return <AdminQuestsView apiUrl={apiUrl} token={token} ranks={ranks} />;
       case 'promotions':
         return <AdminPromotionsView apiUrl={apiUrl} token={token} onReviewed={loadData} />;
       case 'rewards':
         return (
-          <AdminComingSoonView
-            title="獎勵發放管理 (Rewards)"
-            subtitle="維護公會榮譽獎勵庫與功績兌換項目。"
-            featureName="獎勵發放"
-            onBackToDashboard={() => handleTabChange('dashboard')}
+          <AdminRewardsView
+            apiUrl={apiUrl}
+            token={token}
+            onOpenQuests={() => handleTabChange('quests')}
           />
         );
       case 'dashboard':

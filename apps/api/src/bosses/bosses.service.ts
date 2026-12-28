@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
+import { requireDatabase } from '../prisma/database-errors.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import type { BossData } from './bosses.types.js';
+import type { BossData, UpdateBossRewardDto } from './bosses.types.js';
 
 const DEFAULT_BOSS: BossData = {
   id: 'boss-01',
@@ -8,6 +9,8 @@ const DEFAULT_BOSS: BossData = {
   hp: 150,
   maxHp: 150,
   attackPower: 15,
+  rewardGold: 120,
+  rewardMerit: 10,
 };
 
 @Injectable()
@@ -29,12 +32,25 @@ export class BossesService {
           hp: b.hp,
           maxHp: b.maxHp,
           attackPower: b.attackPower,
+          rewardGold: b.rewardGold,
+          rewardMerit: b.rewardMerit,
         }));
       }
     } catch {
       // Fallback to in-memory store
     }
     return Array.from(this.inMemoryBosses.values());
+  }
+
+  /** Applies to battles started from now on. */
+  async updateReward(id: string, { rewardGold, rewardMerit }: UpdateBossRewardDto): Promise<BossData> {
+    const updated = await requireDatabase(() =>
+      this.prisma.boss.updateMany({ where: { id }, data: { rewardGold, rewardMerit } }),
+    );
+    if (updated.count === 0) {
+      throw new NotFoundException(`Boss with ID '${id}' not found`);
+    }
+    return this.findById(id);
   }
 
   async findById(id: string): Promise<BossData> {
@@ -49,6 +65,8 @@ export class BossesService {
           hp: dbBoss.hp,
           maxHp: dbBoss.maxHp,
           attackPower: dbBoss.attackPower,
+          rewardGold: dbBoss.rewardGold,
+          rewardMerit: dbBoss.rewardMerit,
         };
       }
     } catch {

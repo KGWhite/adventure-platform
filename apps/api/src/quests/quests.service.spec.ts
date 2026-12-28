@@ -60,8 +60,8 @@ describe('QuestsService (Guild + Quest Vertical Slice)', () => {
           useValue: {
             $transaction: vi.fn().mockImplementation(async (cb: any) => cb({})),
             quest: {
-              findMany: vi.fn().mockResolvedValue([]),
-              findUnique: vi.fn().mockResolvedValue(null),
+              findMany: vi.fn().mockRejectedValue(new Error('offline')),
+              findUnique: vi.fn().mockRejectedValue(new Error('offline')),
             },
             playerQuest: playerQuestTable(),
             adventurerProfile: {

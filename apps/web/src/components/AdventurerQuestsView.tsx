@@ -115,6 +115,9 @@ export function AdventurerQuestsView() {
                     {quest.title}
                   </Typography>
                   <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+                    {quest.requiredRank && (
+                      <Chip label={`${quest.requiredRank.name} 以上`} size="medium" variant="outlined" sx={{ height: 32 }} />
+                    )}
                     {quest.rewardGold > 0 && (
                       <Chip
                         icon={<PaidOutlinedIcon />}

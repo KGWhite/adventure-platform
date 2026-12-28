@@ -36,6 +36,9 @@ export interface BattleState {
   playerLevel: number;
   bossHp: number;
   bossMaxHp: number;
+  /** Boss payout snapshot at battle start */
+  bossRewardGold: number;
+  bossRewardMerit: number;
   status: BattleStatus;
   startedAt: string;
   endedAt: string | null;

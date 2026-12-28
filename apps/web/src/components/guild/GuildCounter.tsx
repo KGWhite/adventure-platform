@@ -568,7 +568,7 @@ export function GuildCounter({ active = true }: { active?: boolean } = {}) {
                 <div className="available-quests-list">
                   <div className="section-header">
                     <h3 className="card-section-title">📜 公會可接取委託 (AVAILABLE QUESTS)</h3>
-                    <span className="badge">1 項委託招募中</span>
+                    <span className="badge">{availableQuests.length} 項委託招募中</span>
                   </div>
 
                   {availableQuests.length === 0 ? (

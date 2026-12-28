@@ -128,6 +128,8 @@ export class BattlesService {
       playerLevel: levelForMerit(player.merit),
       bossHp: boss.hp,
       bossMaxHp: boss.maxHp,
+      bossRewardGold: boss.rewardGold,
+      bossRewardMerit: boss.rewardMerit,
       status: 'active',
       startedAt: new Date().toISOString(),
       endedAt: null,
@@ -338,8 +340,8 @@ export class BattlesService {
       battle.status = 'victory';
       battle.endedAt = new Date().toISOString();
       battle.reward = {
-        gold: 120,
-        merit: 10,
+        gold: battle.bossRewardGold,
+        merit: battle.bossRewardMerit,
         item: 'Black Knight Medal',
         status: 'pending',
       };
