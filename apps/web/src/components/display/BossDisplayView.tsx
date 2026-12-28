@@ -12,6 +12,11 @@ import type {
 import type { AdventurerLevelUpData } from '../../types/progression.js';
 import { sfx } from '../../utils/audioEffects.js';
 import { SKILL_CARD_ICONS } from '../../utils/skillCards.js';
+import { rankLabel } from '../../utils/rankLabel.js';
+import { drawHero, drawKnight } from '../pixel/art.js';
+import { PixelBar } from '../pixel/PixelBar.js';
+import { PixelIcon } from '../pixel/PixelIcon.js';
+import { PixelScreen } from '../pixel/PixelScreen.js';
 import './BossDisplayView.css';
 
 type DisplayState = 'IDLE' | 'SCANNED' | 'BATTLE' | 'VICTORY' | 'DEFEAT';
@@ -20,20 +25,18 @@ type CardEffect =
   | { id: number; kind: 'cast'; data: SkillCastData }
   | { id: number; kind: 'fizzle'; data: SkillFizzledData };
 
-const CARD_ICONS: Record<ActionCardKind, string> = {
-  STRIKE: '⚔️',
-  FIRE: '🔥',
-  WATER: '💧',
-  WIND: '🌪️',
+// The server names the boss and its medal in English
+const NAMES: Record<string, string> = {
+  'Black Knight': '黑騎士',
+  'Black Knight Medal': '黑騎士勳章',
 };
 
-const SKILL_ICONS: Record<string, string> = {
-  strike: '⚔️',
-  'element-bolt': '✨',
-  'element-slash': '🗡️',
-  'fire-tornado': '🔥🌪️',
-  'steam-burst': '♨️',
-  'healing-rain': '🌧️💚',
+const TITLES: Record<DisplayState, string> = {
+  IDLE: '黑騎士',
+  SCANNED: '挑戰者登場！',
+  BATTLE: '戰鬥中',
+  VICTORY: '勝利！',
+  DEFEAT: '挑戰失敗',
 };
 
 const CAST_EFFECT_MS = 2000;
@@ -151,7 +154,7 @@ export function BossDisplayView({ nodeId }: { nodeId?: string } = {}) {
     setRewards(null);
     setLevelUp(null);
     setResetCountdown(null);
-    addFeed('Chamber reset. Waiting for new challenger...');
+    setFeedMessages([]);
   };
 
   const handleGameEvent = (event: GameEvent) => {
@@ -160,7 +163,7 @@ export function BossDisplayView({ nodeId }: { nodeId?: string } = {}) {
         const p = event.data.player;
         setChallenger(p);
         setDisplayState('SCANNED');
-        addFeed(`Adventurer ${p.name} (Lv.${p.level}) entered the arena!`);
+        addFeed(`${p.name} 走進了 Boss 之間`);
         if (audioEnabled) sfx.playScan();
         break;
       }
@@ -180,7 +183,7 @@ export function BossDisplayView({ nodeId }: { nodeId?: string } = {}) {
           turnCount: 0,
         });
         setDisplayState('BATTLE');
-        addFeed(`⚔️ Battle begins! ${d.player.name} VS ${d.boss.name}`);
+        addFeed(`${NAMES[d.boss.name] ?? d.boss.name}出現了！`);
         if (audioEnabled) sfx.playHit();
         break;
       }
@@ -209,10 +212,10 @@ export function BossDisplayView({ nodeId }: { nodeId?: string } = {}) {
         });
 
         if (dmg.playerDamageDealt > 0) {
-          addFeed(`💥 ${battleData?.playerName || 'Player'} dealt ${dmg.playerDamageDealt} damage to Boss!`);
+          addFeed(`${battleData?.playerName || '冒險者'}的攻擊！造成 ${dmg.playerDamageDealt} 點傷害`);
         }
         if (dmg.bossDamageDealt > 0) {
-          addFeed(`🛡️ Boss countered for ${dmg.bossDamageDealt} damage!`);
+          addFeed(`黑騎士反擊！造成 ${dmg.bossDamageDealt} 點傷害`);
         }
         break;
       }
@@ -233,8 +236,8 @@ export function BossDisplayView({ nodeId }: { nodeId?: string } = {}) {
         const d = event.data as SkillCastData;
         clearCards();
         enqueueEffect({ kind: 'cast', data: d });
-        const effect = d.heal > 0 ? `restored ${d.heal} HP` : `dealt ${d.damage} damage`;
-        addFeed(`✨ ${battleData?.playerName || 'Player'} cast ${d.skillName} and ${effect}!`);
+        const effect = d.heal > 0 ? `恢復 ${d.heal} HP` : `造成 ${d.damage} 點傷害`;
+        addFeed(`${battleData?.playerName || '冒險者'}使出${d.skillName}，${effect}！`);
         if (audioEnabled && d.heal > 0) sfx.playVictory();
         break;
       }
@@ -242,7 +245,7 @@ export function BossDisplayView({ nodeId }: { nodeId?: string } = {}) {
       case 'skill.fizzled': {
         clearCards();
         enqueueEffect({ kind: 'fizzle', data: event.data as SkillFizzledData });
-        addFeed('💨 The spell fizzled! Matching elements cancelled out.');
+        addFeed('魔法失控！兩張一樣的元素互相抵消了');
         if (audioEnabled) sfx.playDefeat();
         break;
       }
@@ -250,7 +253,7 @@ export function BossDisplayView({ nodeId }: { nodeId?: string } = {}) {
       case 'battle.victory': {
         clearCards();
         setDisplayState('VICTORY');
-        addFeed(`🏆 VICTORY! The Black Knight has been defeated!`);
+        addFeed('黑騎士被打倒了！');
         if (audioEnabled) sfx.playVictory();
         startResetTimer(9);
         break;
@@ -263,21 +266,21 @@ export function BossDisplayView({ nodeId }: { nodeId?: string } = {}) {
           merit: r.merit,
           item: r.item,
         });
-        addFeed(`🎁 Rewards distributed: +${r.gold} Gold, +${r.merit} Merit!`);
+        addFeed(`獲得 ${r.gold} 金幣和 ${r.merit} 功績`);
         break;
       }
 
       case 'adventurer.level_up': {
         const d = event.data as AdventurerLevelUpData;
         setLevelUp(d);
-        addFeed(`⭐ ${d.playerName} reached Lv${d.toLevel}!`);
+        addFeed(`${d.playerName} 升到 Lv${d.toLevel}！`);
         break;
       }
 
       case 'battle.defeat': {
         clearCards();
         setDisplayState('DEFEAT');
-        addFeed(`💀 DEFEAT! Challenger fell in battle...`);
+        addFeed('冒險者倒下了');
         if (audioEnabled) sfx.playDefeat();
         startResetTimer(8);
         break;
@@ -285,7 +288,7 @@ export function BossDisplayView({ nodeId }: { nodeId?: string } = {}) {
     }
   };
 
-  const { connected, transport } = useGameEvents(displayId, handleGameEvent);
+  const { connected } = useGameEvents(displayId, handleGameEvent);
 
   useEffect(() => {
     fetch(`/api/v1/bosses/${encodeURIComponent(displayId)}`)
@@ -298,330 +301,207 @@ export function BossDisplayView({ nodeId }: { nodeId?: string } = {}) {
     sfx.enabled = audioEnabled;
   }, [audioEnabled]);
 
+  const heroRank = (challenger?.rank ?? 'F').replace(/^Rank /, '');
+  const isBattle = displayState === 'BATTLE' && battleData !== null;
+  const outcome = displayState === 'VICTORY' || displayState === 'DEFEAT';
+
+  const hint =
+    outcome && resetCountdown !== null
+      ? `${resetCountdown} 秒後開放下一位挑戰者`
+      : displayState === 'IDLE'
+        ? '準備好了嗎？請向守門人出示你的冒險者卡。'
+        : displayState === 'SCANNED'
+          ? '黑騎士正在準備，請稍候。'
+          : feedMessages.slice(0, 2).reverse().join('。');
+
   return (
-    <div className={`boss-display-root ${isShaking ? 'screen-shake' : ''}`}>
-      {/* HUD Header */}
-      <header className="display-hud-header">
-        <div className="hud-badge-arena">
-          <span className="hud-icon">🏛️</span>
-          <span className="hud-label">ARENA CHAMBER 01</span>
+    <PixelScreen
+      title={TITLES[displayState]}
+      hint={<span aria-live="polite">{hint}</span>}
+      connected={connected}
+      audio={{ enabled: audioEnabled, onToggle: () => setAudioEnabled(!audioEnabled) }}
+      sunset={displayState !== 'VICTORY'}
+      className={isShaking ? 'boss-shake' : ''}
+      draw={(g, { width, ground }) => {
+        const left = Math.round(width / 4);
+        const side = Math.max(40, Math.round(width / 2) - 180);
+        if (displayState === 'IDLE') drawKnight(g, left, ground, ground > 200 ? 7 : 5);
+        if (displayState === 'SCANNED') drawHero(g, side, ground, heroRank, 0, 4);
+        if (isBattle) {
+          drawHero(g, left, ground, heroRank, 0, 5);
+          drawKnight(g, width - left, ground, 5);
+        }
+        if (displayState === 'VICTORY') drawHero(g, side, ground, heroRank, 0, 4);
+        if (displayState === 'DEFEAT') drawKnight(g, side, ground, 4);
+      }}
+    >
+      {displayState === 'IDLE' && (
+        <div className="boss-idle px-columns">
+          {bossStats && (
+            <p className="pixel-window boss-stats px-row">
+              <span className="px-value">
+                <PixelIcon icon="❤️" size={10} /> HP {bossStats.maxHp}
+              </span>
+              <span className="px-value">
+                <PixelIcon icon="⚔️" size={10} /> 攻擊 {bossStats.attackPower}
+              </span>
+            </p>
+          )}
+          {guide && (
+            <aside className="pixel-window boss-guide px-stack">
+              <h2 className="px-gold">行動卡技能</h2>
+              {guide.skills.map((skill) => (
+                <div key={skill.id} className="boss-skill">
+                  <span className="px-value">
+                    {skill.cards.map((card, i) => (
+                      <PixelIcon key={i} icon={SKILL_CARD_ICONS[card]} size={14} />
+                    ))}
+                  </span>
+                  <span>{skill.name}</span>
+                  <span className="px-soft">Lv{skill.requiredLevel}</span>
+                </div>
+              ))}
+              <p className="px-6 px-soft">
+                <PixelIcon icon={SKILL_CARD_ICONS.ELEMENT} size={8} /> 是任何一張元素卡。6
+                秒內再刷一張卡，就能組合技能。
+              </p>
+            </aside>
+          )}
         </div>
+      )}
 
-        <div className="hud-meta-group">
-          <button
-            type="button"
-            className="hud-audio-btn"
-            onClick={() => setAudioEnabled(!audioEnabled)}
-          >
-            {audioEnabled ? '🔊 SFX ON' : '🔇 SFX MUTED'}
-          </button>
+      {displayState === 'SCANNED' && challenger && (
+        <div className="pixel-window px-moment">
+          <p className="px-18">{challenger.name}</p>
+          <p className="px-gold">
+            {rankLabel(challenger.rank)} Lv{challenger.level}
+          </p>
+          <p>
+            HP {challenger.hp} / {challenger.maxHp}
+          </p>
+          <p>
+            {challenger.gold} 金幣 {challenger.merit} 功績
+          </p>
+        </div>
+      )}
 
-          <div className={`hud-connection-pill ${connected ? 'connected' : 'disconnected'}`}>
-            <span className="status-dot" />
-            <span className="connection-text">
-              {connected ? `${transport.toUpperCase()} • ${displayId}` : 'CONNECTING...'}
+      {isBattle && (
+        <>
+          <div className="boss-fighters">
+            <section className="pixel-window">
+              <p>{battleData.playerName}</p>
+              <PixelBar value={battleData.playerHp} max={battleData.playerMaxHp} tone="life" />
+              <p>
+                HP {Math.max(0, battleData.playerHp)} / {battleData.playerMaxHp}
+              </p>
+            </section>
+            <section className="pixel-window">
+              <p>{NAMES[battleData.bossName] ?? battleData.bossName}</p>
+              <PixelBar value={battleData.bossHp} max={battleData.bossMaxHp} tone="life" />
+              <p>
+                HP {Math.max(0, battleData.bossHp)} / {battleData.bossMaxHp}
+              </p>
+            </section>
+          </div>
+
+          {Boolean(battleData.lastBossDamage) && (
+            <span key={`hero-${battleData.turnCount}`} className="boss-damage on-hero px-24">
+              {battleData.lastBossDamage}
             </span>
-          </div>
-        </div>
-      </header>
+          )}
+          {Boolean(battleData.lastPlayerDamage) && (
+            <span key={`boss-${battleData.turnCount}`} className="boss-damage on-boss px-24">
+              {battleData.lastPlayerDamage}
+            </span>
+          )}
 
-      {/* Main Display Area */}
-      <main className="display-content-viewport">
-        {/* 1. IDLE STATE */}
-        {displayState === 'IDLE' && (
-          <div className="stage-idle-layout">
-            <div className="stage-idle-wrapper">
-              <div className="boss-crest-container">
-                <div className="runic-ring-pulse" />
-                <div className="boss-avatar-emblem">⚔️</div>
-              </div>
-
-              <h1 className="boss-title-hero">THE BLACK KNIGHT</h1>
-              <p className="boss-subtitle-hero">GUARDIAN OF THE ADVENTURER GATEWAY</p>
-              {bossStats && (
-                <div className="idle-boss-stats">
-                  <span>❤️ HP {bossStats.maxHp}</span>
-                  <span>⚔️ 攻擊 {bossStats.attackPower}</span>
-                </div>
-              )}
-
-              <div className="waiting-pulse-container">
-                <div className="pulse-beacon" />
-                <div className="waiting-text">WAITING FOR CHALLENGER...</div>
-                <div className="card-hint-text">準備好了嗎？請向守門人出示你的冒險者卡</div>
-              </div>
-            </div>
-
-            {guide && (
-              <aside className="idle-skill-guide">
-                <div className="idle-skill-guide-title">🃏 行動卡技能</div>
-                {guide.skills.map((skill) => (
-                  <div key={skill.id} className="idle-skill-row">
-                    <span className="idle-skill-cards">
-                      {skill.cards.map((card) => SKILL_CARD_ICONS[card]).join(' + ')}
-                    </span>
-                    <span className="idle-skill-name">{skill.name}</span>
-                    <span className="idle-skill-level">Lv{skill.requiredLevel}</span>
-                  </div>
-                ))}
-                <p className="idle-skill-note">✨ = 任一元素卡；元素卡 6 秒內刷第二張可組合技能</p>
-              </aside>
-            )}
-          </div>
-        )}
-
-        {/* 2. CHALLENGER SCANNED STATE */}
-        {displayState === 'SCANNED' && challenger && (
-          <div className="stage-scanned-wrapper">
-            <div className="scanned-banner-alert">CHALLENGER IDENTIFIED</div>
-
-            <div className="challenger-card-hero">
-              <div className="challenger-avatar-circle">🛡️</div>
-              <div className="challenger-name-hero">{challenger.name}</div>
-              <div className="challenger-badge-rank">{challenger.rank} • Level {challenger.level} Adventurer</div>
-
-              <div className="challenger-stat-row">
-                <div className="stat-pill">
-                  <span className="stat-label">HP</span>
-                  <span className="stat-val">{challenger.hp} / {challenger.maxHp}</span>
-                </div>
-                <div className="stat-pill">
-                  <span className="stat-label">GOLD</span>
-                  <span className="stat-val">{challenger.gold}</span>
-                </div>
-                <div className="stat-pill">
-                  <span className="stat-label">MERIT</span>
-                  <span className="stat-val">{challenger.merit}</span>
-                </div>
-              </div>
-            </div>
-
-            <div className="arena-prep-notice">
-              <span className="prep-spinner" />
-              <span>Boss Actor is preparing combat parameters...</span>
-            </div>
-          </div>
-        )}
-
-        {/* 3. BATTLE IN PROGRESS */}
-        {displayState === 'BATTLE' && battleData && (
-          <div className="stage-battle-wrapper">
-            {/* Split Arena HUD */}
-            <div className="arena-combatants-grid">
-              {/* Left: Player Combatant */}
-              <div className="combatant-pod player-pod">
-                <div className="combatant-header">
-                  <div className="combatant-avatar">🛡️</div>
-                  <div className="combatant-meta">
-                    <div className="combatant-role">CHALLENGER</div>
-                    <div className="combatant-name">{battleData.playerName}</div>
-                  </div>
-                </div>
-
-                <div className="hp-bar-frame">
-                  <div className="hp-bar-labels">
-                    <span className="hp-title">HEALTH</span>
-                    <span className="hp-numbers">{battleData.playerHp} / {battleData.playerMaxHp}</span>
-                  </div>
-                  <div className="hp-track">
-                    <div
-                      className="hp-fill player-hp-fill"
-                      style={{ width: `${Math.max(0, (battleData.playerHp / battleData.playerMaxHp) * 100)}%` }}
-                    />
-                  </div>
-                </div>
-
-                {battleData.lastBossDamage !== null && battleData.lastBossDamage > 0 && (
-                  <div className="floating-damage-number damage-player">
-                    -{battleData.lastBossDamage}
-                  </div>
-                )}
-              </div>
-
-              {/* Center: VS Emblem */}
-              <div className="combat-center-vs">
-                <div className="vs-emblem-fire">VS</div>
-                <div className="turn-counter-badge">TURN {battleData.turnCount}</div>
-              </div>
-
-              {/* Right: Boss Combatant */}
-              <div className="combatant-pod boss-pod">
-                <div className="combatant-header">
-                  <div className="combatant-meta right-align">
-                    <div className="combatant-role">FLOOR BOSS</div>
-                    <div className="combatant-name">{battleData.bossName}</div>
-                  </div>
-                  <div className="combatant-avatar boss-avatar">⚔️</div>
-                </div>
-
-                <div className="hp-bar-frame">
-                  <div className="hp-bar-labels">
-                    <span className="hp-numbers">{battleData.bossHp} / {battleData.bossMaxHp}</span>
-                    <span className="hp-title">BOSS HP</span>
-                  </div>
-                  <div className="hp-track">
-                    <div
-                      className="hp-fill boss-hp-fill"
-                      style={{ width: `${Math.max(0, (battleData.bossHp / battleData.bossMaxHp) * 100)}%` }}
-                    />
-                  </div>
-                </div>
-
-                {battleData.lastPlayerDamage !== null && battleData.lastPlayerDamage > 0 && (
-                  <div className="floating-damage-number damage-boss">
-                    -{battleData.lastPlayerDamage}
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {/* Action Card Slot */}
-            <div className="card-slot-stage">
+          <div className="boss-cards">
+            <p>第 {battleData.turnCount} 回合</p>
+            <div className="px-value">
               {[0, 1].map((index) => {
                 const card = cardSlot[index];
                 return (
                   <div
                     key={card ? `${index}-${card}-${combo?.deadline ?? 'resolved'}` : `empty-${index}`}
-                    className={`display-card-slot ${card ? `filled card-${card.toLowerCase()}` : ''}`}
+                    className={`boss-card pixel-window ${card ? 'filled' : ''}`}
                   >
-                    {card ? CARD_ICONS[card] : ''}
+                    {card && <PixelIcon icon={SKILL_CARD_ICONS[card]} size={24} />}
                   </div>
                 );
               })}
-              {combo && (
-                <div className="combo-ring" key={combo.deadline}>
-                  <svg viewBox="0 0 36 36" aria-hidden="true">
-                    <circle className="combo-ring-track" cx="18" cy="18" r="16" />
-                    <circle
-                      className="combo-ring-fill"
-                      cx="18"
-                      cy="18"
-                      r="16"
-                      style={{
-                        animationDuration: `${combo.remainingMs}ms`,
-                      }}
-                    />
-                  </svg>
-                  <span className="combo-ring-label">COMBO</span>
+            </div>
+            {combo && (
+              <div className="boss-combo" key={combo.deadline}>
+                <div className="pixel-bar">
+                  <div style={{ animationDuration: `${combo.remainingMs}ms` }} />
                 </div>
-              )}
-            </div>
-          </div>
-        )}
-
-        {/* Skill / fizzle effect overlay */}
-        {currentEffect?.kind === 'cast' && (
-          <div key={currentEffect.id} className={`skill-effect-overlay skill-${currentEffect.data.skillId}`}>
-            <div className="skill-effect-icon">{SKILL_ICONS[currentEffect.data.skillId] ?? '✨'}</div>
-            <div className="skill-effect-name">{currentEffect.data.skillName}</div>
-            <div className="skill-effect-value">
-              {currentEffect.data.heal > 0
-                ? `+${currentEffect.data.heal} HP`
-                : `${currentEffect.data.damage} DAMAGE`}
-            </div>
-            <div className="skill-effect-cards">
-              {currentEffect.data.cards.map((card, i) => (
-                <span key={i}>{CARD_ICONS[card]}</span>
-              ))}
-            </div>
-            {currentEffect.data.lockedSkill && (
-              <div className="skill-effect-locked">
-                🔒 還沒學會{currentEffect.data.lockedSkill.name}（Lv{currentEffect.data.lockedSkill.requiredLevel}），先用
-                {currentEffect.data.skillName}！
+                <p>快刷第二張卡！</p>
               </div>
             )}
           </div>
-        )}
-        {currentEffect?.kind === 'fizzle' && (
-          <div key={currentEffect.id} className="skill-effect-overlay skill-fizzle">
-            <div className="skill-effect-icon">💨</div>
-            <div className="skill-effect-name">魔法失控！</div>
-          </div>
-        )}
+        </>
+      )}
 
-        {/* 4. VICTORY STATE */}
-        {displayState === 'VICTORY' && (
-          <div className="stage-outcome-wrapper victory-theme">
-            <div className="victory-crown-icon">👑</div>
-            <h1 className="outcome-title victory-title">VICTORY</h1>
-            <p className="outcome-subtitle">THE BLACK KNIGHT HAS FALLEN!</p>
-
-            <div className="rewards-trophy-card">
-              <h3 className="rewards-heading">{rewards ? 'BATTLE REWARDS ACQUIRED' : '獎勵發放中，請稍候'}</h3>
-              {rewards && (
-                <>
-                  <div className="rewards-items-row">
-                    <div className="reward-item-pill gold">
-                      <span className="reward-icon">🪙</span>
-                      <span className="reward-value">+{rewards.gold} Gold</span>
-                    </div>
-                    <div className="reward-item-pill merit">
-                      <span className="reward-icon">🎖️</span>
-                      <span className="reward-value">+{rewards.merit} Merit</span>
-                    </div>
-                    <div className="reward-item-pill medal">
-                      <span className="reward-icon">🏅</span>
-                      <span className="reward-value">{rewards.item}</span>
-                    </div>
-                  </div>
-                  <div className="reward-db-sync-text">✓ Player Ledger and Gold balance updated on Server</div>
-                </>
-              )}
-              {levelUp && (
-                <div className="victory-level-up">
-                  <div className="victory-level-up-title">⭐ LEVEL UP！Lv{levelUp.toLevel}</div>
-                  {levelUp.unlockedSkills.map((skill) => (
-                    <div key={skill.id} className="victory-level-up-skill">
-                      學會了 {skill.name}！
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            {resetCountdown !== null && (
-              <div className="countdown-reset-badge">
-                Returning to standby in {resetCountdown}s...
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* 5. DEFEAT STATE */}
-        {displayState === 'DEFEAT' && (
-          <div className="stage-outcome-wrapper defeat-theme">
-            <div className="defeat-skull-icon">💀</div>
-            <h1 className="outcome-title defeat-title">DEFEAT</h1>
-            <p className="outcome-subtitle">THE CHALLENGER HAS FALLEN BEFORE THE KNIGHT</p>
-
-            <div className="defeat-advice-card">
-              <p>勇氣可嘉！請先至神殿治療或重整裝備後再次挑戰。</p>
-            </div>
-
-            {resetCountdown !== null && (
-              <div className="countdown-reset-badge">
-                Returning to standby in {resetCountdown}s...
-              </div>
-            )}
-          </div>
-        )}
-      </main>
-
-      {/* Footer Feed Ticker */}
-      <footer className="display-footer-feed">
-        <div className="feed-title">ARENA LOG:</div>
-        <div className="feed-stream">
-          {feedMessages.length === 0 ? (
-            <span className="feed-item-empty">Ready for arena combat telemetry.</span>
-          ) : (
-            feedMessages.map((msg, i) => (
-              <span key={i} className="feed-item">
-                {msg}
+      {currentEffect && (
+        <div key={currentEffect.id} className="boss-effect pixel-window px-moment">
+          {currentEffect.kind === 'cast' ? (
+            <>
+              <span className="px-value">
+                {currentEffect.data.cards.map((card, i) => (
+                  <PixelIcon key={i} icon={SKILL_CARD_ICONS[card]} size={40} />
+                ))}
               </span>
-            ))
+              <p className="px-24">{currentEffect.data.skillName}</p>
+              <p className="px-12 px-gold">
+                {currentEffect.data.heal > 0
+                  ? `恢復 ${currentEffect.data.heal} HP`
+                  : `${currentEffect.data.damage} 點傷害`}
+              </p>
+              {currentEffect.data.lockedSkill && (
+                <p>
+                  {currentEffect.data.lockedSkill.name}要 Lv{currentEffect.data.lockedSkill.requiredLevel}
+                  才會，先用{currentEffect.data.skillName}！
+                </p>
+              )}
+            </>
+          ) : (
+            <>
+              <PixelIcon icon="💨" size={40} />
+              <p className="px-24">魔法失控！</p>
+            </>
           )}
         </div>
-      </footer>
-    </div>
+      )}
+
+      {displayState === 'VICTORY' && (
+        <div className="pixel-window px-moment">
+          <p className="px-12">黑騎士被打倒了！</p>
+          {rewards ? (
+            <>
+              <p className="px-12 px-gold">+{rewards.gold} 金幣</p>
+              <p className="px-12 px-gold">+{rewards.merit} 功績</p>
+              <p>獲得 {NAMES[rewards.item] ?? rewards.item}</p>
+            </>
+          ) : (
+            <p>獎勵發放中，請稍候</p>
+          )}
+          {levelUp && (
+            <>
+              <p className="px-12 px-gold">升到 Lv{levelUp.toLevel}！</p>
+              {levelUp.unlockedSkills.map((skill) => (
+                <p key={skill.id}>學會了 {skill.name}！</p>
+              ))}
+            </>
+          )}
+        </div>
+      )}
+
+      {displayState === 'DEFEAT' && (
+        <div className="pixel-window px-moment">
+          <p className="px-12">黑騎士還站著</p>
+          <p>你很勇敢！先去治療或換好裝備，再來挑戰一次。</p>
+        </div>
+      )}
+    </PixelScreen>
   );
 }

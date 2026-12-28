@@ -9,9 +9,13 @@ import type {
 } from '../../types/prize.js';
 import { sfx } from '../../utils/audioEffects.js';
 import { prizeIcon, prizeLockLabel } from '../../utils/prizes.js';
+import { rankLabel } from '../../utils/rankLabel.js';
+import { drawHero } from '../pixel/art.js';
+import { PixelIcon } from '../pixel/PixelIcon.js';
+import { PixelScreen } from '../pixel/PixelScreen.js';
+import { ConfirmWindow, GoldChange } from './GoldWindows.js';
 // Same layout as the shop display
 import './ShopDisplayView.css';
-import './PrizeDisplayView.css';
 
 const DISPLAY_ID = 'prize-01';
 const IDLE_AFTER_MS = 60_000;
@@ -26,20 +30,22 @@ interface PrizeCardProps {
 
 function PrizeCard({ prize, lockedReason, dimmed, selected = false }: PrizeCardProps) {
   return (
-    <div className={`shop-browse-offer ${dimmed ? 'locked' : ''} ${selected ? 'selected' : ''}`}>
-      <span className="shop-browse-icon">{prizeIcon(prize.iconKey)}</span>
-      <span className="shop-browse-offer-name">{prize.name}</span>
-      {prize.description && <span className="prize-description">{prize.description}</span>}
-      <span className="shop-browse-price">🪙 {prize.price}</span>
-      <span className="prize-stock">
-        剩 {prize.stock} 個・每人限 {prize.perPersonLimit} 個
+    <li className={`offer pixel-window ${dimmed ? 'locked' : ''} ${selected ? 'selected' : ''}`}>
+      <PixelIcon icon={prizeIcon(prize.iconKey)} size={24} />
+      <span>{prize.name}</span>
+      {prize.description && <span className="px-6">{prize.description}</span>}
+      <span className="px-gold">{prize.price} 金幣</span>
+      <span className="px-6 px-soft">
+        剩 {prize.stock} 個，每人限 {prize.perPersonLimit} 個
       </span>
       {lockedReason && (
-        <span className={`shop-browse-lock lock-${lockedReason.toLowerCase()}`}>
-          {prizeLockLabel(lockedReason, prize)}
+        <span className="offer-lock px-6">
+          {lockedReason === 'RANK_REQUIRED' && prize.requiredRank
+            ? `需要 ${rankLabel(prize.requiredRank.name)}`
+            : prizeLockLabel(lockedReason, prize)}
         </span>
       )}
-    </div>
+    </li>
   );
 }
 
@@ -127,85 +133,69 @@ export function PrizeDisplayView() {
   const preview = scan?.prizes.find((prize) => prize.id === previewId) ?? null;
 
   return (
-    <div className="shop-display-root prize-display">
-      <header className="shop-hud-header">
-        <div className="shop-hud-title">
-          <span>🎁</span>
-          <span>獎勵兌換所</span>
+    <PixelScreen
+      title={redeemed ? '兌換成功！' : scan ? `歡迎，${scan.player.name}！` : '獎勵兌換所'}
+      hint={
+        redeemed ? null : scan ? (
+          <span className="px-gold">你有 {scan.player.gold} 金幣</span>
+        ) : catalog?.length === 0 ? null : (
+          '看中想要的獎品，請告訴工作人員並出示冒險者卡。'
+        )
+      }
+      connected={connected}
+      draw={(g, { width, ground }) => {
+        const rank = ((redeemed ?? scan)?.player.rank ?? 'F').replace(/^Rank /, '');
+        if (redeemed) {
+          drawHero(g, Math.max(40, Math.round(width / 2) - 180), ground, rank, 0, 4);
+          return;
+        }
+        // The confirmation window needs the room
+        if (preview) return;
+        // The staff member, and the adventurer once their card is read
+        drawHero(g, width - 60, ground, 'D', 2);
+        if (scan) drawHero(g, width - 130, ground, rank);
+      }}
+    >
+      {redeemed ? (
+        <div className="pixel-window px-moment">
+          <PixelIcon icon={prizeIcon(redeemed.prize.iconKey)} size={48} />
+          <p className="px-12">{redeemed.prize.name}</p>
+          <GoldChange from={redeemed.player.gold + redeemed.price} to={redeemed.player.gold} />
+          <p>{redeemed.player.name} 獲得了獎品</p>
         </div>
-        <span className={`shop-hud-pill ${connected ? 'online' : 'offline'}`}>
-          {connected ? '● 已連線' : '○ 連線中⋯'}
-        </span>
-      </header>
-
-      <main className="shop-stage">
-        {redeemed ? (
-          <div className="shop-purchased">
-            <div className="shop-purchased-banner">✨ 兌換成功 ✨</div>
-            <div className="shop-purchased-icon">{prizeIcon(redeemed.prize.iconKey)}</div>
-            <div className="shop-purchased-name">{redeemed.prize.name}</div>
-            <div className="shop-purchased-gold">
-              <span className="gold-from">🪙 {redeemed.player.gold + redeemed.price}</span>
-              <span className="gold-arrow">➜</span>
-              <span className="gold-to">{redeemed.player.gold}</span>
-              <span className="gold-delta">−{redeemed.price}</span>
-            </div>
-            <div className="shop-purchased-owner">{redeemed.player.name} 獲得了獎品！</div>
-          </div>
-        ) : scan ? (
-          <div className="shop-browse">
-            <div className="shop-browse-head">
-              <span className="shop-browse-name">歡迎，{scan.player.name}！</span>
-              <span className="shop-browse-gold">🪙 {scan.player.gold} 金幣</span>
-            </div>
-            <div className={`shop-browse-body ${preview ? 'has-preview' : ''}`}>
-              <div className="shop-browse-grid">
-                {scan.prizes.map((prize) => (
-                  <PrizeCard
-                    key={prize.id}
-                    prize={prize}
-                    lockedReason={prize.lockedReason}
-                    dimmed={prize.lockedReason !== null}
-                    selected={prize.id === previewId}
-                  />
-                ))}
-              </div>
-              {preview && (
-                <aside key={preview.id} className="shop-browse-preview">
-                  <div className="shop-browse-preview-title">確認兌換中⋯</div>
-                  <div className="shop-browse-preview-icon">{prizeIcon(preview.iconKey)}</div>
-                  <div className="shop-browse-preview-name">{preview.name}</div>
-                  <div className="shop-browse-preview-math">
-                    🪙 {scan.player.gold} − {preview.price} ={' '}
-                    <strong>{scan.player.gold - preview.price}</strong>
-                  </div>
-                </aside>
-              )}
-            </div>
-          </div>
-        ) : (
-          <div className="shop-browse">
-            <div className="shop-browse-head">
-              <span className="shop-browse-name">🎁 獎品一覽</span>
-            </div>
-            <div className="shop-browse-grid">
-              {catalog?.map((prize) => (
-                <PrizeCard
-                  key={prize.id}
-                  prize={prize}
-                  lockedReason={publicLock(prize)}
-                  dimmed={prize.stock <= 0}
-                />
-              ))}
-            </div>
-            <p className="shop-idle-hint">
-              {catalog?.length === 0
-                ? '獎品準備中，請稍後再來'
-                : '看中想要的獎品，請告訴工作人員並出示你的冒險者卡'}
-            </p>
-          </div>
-        )}
-      </main>
-    </div>
+      ) : scan ? (
+        <div className={`offers-body ${preview ? 'has-preview' : ''}`}>
+          <ul className="offers wide">
+            {scan.prizes.map((prize) => (
+              <PrizeCard
+                key={prize.id}
+                prize={prize}
+                lockedReason={prize.lockedReason}
+                dimmed={prize.lockedReason !== null}
+                selected={prize.id === previewId}
+              />
+            ))}
+          </ul>
+          {preview && (
+            <ConfirmWindow
+              key={preview.id}
+              title="要換這個嗎？"
+              icon={prizeIcon(preview.iconKey)}
+              name={preview.name}
+              gold={scan.player.gold}
+              price={preview.price}
+            />
+          )}
+        </div>
+      ) : catalog?.length === 0 ? (
+        <p className="pixel-window px-moment">獎品準備中，請稍後再來。</p>
+      ) : (
+        <ul className="offers wide">
+          {catalog?.map((prize) => (
+            <PrizeCard key={prize.id} prize={prize} lockedReason={publicLock(prize)} dimmed={prize.stock <= 0} />
+          ))}
+        </ul>
+      )}
+    </PixelScreen>
   );
 }

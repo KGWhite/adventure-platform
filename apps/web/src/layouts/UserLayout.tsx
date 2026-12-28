@@ -168,7 +168,7 @@ export function UserLayout({ children }: UserLayoutProps) {
         </Toolbar>
       </AppBar>
 
-      {/* Main Content Area (Mobile padded to avoid bottom navigation) */}
+      {/* Main Content Area */}
       <Box
         component="main"
         sx={{
@@ -176,15 +176,10 @@ export function UserLayout({ children }: UserLayoutProps) {
           display: 'flex',
           flexDirection: 'column',
           width: '100%',
-          pb: path === '/user' ? 0 : { xs: 10, md: 4 },
         }}
       >
-        {/* The home page paints its own scene from edge to edge */}
-        <PageContainer
-          maxWidth={path === '/user' ? false : 'md'}
-          disableGutters={path === '/user'}
-          sx={path === '/user' ? { flex: 1, py: 0 } : undefined}
-        >
+        {/* The pages paint their own scene from edge to edge */}
+        <PageContainer maxWidth={false} disableGutters sx={{ flex: 1, display: 'flex', flexDirection: 'column', py: 0 }}>
           {children}
         </PageContainer>
       </Box>

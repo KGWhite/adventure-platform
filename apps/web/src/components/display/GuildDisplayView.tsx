@@ -12,7 +12,12 @@ import type {
 } from '../../types/quest.js';
 import type { EquipmentChangedData, EquipmentSlot } from '../../types/shop.js';
 import { sfx } from '../../utils/audioEffects.js';
-import { SLOT_LABELS, itemIcon, itemStatLabel } from '../../utils/itemIcons.js';
+import { SLOT_LABELS, itemIcon, itemStatText } from '../../utils/itemIcons.js';
+import { rankLabel, requiredRankLabel } from '../../utils/rankLabel.js';
+import { drawCastle, drawHero } from '../pixel/art.js';
+import { PixelBar } from '../pixel/PixelBar.js';
+import { PixelIcon } from '../pixel/PixelIcon.js';
+import { PixelScreen } from '../pixel/PixelScreen.js';
 import './GuildDisplayView.css';
 
 type DisplayState = 'IDLE' | 'COUNTER' | 'ACCEPTED' | 'REWARD' | 'LEVEL_UP' | 'RANK_UP';
@@ -31,6 +36,38 @@ interface QuestProgressData {
 function questTarget(quest: Quest) {
   return `擊敗 ${quest.targetId === 'boss-01' ? '黑騎士' : quest.targetId} × ${quest.targetCount}`;
 }
+
+function Rewards({
+  gold,
+  merit,
+  showNoGold = false,
+}: {
+  gold: number;
+  merit: number;
+  showNoGold?: boolean;
+}) {
+  return (
+    <div className="px-row px-gold">
+      {(gold > 0 || showNoGold) && (
+        <span className="px-value">
+          <PixelIcon icon="🪙" size={10} /> {gold} 金幣
+        </span>
+      )}
+      <span className="px-value">
+        <PixelIcon icon="🎖️" size={10} /> {merit} 功績
+      </span>
+    </div>
+  );
+}
+
+const TITLES: Record<DisplayState, string> = {
+  IDLE: '公會委託告示板',
+  COUNTER: '冒險者公會',
+  ACCEPTED: '接到委託！',
+  REWARD: '委託完成！',
+  LEVEL_UP: '升級了！',
+  RANK_UP: '階級晉升！',
+};
 
 // Guild hall big screen: the quest board while idle; once the counter scans
 // a card it mirrors the counter view (status, equipment, quests) and plays
@@ -266,233 +303,181 @@ export function GuildDisplayView({ nodeId }: { nodeId?: string } = {}) {
     }
   };
 
-  const { connected, transport } = useGameEvents(displayId, handleGameEvent);
+  const { connected } = useGameEvents(displayId, handleGameEvent);
 
   const adventurer = view?.player;
   const activeQuest = view?.activeQuest ?? null;
   const nextRank = view?.promotion?.nextRank ?? null;
 
+  const rankCode = (view?.promotion?.rank.code ?? adventurer?.rank ?? 'F').replace(/^Rank /, '');
+  const isMoment = !['IDLE', 'COUNTER'].includes(displayState);
+
   return (
-    <div className="guild-display-root">
-      <header className="guild-hud-header">
-        <div className="guild-hud-title">
-          <span>🏛</span>
-          <span>ADVENTURER GUILD</span>
+    <PixelScreen
+      title={TITLES[displayState]}
+      hint={displayState === 'IDLE' ? '想接委託，請把冒險者卡交給公會櫃檯。' : null}
+      connected={connected}
+      audio={{ enabled: audioEnabled, onToggle: () => setAudioEnabled(!audioEnabled) }}
+      draw={(g, { width, ground }) => {
+        if (isMoment) drawHero(g, Math.max(40, Math.round(width / 2) - 180), ground, rankCode, 0, 4);
+        else drawCastle(g, width - 96, ground);
+      }}
+    >
+      {displayState === 'IDLE' && (
+        <div className="guild-board">
+          {quests.length === 0 && <p className="pixel-window">目前沒有招募中的委託</p>}
+          {quests.map((quest) => (
+            <section key={quest.id} className="pixel-window px-stack">
+              <h2 className="px-gold">{quest.title}</h2>
+              <p className="px-6">{quest.description}</p>
+              {requiredRankLabel(quest.requiredRank) && (
+                <p className="px-6 px-soft">{requiredRankLabel(quest.requiredRank)}</p>
+              )}
+              <Rewards gold={quest.rewardGold} merit={quest.rewardMerit} />
+            </section>
+          ))}
         </div>
-        <div className="guild-hud-meta">
-          <button type="button" className="guild-hud-btn" onClick={() => setAudioEnabled(!audioEnabled)}>
-            {audioEnabled ? '🔊 SFX ON' : '🔇 SFX MUTED'}
-          </button>
-          <span className={`guild-hud-pill ${connected ? 'online' : 'offline'}`}>
-            {connected ? `● LIVE (${transport.toUpperCase()})` : '○ OFFLINE'}
-          </span>
-        </div>
-      </header>
+      )}
 
-      <main className="guild-stage">
-        {displayState === 'IDLE' && (
-          <div className="guild-board">
-            <h1 className="guild-board-title">📜 公會委託告示板</h1>
-            <div className="guild-board-grid">
-              {quests.length === 0 && <div className="guild-board-empty">目前沒有招募中的委託</div>}
-              {quests.map((quest) => (
-                <div key={quest.id} className="guild-board-note">
-                  <div className="guild-board-note-title">{quest.title}</div>
-                  <p className="guild-board-note-desc">{quest.description}</p>
-                  <div className="guild-board-note-rewards">
-                    <span>🪙 {quest.rewardGold}</span>
-                    <span>🎖️ {quest.rewardMerit}</span>
-                  </div>
-                </div>
-              ))}
+      {displayState === 'COUNTER' && view && adventurer && (
+        <div className="guild-counter px-columns">
+          <section className="pixel-window px-stack">
+            <div className="px-row apart">
+              <span className="px-12">{adventurer.name}</span>
+              <span className="px-gold">
+                {rankLabel(adventurer.rank)} Lv{adventurer.level}
+              </span>
             </div>
-            <p className="guild-hint">請向公會櫃台出示你的冒險者卡</p>
-          </div>
-        )}
-
-        {displayState === 'COUNTER' && view && adventurer && (
-          <div className="guild-counter">
-            <section className="guild-panel guild-status">
-              <div className="guild-status-head">
-                <div className="guild-status-level">
-                  <span>Lv</span>
-                  {adventurer.level}
-                </div>
-                <div>
-                  <div className="guild-status-name">{adventurer.name}</div>
-                  <div className="guild-status-rank">{adventurer.rank}</div>
-                </div>
-              </div>
-              <div className="guild-status-hp">
-                <span>❤️ HP</span>
+            <div>
+              <div className="px-row apart">
+                <span>HP</span>
                 <span>
                   {adventurer.hp} / {adventurer.maxHp}
                 </span>
               </div>
-              <div className="guild-meter">
-                <div
-                  className="guild-meter-fill hp"
-                  style={{ width: `${Math.min(100, Math.max(0, (adventurer.hp / adventurer.maxHp) * 100))}%` }}
-                />
-              </div>
-              <div className="guild-status-resources">
-                <span>🪙 {adventurer.gold}</span>
-                <span>🎖️ {adventurer.merit}</span>
-              </div>
-              {nextRank && (
-                <div className="guild-status-promotion">
-                  {adventurer.merit >= nextRank.promotionThreshold
-                    ? `✨ 可以晉升 ${nextRank.name}！`
-                    : `晉升 ${nextRank.name} 還差 ${nextRank.promotionThreshold - adventurer.merit} 功績`}
-                </div>
-              )}
-
-              {view.inventory && (
-                <div className="guild-equipment">
-                  <div className="guild-panel-title">
-                    🎒 裝備
-                    <span className="guild-equipment-stats">
-                      ATK {view.inventory.attack} · DEF {view.inventory.defense}
-                    </span>
-                  </div>
-                  <div className="guild-equipment-slots">
-                    {SLOTS.map((slot) => {
-                      const entry = view.inventory?.equipment[slot] ?? null;
-                      return (
-                        <div key={slot} className={`guild-equipment-slot ${entry ? 'filled' : ''}`}>
-                          <span className="guild-equipment-label">{SLOT_LABELS[slot]}</span>
-                          <span className="guild-equipment-icon">
-                            {entry ? itemIcon(entry.item.iconKey, slot) : '—'}
-                          </span>
-                          <span className="guild-equipment-name">{entry ? entry.item.name : '空'}</span>
-                          {entry && <span className="guild-equipment-item-stats">{itemStatLabel(entry.item)}</span>}
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-            </section>
-
-            <section className="guild-panel guild-quests">
-              {activeQuest && activeQuest.status === 'completed' && (
-                <div className="guild-quest-active completed">
-                  <div className="guild-quest-badge">✨ QUEST COMPLETE ✨</div>
-                  <div className="guild-quest-title">{activeQuest.quest?.title ?? '公會委託'}</div>
-                  <div className="guild-meter">
-                    <div className="guild-meter-fill complete" style={{ width: '100%' }} />
-                  </div>
-                  <div className="guild-quest-rewards">
-                    <span>🪙 +{activeQuest.quest?.rewardGold ?? 0}</span>
-                    <span>🎖️ +{activeQuest.quest?.rewardMerit ?? 0}</span>
-                  </div>
-                  <p className="guild-hint">報酬領取中，請稍候</p>
-                </div>
-              )}
-
-              {activeQuest && activeQuest.status === 'accepted' && (
-                <div className="guild-quest-active">
-                  <div className="guild-quest-badge">⚔️ 進行中委託</div>
-                  <div className="guild-quest-title">{activeQuest.quest?.title ?? '公會委託'}</div>
-                  {activeQuest.quest && <div className="guild-quest-target">目標：{questTarget(activeQuest.quest)}</div>}
-                  <div className="guild-quest-progress">
-                    <span>討伐進度</span>
-                    <span>
-                      {activeQuest.progress} / {activeQuest.targetCount}
-                    </span>
-                  </div>
-                  <div className="guild-meter">
-                    <div
-                      className="guild-meter-fill"
-                      style={{ width: `${Math.min(100, (activeQuest.progress / activeQuest.targetCount) * 100)}%` }}
-                    />
-                  </div>
-                  <div className="guild-quest-rewards">
-                    <span>🪙 {activeQuest.quest?.rewardGold ?? 0}</span>
-                    <span>🎖️ {activeQuest.quest?.rewardMerit ?? 0}</span>
-                  </div>
-                </div>
-              )}
-
-              {activeQuest && activeQuest.status === 'claimed' && (
-                <div className="guild-quest-active claimed">
-                  <div className="guild-quest-badge">✅ 委託已完成並領獎</div>
-                  <div className="guild-quest-title">{activeQuest.quest?.title ?? '公會委託'}</div>
-                </div>
-              )}
-
-              {!activeQuest && (
-                <>
-                  <div className="guild-panel-title">📜 可接取委託</div>
-                  <div className="guild-quest-list">
-                    {view.availableQuests.length === 0 && (
-                      <div className="guild-board-empty">目前沒有招募中的委託</div>
-                    )}
-                    {view.availableQuests.map((quest) => (
-                      <div key={quest.id} className="guild-quest-entry">
-                        <div className="guild-quest-entry-title">{quest.title}</div>
-                        <div className="guild-quest-target">目標：{questTarget(quest)}</div>
-                        {quest.requiredRank && quest.requiredRank.order > (view.promotion?.rank.order ?? 0) && (
-                          <div className="guild-quest-target">🔒 需要 {quest.requiredRank.name} 以上</div>
-                        )}
-                        <div className="guild-quest-rewards">
-                          <span>🪙 {quest.rewardGold}</span>
-                          <span>🎖️ {quest.rewardMerit}</span>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </>
-              )}
-            </section>
-          </div>
-        )}
-
-        {displayState === 'ACCEPTED' && accepted && (
-          <div className="guild-moment">
-            <div className="guild-moment-banner">📜 委託接取！</div>
-            <div className="guild-moment-title">{accepted.questTitle ?? '公會委託'}</div>
-            <div className="guild-moment-sub">{accepted.playerName ?? adventurer?.name}，出發吧！</div>
-          </div>
-        )}
-
-        {displayState === 'REWARD' && reward && (
-          <div className="guild-moment guild-moment-reward">
-            <div className="guild-moment-banner">✨ QUEST CLEAR! ✨</div>
-            <div className="guild-moment-rewards">
-              <span>🪙 +{reward.rewardGold}</span>
-              <span>🎖️ +{reward.rewardMerit}</span>
+              <PixelBar value={adventurer.hp} max={adventurer.maxHp} tone="life" />
             </div>
-            <div className="guild-moment-sub">{adventurer?.name} 完成了公會委託！</div>
-          </div>
-        )}
-
-        {displayState === 'LEVEL_UP' && levelUp && (
-          <div className="guild-moment guild-moment-levelup">
-            <div className="guild-moment-banner">LEVEL UP!</div>
-            <div className="guild-moment-level">Lv{levelUp.toLevel}</div>
-            <div className="guild-moment-sub">{levelUp.playerName}</div>
-            {levelUp.unlockedSkills.map((skill) => (
-              <div key={skill.id} className="guild-moment-skill">
-                學會了 {skill.name}！
-              </div>
-            ))}
-          </div>
-        )}
-
-        {displayState === 'RANK_UP' && rankUp && (
-          <div className="guild-moment">
-            <div className="guild-moment-banner">🎖️ 階級晉升！</div>
-            <div className="guild-moment-level">{rankUp.toRank.name}</div>
-            <div className="guild-moment-sub">恭喜 {rankUp.playerName}！</div>
-            {rankUp.unlockedItems.length > 0 && (
-              <div className="guild-moment-skill">
-                商店解鎖：{rankUp.unlockedItems.map((item) => item.name).join('、')}
+            <Rewards gold={adventurer.gold} merit={adventurer.merit} showNoGold />
+            {nextRank && (
+              <p>
+                {adventurer.merit >= nextRank.promotionThreshold
+                  ? `可以晉升 ${rankLabel(nextRank.name)}了！`
+                  : `再 ${nextRank.promotionThreshold - adventurer.merit} 功績升 ${rankLabel(nextRank.name)}`}
+              </p>
+            )}
+            {view.inventory && (
+              <div className="guild-equipment">
+                {SLOTS.map((slot) => {
+                  const entry = view.inventory?.equipment[slot] ?? null;
+                  return (
+                    <div key={slot} className="px-row">
+                      {entry && <PixelIcon icon={itemIcon(entry.item.iconKey, slot)} size={16} />}
+                      {entry ? (
+                        <div>
+                          {entry.item.name}
+                          <div className="px-6 px-soft">{itemStatText(entry.item)}</div>
+                        </div>
+                      ) : (
+                        <span className="px-soft">還沒有{SLOT_LABELS[slot]}</span>
+                      )}
+                    </div>
+                  );
+                })}
+                <p className="px-6 px-soft">
+                  合計 攻擊 {view.inventory.attack} 防禦 {view.inventory.defense}
+                </p>
               </div>
             )}
-          </div>
-        )}
-      </main>
-    </div>
+          </section>
+
+          {activeQuest ? (
+            <section className="pixel-window px-stack">
+              <h2 className="px-gold">
+                {
+                  { accepted: '進行中的委託', completed: '委託完成！', claimed: '已領取報酬' }[
+                    activeQuest.status
+                  ]
+                }
+              </h2>
+              <p className="px-12">{activeQuest.quest?.title ?? '公會委託'}</p>
+              {activeQuest.status !== 'claimed' && (
+                <>
+                  {activeQuest.quest && <p>目標：{questTarget(activeQuest.quest)}</p>}
+                  <div>
+                    <div className="px-row apart">
+                      <span>進度</span>
+                      <span>
+                        {activeQuest.progress} / {activeQuest.targetCount}
+                      </span>
+                    </div>
+                    <PixelBar value={activeQuest.progress} max={activeQuest.targetCount} />
+                  </div>
+                  <Rewards
+                    gold={activeQuest.quest?.rewardGold ?? 0}
+                    merit={activeQuest.quest?.rewardMerit ?? 0}
+                  />
+                </>
+              )}
+              {activeQuest.status === 'completed' && <p>報酬領取中，請稍候</p>}
+            </section>
+          ) : (
+            <section className="pixel-window px-stack">
+              <h2 className="px-gold">可以接的委託</h2>
+              {view.availableQuests.length === 0 && <p>目前沒有招募中的委託</p>}
+              {view.availableQuests.map((quest) => (
+                <div key={quest.id} className="guild-quest">
+                  <p>{quest.title}</p>
+                  <p className="px-6 px-soft">
+                    目標：{questTarget(quest)}
+                    {quest.requiredRank &&
+                      quest.requiredRank.order > (view.promotion?.rank.order ?? 0) &&
+                      `，${requiredRankLabel(quest.requiredRank)}`}
+                  </p>
+                  <Rewards gold={quest.rewardGold} merit={quest.rewardMerit} />
+                </div>
+              ))}
+            </section>
+          )}
+        </div>
+      )}
+
+      {displayState === 'ACCEPTED' && accepted && (
+        <div className="pixel-window px-moment">
+          <PixelIcon icon="📜" size={32} />
+          <p className="px-12">{accepted.questTitle ?? '公會委託'}</p>
+          <p>{adventurer?.name ?? accepted.playerName}，出發吧！</p>
+        </div>
+      )}
+
+      {displayState === 'REWARD' && reward && (
+        <div className="pixel-window px-moment">
+          <PixelIcon icon="🎁" size={32} />
+          <p>{adventurer?.name} 完成了公會委託</p>
+          {reward.rewardGold > 0 && <p className="px-12 px-gold">+{reward.rewardGold} 金幣</p>}
+          <p className="px-12 px-gold">+{reward.rewardMerit} 功績</p>
+        </div>
+      )}
+
+      {displayState === 'LEVEL_UP' && levelUp && (
+        <div className="pixel-window px-moment">
+          <p>{levelUp.playerName}</p>
+          <p className="px-24 px-gold">Lv{levelUp.toLevel}</p>
+          {levelUp.unlockedSkills.map((skill) => (
+            <p key={skill.id}>學會了 {skill.name}！</p>
+          ))}
+        </div>
+      )}
+
+      {displayState === 'RANK_UP' && rankUp && (
+        <div className="pixel-window px-moment">
+          <PixelIcon icon="🎖️" size={32} />
+          <p className="px-24 px-gold">{rankLabel(rankUp.toRank.name)}</p>
+          <p>恭喜 {rankUp.playerName}！</p>
+          {rankUp.unlockedItems.length > 0 && (
+            <p>商店多了：{rankUp.unlockedItems.map((item) => item.name).join('、')}</p>
+          )}
+        </div>
+      )}
+    </PixelScreen>
   );
 }

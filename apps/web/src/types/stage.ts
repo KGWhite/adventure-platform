@@ -1,7 +1,7 @@
 // World node stations the /staff console can operate. Keep in sync with
 // apps/api/src/stage/stations.ts.
 export const STATIONS = [
-  { nodeId: 'guild-01', icon: '🏛', label: '公會' },
+  { nodeId: 'guild-01', icon: '🏛️', label: '公會' },
   { nodeId: 'shop-01', icon: '🏪', label: '商店' },
   { nodeId: 'boss-01', icon: '⚔️', label: 'Boss' },
   { nodeId: 'status-01', icon: '🛡️', label: '狀態' },

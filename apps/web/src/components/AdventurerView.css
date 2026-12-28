@@ -1,7 +1,8 @@
-/* The adventurer's phone home: their character by the castle, then game windows */
+/* The adventurer's phone pages: a scene on top, then game windows */
 
 .home {
-  min-height: 100%;
+  --px: 3px;
+  flex: 1 0 auto;
   padding-bottom: 88px;
   background: var(--pixel-soil);
   color: #fff;
@@ -17,6 +18,23 @@
 
 .home-scene canvas {
   height: 300px;
+}
+
+/* Pages under the home page: only a strip of scenery behind the title */
+.home-scene.short {
+  position: relative;
+  height: 198px;
+}
+
+.home-scene.short canvas {
+  height: 198px;
+}
+
+.home-scene.short h1 {
+  position: absolute;
+  top: 24px;
+  left: max(18px, calc(50% - 262px));
+  color: var(--pixel-ink);
 }
 
 .home-windows {
@@ -107,7 +125,7 @@
 }
 
 /* The menu cursor sits on the first choice until another one has focus */
-.home-menu:not(:focus-within) button:first-child::before,
+.home-menu:not(:focus-within) button:first-of-type::before,
 .home-menu button:focus-visible::before,
 .home-menu button:active::before {
   content: '';
@@ -121,4 +139,21 @@
 
 .home-menu button:focus-visible {
   outline: 3px solid var(--pixel-gold);
+}
+
+.home-pay {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 24px;
+  color: var(--pixel-gold);
+}
+
+.home-prize {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr);
+  gap: 16px;
+}
+
+.home-record {
+  margin-top: 12px;
 }

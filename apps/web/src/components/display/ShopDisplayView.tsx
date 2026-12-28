@@ -12,8 +12,13 @@ import type {
   ShopScanResponse,
 } from '../../types/shop.js';
 import { sfx } from '../../utils/audioEffects.js';
-import { itemIcon, itemStatLabel } from '../../utils/itemIcons.js';
+import { itemIcon, itemStatText } from '../../utils/itemIcons.js';
 import { SHOP_LOCK_LABELS, relockOffers } from '../../utils/shopOffers.js';
+import { rankLabel } from '../../utils/rankLabel.js';
+import { drawHero } from '../pixel/art.js';
+import { PixelIcon } from '../pixel/PixelIcon.js';
+import { PixelScreen } from '../pixel/PixelScreen.js';
+import { ConfirmWindow, GoldChange } from './GoldWindows.js';
 import './ShopDisplayView.css';
 
 type DisplayState = 'IDLE' | 'WELCOME' | 'BROWSING' | 'PURCHASED';
@@ -31,25 +36,26 @@ interface OfferCardProps {
 
 function OfferCard({ item, lockedReason, dimmed = false, selected = false }: OfferCardProps) {
   return (
-    <div className={`shop-browse-offer ${dimmed ? 'locked' : ''} ${selected ? 'selected' : ''}`}>
-      <span className="shop-browse-icon">{itemIcon(item.iconKey, item.type)}</span>
-      <span className="shop-browse-offer-name">{item.name}</span>
-      <span className="shop-browse-stats">{itemStatLabel(item)}</span>
-      <span className="shop-browse-price">🪙 {item.price}</span>
+    <li className={`offer pixel-window ${dimmed ? 'locked' : ''} ${selected ? 'selected' : ''}`}>
+      <PixelIcon icon={itemIcon(item.iconKey, item.type)} size={24} />
+      <span>{item.name}</span>
+      <span className="px-6 px-soft">{itemStatText(item)}</span>
+      <span className="px-gold">{item.price} 金幣</span>
       {lockedReason && (
-        <span className={`shop-browse-lock lock-${lockedReason.toLowerCase()}`}>
+        <span className="offer-lock px-6">
           {lockedReason === 'RANK_REQUIRED' && item.requiredRank
-            ? `需要 ${item.requiredRank.name}`
+            ? `需要 ${rankLabel(item.requiredRank.name)}`
             : SHOP_LOCK_LABELS[lockedReason]}
         </span>
       )}
-    </div>
+    </li>
   );
 }
 
 interface Customer {
   id: string;
   name: string;
+  rank: string;
   gold: number;
 }
 
@@ -125,7 +131,7 @@ export function ShopDisplayView({ nodeId }: { nodeId?: string } = {}) {
       case 'player.scanned': {
         const p = event.data.player;
         if (showcaseTimerRef.current) clearTimeout(showcaseTimerRef.current);
-        setCustomer({ id: p.id, name: p.name, gold: p.gold });
+        setCustomer({ id: p.id, name: p.name, rank: p.rank, gold: p.gold });
         setPurchase(null);
         setDisplayState('WELCOME');
         sfx.playScan();
@@ -136,7 +142,12 @@ export function ShopDisplayView({ nodeId }: { nodeId?: string } = {}) {
       case 'shop.scanned': {
         const data = event.data as ShopScanResponse;
         if (showcaseTimerRef.current) clearTimeout(showcaseTimerRef.current);
-        setCustomer({ id: data.player.id, name: data.player.name, gold: data.player.gold });
+        setCustomer({
+          id: data.player.id,
+          name: data.player.name,
+          rank: data.player.rank.name,
+          gold: data.player.gold,
+        });
         showOffers(data.items);
         setPreviewId(null);
         setPurchase(null);
@@ -154,7 +165,12 @@ export function ShopDisplayView({ nodeId }: { nodeId?: string } = {}) {
       case 'shop.purchase_completed': {
         const data = event.data as ShopPurchaseCompletedData;
         setGoldFrom(data.goldAfter + data.price);
-        setCustomer({ id: data.playerId, name: data.playerName, gold: data.goldAfter });
+        setCustomer((prev) => ({
+          id: data.playerId,
+          name: data.playerName,
+          rank: prev?.rank ?? 'F',
+          gold: data.goldAfter,
+        }));
         showOffers(relockOffers(offersRef.current, data.goldAfter, data.item.id));
         setPreviewId(null);
         setPurchase(data);
@@ -189,114 +205,98 @@ export function ShopDisplayView({ nodeId }: { nodeId?: string } = {}) {
     }
   };
 
-  const { connected, transport } = useGameEvents(displayId, handleGameEvent);
+  const { connected } = useGameEvents(displayId, handleGameEvent);
   const preview = offers.find((offer) => offer.itemId === previewId) ?? null;
 
   return (
-    <div className="shop-display-root">
-      <header className="shop-hud-header">
-        <div className="shop-hud-title">
-          <span>🏪</span>
-          <span>{catalog?.name ?? 'ADVENTURER SHOP'}</span>
-        </div>
-        <div className="shop-hud-meta">
-          <button type="button" className="shop-hud-btn" onClick={() => setAudioEnabled(!audioEnabled)}>
-            {audioEnabled ? '🔊 SFX ON' : '🔇 SFX MUTED'}
-          </button>
-          <span className={`shop-hud-pill ${connected ? 'online' : 'offline'}`}>
-            {connected ? `● LIVE (${transport.toUpperCase()})` : '○ OFFLINE'}
+    <PixelScreen
+      title={
+        displayState === 'PURCHASED'
+          ? '買到了！'
+          : displayState === 'IDLE' || !customer
+            ? (catalog?.name ?? '冒險者商店')
+            : `歡迎，${customer.name}！`
+      }
+      hint={
+        equipToast ? (
+          <span className="px-gold">
+            {equipToast.equippedItem ? `已裝備 ${equipToast.equippedItem.name}` : '已卸下裝備'}
+            ，攻擊 {equipToast.attack} 防禦 {equipToast.defense}
           </span>
+        ) : displayState === 'IDLE' ? (
+          '看中想要的商品，請告訴店員並出示冒險者卡。'
+        ) : (
+          customer && displayState !== 'PURCHASED' && <span className="px-gold">你有 {customer.gold} 金幣</span>
+        )
+      }
+      connected={connected}
+      audio={{ enabled: audioEnabled, onToggle: () => setAudioEnabled(!audioEnabled) }}
+      draw={(g, { width, ground }) => {
+        const rank = (customer?.rank ?? 'F').replace(/^Rank /, '');
+        if (displayState === 'PURCHASED') {
+          drawHero(g, Math.max(40, Math.round(width / 2) - 180), ground, rank, 0, 4);
+          return;
+        }
+        // The confirmation window needs the room
+        if (preview) return;
+        // The shopkeeper, and the customer once their card is read
+        drawHero(g, width - 60, ground, 'A', 1);
+        if (customer) drawHero(g, width - 130, ground, rank);
+      }}
+    >
+      {/* The whole catalog, so adventurers can pick before showing their card */}
+      {displayState === 'IDLE' && (
+        <ul className="offers">
+          {catalog?.items.map((item) => (
+            <OfferCard key={item.itemId} item={item} lockedReason={item.requiredRank ? 'RANK_REQUIRED' : null} />
+          ))}
+        </ul>
+      )}
+
+      {displayState === 'WELCOME' && customer && (
+        <div className="pixel-window px-moment">
+          <PixelIcon icon="🪙" size={32} />
+          <p className="px-12 px-gold">{customer.gold} 金幣</p>
+          <p>挑選你喜歡的裝備吧</p>
         </div>
-      </header>
+      )}
 
-      <main className="shop-stage">
-        {/* The whole catalog, so adventurers can pick before showing their card */}
-        {displayState === 'IDLE' && (
-          <div className="shop-browse">
-            <div className="shop-browse-head">
-              <span className="shop-browse-name">🏪 商品一覽</span>
-            </div>
-            <div className="shop-browse-grid">
-              {catalog?.items.map((item) => (
-                <OfferCard
-                  key={item.itemId}
-                  item={item}
-                  lockedReason={item.requiredRank ? 'RANK_REQUIRED' : null}
-                />
-              ))}
-            </div>
-            <p className="shop-idle-hint">看中想要的商品，請告訴店員並出示你的冒險者卡</p>
-          </div>
-        )}
+      {displayState === 'BROWSING' && customer && (
+        <div className={`offers-body ${preview ? 'has-preview' : ''}`}>
+          <ul className="offers">
+            {offers.map((offer) => (
+              <OfferCard
+                key={offer.itemId}
+                item={offer}
+                lockedReason={offer.lockedReason}
+                dimmed={!offer.purchasable}
+                selected={offer.itemId === previewId}
+              />
+            ))}
+          </ul>
+          {preview && (
+            <ConfirmWindow
+              key={preview.itemId}
+              title="要買這個嗎？"
+              icon={itemIcon(preview.iconKey, preview.type)}
+              name={preview.name}
+              detail={itemStatText(preview)}
+              gold={customer.gold}
+              price={preview.price}
+            />
+          )}
+        </div>
+      )}
 
-        {displayState === 'WELCOME' && customer && (
-          <div className="shop-welcome">
-            <div className="shop-welcome-title">歡迎光臨，{customer.name}！</div>
-            <div className="shop-welcome-gold">🪙 {customer.gold} Gold</div>
-            <p className="shop-idle-hint">挑選你喜歡的裝備吧</p>
-          </div>
-        )}
-
-        {displayState === 'BROWSING' && customer && (
-          <div className="shop-browse">
-            <div className="shop-browse-head">
-              <span className="shop-browse-name">歡迎光臨，{customer.name}！</span>
-              <span className="shop-browse-gold">🪙 {customer.gold} Gold</span>
-            </div>
-            <div className={`shop-browse-body ${preview ? 'has-preview' : ''}`}>
-              <div className="shop-browse-grid">
-                {offers.map((offer) => (
-                  <OfferCard
-                    key={offer.itemId}
-                    item={offer}
-                    lockedReason={offer.lockedReason}
-                    dimmed={!offer.purchasable}
-                    selected={offer.itemId === previewId}
-                  />
-                ))}
-              </div>
-              {preview && (
-                <aside key={preview.itemId} className="shop-browse-preview">
-                  <div className="shop-browse-preview-title">確認購買中⋯</div>
-                  <div className="shop-browse-preview-icon">{itemIcon(preview.iconKey, preview.type)}</div>
-                  <div className="shop-browse-preview-name">{preview.name}</div>
-                  <div className="shop-browse-stats">{itemStatLabel(preview)}</div>
-                  <div className="shop-browse-preview-math">
-                    🪙 {customer.gold} − {preview.price} = <strong>{customer.gold - preview.price}</strong>
-                  </div>
-                </aside>
-              )}
-            </div>
-          </div>
-        )}
-
-        {displayState === 'PURCHASED' && purchase && (
-          <div className="shop-purchased">
-            <div className="shop-purchased-banner">✨ GET! ✨</div>
-            <div className="shop-purchased-icon">{itemIcon(purchase.item.iconKey, purchase.item.type)}</div>
-            <div className="shop-purchased-name">{purchase.item.name}</div>
-            <div className="shop-purchased-stats">{itemStatLabel(purchase.item)}</div>
-            <div className="shop-purchased-gold">
-              <span className="gold-from">🪙 {goldFrom}</span>
-              <span className="gold-arrow">➜</span>
-              <span className="gold-to">{purchase.goldAfter}</span>
-              <span className="gold-delta">−{purchase.price}</span>
-            </div>
-            <div className="shop-purchased-owner">{purchase.playerName} 獲得了新裝備！</div>
-          </div>
-        )}
-
-        {equipToast && (
-          <div className="shop-equip-toast">
-            <span className="equip-toast-title">
-              {equipToast.equippedItem ? `已裝備：${equipToast.equippedItem.name}` : '已卸下裝備'}
-            </span>
-            <span className="equip-toast-stats">
-              ATK {equipToast.attack} · DEF {equipToast.defense}
-            </span>
-          </div>
-        )}
-      </main>
-    </div>
+      {displayState === 'PURCHASED' && purchase && (
+        <div className="pixel-window px-moment">
+          <PixelIcon icon={itemIcon(purchase.item.iconKey, purchase.item.type)} size={48} />
+          <p className="px-12">{purchase.item.name}</p>
+          <p className="px-soft">{itemStatText(purchase.item)}</p>
+          <GoldChange from={goldFrom ?? purchase.goldAfter + purchase.price} to={purchase.goldAfter} />
+          <p>{purchase.playerName} 獲得了新裝備</p>
+        </div>
+      )}
+    </PixelScreen>
   );
 }
