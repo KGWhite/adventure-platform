@@ -1,0 +1,26 @@
+/* Pixel RPG look: 12px pixel font, so text sizes are multiples of 12 */
+
+@import '@fontsource/fusion-pixel-12px-proportional-tc/index.css';
+
+:root {
+  --pixel-font: 'Fusion Pixel 12px Proportional TC', monospace;
+  --pixel-ink: #10173d;
+  --pixel-window: #1d2b73;
+  --pixel-gold: #ffd23e;
+  --pixel-soft: #c4d0ff;
+  --pixel-soil: #9a5f33;
+}
+
+.pixel-window {
+  border: var(--pixel-line, 3px) solid #fff;
+  background: var(--pixel-window);
+  box-shadow:
+    0 0 0 var(--pixel-line, 3px) var(--pixel-ink),
+    inset 0 0 0 var(--pixel-line, 3px) var(--pixel-ink);
+  color: #fff;
+}
+
+.pixel-scene {
+  display: block;
+  image-rendering: pixelated;
+}

@@ -78,7 +78,8 @@ The platform is designed as a **Modular Monolith** prioritizing simplicity, deve
    - **Theme Foundation**: Central MUI theme (`src/theme/`) configuring palette, typography, shape, spacing, and breakpoints (`xs`, `sm`, `md`, `lg`, `xl`), with extensibility for future story themes (`createAppTheme`).
    - **Root Providers**: Application wrapped in `ThemeProvider` and `CssBaseline`.
    - **Shared Layout Primitives**: `src/components/common/` (`PageContainer`, `PageHeader`, `LoadingState`, `EmptyState`, `ErrorState`).
-   - **Adventurer Components**: `src/components/adventurer/` (`RankBadge` for data-driven rank presentation, `MeritProgress` for threshold/merit tracking, `CredentialStatusCard` for license status).
+   - **Adventurer Components**: `src/components/adventurer/` (`RankBadge` for data-driven rank presentation, `CredentialStatusCard` for license status).
+   - **Pixel RPG Style**: `src/components/pixel/` (pixel font, windows, canvas-drawn heroes and scenery), used by the leaderboard display, the `/user` home page and the `UserLayout` navigation; other pages follow.
    - **Admin Components**: `src/components/admin/` (`AdminDashboard` metrics, `AdminAdventurersView` table & modal, `AdminRanksView` DB configuration, `AdminCredentialsView` generic token management, `AdminStaffView` staff accounts and guild managers, `AdminQuestsView` quest definitions, `AdminPromotionsView` promotion review, `AdminRewardsView` boss rewards).
    - **Layout Shells**: `src/layouts/` (`UserLayout` featuring mobile-first AppBar + BottomNavigation; `AdminLayout` featuring AppBar + persistent/collapsible Drawer sidebar sharing the same central theme).
    - **Routing & Protection**: Client-side history navigation with role-based route protection:

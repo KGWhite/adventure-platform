@@ -5,16 +5,12 @@ import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import IconButton from '@mui/material/IconButton';
 import Typography from '@mui/material/Typography';
-import Avatar from '@mui/material/Avatar';
 import Stack from '@mui/material/Stack';
 import Tooltip from '@mui/material/Tooltip';
 import BottomNavigation from '@mui/material/BottomNavigation';
 import BottomNavigationAction from '@mui/material/BottomNavigationAction';
-import HomeRoundedIcon from '@mui/icons-material/HomeRounded';
-import AssignmentOutlinedIcon from '@mui/icons-material/AssignmentOutlined';
-import CardGiftcardOutlinedIcon from '@mui/icons-material/CardGiftcardOutlined';
-import PersonOutlineOutlinedIcon from '@mui/icons-material/PersonOutlineOutlined';
 import LogoutOutlinedIcon from '@mui/icons-material/LogoutOutlined';
+import '../components/pixel/pixel.css';
 import { useAuth } from '../context/AuthContext.js';
 import { useNavigation } from '../router/Router.js';
 import { PageContainer } from '../components/common/index.js';
@@ -24,10 +20,10 @@ export interface UserLayoutProps {
 }
 
 const NAV_ITEMS = [
-  { label: '首頁', path: '/user', icon: <HomeRoundedIcon /> },
-  { label: '任務', path: '/user/quests', icon: <AssignmentOutlinedIcon /> },
-  { label: '獎勵', path: '/user/rewards', icon: <CardGiftcardOutlinedIcon /> },
-  { label: '檔案', path: '/user/profile', icon: <PersonOutlineOutlinedIcon /> },
+  { label: '首頁', path: '/user' },
+  { label: '任務', path: '/user/quests' },
+  { label: '獎勵', path: '/user/rewards' },
+  { label: '檔案', path: '/user/profile' },
 ];
 
 export function UserLayout({ children }: UserLayoutProps) {
@@ -37,7 +33,6 @@ export function UserLayout({ children }: UserLayoutProps) {
   // Find active navigation value
   const activeNav = NAV_ITEMS.some((item) => item.path === path) ? path : '/user';
 
-  const rankCode = user?.adventurerProfile?.currentRank?.code || 'F';
   const displayName = user?.adventurerProfile?.displayName || user?.username || '冒險者';
 
   return (
@@ -55,9 +50,9 @@ export function UserLayout({ children }: UserLayoutProps) {
         position="sticky"
         elevation={0}
         sx={{
-          bgcolor: 'background.paper',
-          borderBottom: '1px solid',
-          borderColor: 'divider',
+          bgcolor: 'var(--pixel-ink)',
+          color: '#fff',
+          borderBottom: '3px solid #fff',
           zIndex: (theme) => theme.zIndex.appBar,
         }}
       >
@@ -76,15 +71,15 @@ export function UserLayout({ children }: UserLayoutProps) {
             <Typography
               variant="h5"
               sx={{
-                fontWeight: 900,
-                letterSpacing: '-0.02em',
+                fontFamily: 'var(--pixel-font)',
+                fontSize: 24,
+                fontWeight: 400,
+                letterSpacing: 0,
                 display: 'flex',
                 alignItems: 'center',
                 gap: 0.75,
-                color: 'text.primary',
               }}
             >
-              <span>⚔️</span>
               <Box component="span" sx={{ display: { xs: 'none', sm: 'inline' } }}>
                 冒險者公會
               </Box>
@@ -109,20 +104,16 @@ export function UserLayout({ children }: UserLayoutProps) {
                 <Button
                   key={item.path}
                   onClick={() => navigate(item.path)}
-                  startIcon={item.icon}
+                  aria-current={isActive ? 'page' : undefined}
                   sx={{
-                    color: isActive ? 'primary.main' : 'text.secondary',
-                    bgcolor: isActive ? 'rgba(190, 18, 60, 0.08)' : 'transparent',
-                    border: isActive ? '1px solid rgba(190, 18, 60, 0.3)' : '1px solid transparent',
-                    fontWeight: isActive ? 800 : 600,
-                    fontSize: '1rem',
-                    borderRadius: 2.5,
+                    color: isActive ? 'var(--pixel-gold)' : 'inherit',
+                    fontFamily: 'var(--pixel-font)',
+                    fontSize: 24,
+                    fontWeight: 400,
+                    borderRadius: 0,
                     px: 2,
-                    py: 0.85,
-                    '&:hover': {
-                      bgcolor: 'rgba(190, 18, 60, 0.05)',
-                      color: 'primary.main',
-                    },
+                    py: 0.5,
+                    '&:hover': { color: 'var(--pixel-gold)' },
                   }}
                 >
                   {item.label}
@@ -141,32 +132,16 @@ export function UserLayout({ children }: UserLayoutProps) {
                 gap: 1.25,
                 cursor: 'pointer',
                 p: 0.75,
-                borderRadius: 2,
-                '&:hover': { bgcolor: 'rgba(190, 18, 60, 0.05)' },
+                '&:hover': { color: 'var(--pixel-gold)' },
               }}
             >
-              <Avatar
-                sx={{
-                  width: 38,
-                  height: 38,
-                  bgcolor: 'primary.main',
-                  color: 'primary.contrastText',
-                  fontSize: '0.9375rem',
-                  fontWeight: 800,
-                  border: '2px solid',
-                  borderColor: 'secondary.main',
-                  boxShadow: '0 2px 8px rgba(180, 83, 9, 0.25)',
-                }}
-              >
-                {rankCode}
-              </Avatar>
               <Typography
                 variant="body1"
                 sx={{
-                  display: { xs: 'none', sm: 'block' },
-                  fontWeight: 700,
-                  fontSize: '0.95rem',
-                  maxWidth: 130,
+                  fontFamily: 'var(--pixel-font)',
+                  fontSize: 24,
+                  fontWeight: 400,
+                  maxWidth: 170,
                   overflow: 'hidden',
                   textOverflow: 'ellipsis',
                   whiteSpace: 'nowrap',
@@ -182,8 +157,8 @@ export function UserLayout({ children }: UserLayoutProps) {
                 size="medium"
                 aria-label="登出"
                 sx={{
-                  color: 'text.secondary',
-                  '&:hover': { color: 'error.main' },
+                  color: 'inherit',
+                  '&:hover': { color: 'var(--pixel-gold)' },
                 }}
               >
                 <LogoutOutlinedIcon fontSize="medium" />
@@ -201,10 +176,15 @@ export function UserLayout({ children }: UserLayoutProps) {
           display: 'flex',
           flexDirection: 'column',
           width: '100%',
-          pb: { xs: 10, md: 4 },
+          pb: path === '/user' ? 0 : { xs: 10, md: 4 },
         }}
       >
-        <PageContainer maxWidth="md">
+        {/* The home page paints its own scene from edge to edge */}
+        <PageContainer
+          maxWidth={path === '/user' ? false : 'md'}
+          disableGutters={path === '/user'}
+          sx={path === '/user' ? { flex: 1, py: 0 } : undefined}
+        >
           {children}
         </PageContainer>
       </Box>
@@ -224,27 +204,17 @@ export function UserLayout({ children }: UserLayoutProps) {
           right: 0,
           zIndex: (theme) => theme.zIndex.appBar,
           height: 68,
-          bgcolor: 'background.paper',
-          borderTop: '1px solid',
-          borderColor: 'divider',
+          bgcolor: 'var(--pixel-ink)',
+          borderTop: '3px solid #fff',
           '& .MuiBottomNavigationAction-root': {
             minWidth: 0,
-            py: 1,
-            color: 'text.secondary',
-            '&.Mui-selected': {
-              color: 'primary.main',
-            },
-            '& .MuiSvgIcon-root': {
+            color: '#fff',
+            '&.Mui-selected': { color: 'var(--pixel-gold)' },
+            '& .MuiBottomNavigationAction-label, & .MuiBottomNavigationAction-label.Mui-selected': {
+              fontFamily: 'var(--pixel-font)',
               fontSize: 24,
-            },
-            '& .MuiBottomNavigationAction-label': {
-              fontSize: '0.875rem',
-              fontWeight: 600,
-              mt: 0.5,
-              '&.Mui-selected': {
-                fontSize: '0.9375rem',
-                fontWeight: 700,
-              },
+              fontWeight: 400,
+              color: 'inherit',
             },
           },
         }}
@@ -254,7 +224,6 @@ export function UserLayout({ children }: UserLayoutProps) {
             key={item.path}
             value={item.path}
             label={item.label}
-            icon={item.icon}
           />
         ))}
       </BottomNavigation>
