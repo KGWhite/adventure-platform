@@ -279,7 +279,7 @@ The platform implements a lightweight token-based authentication mechanism desig
 ### Role Enforcement (Backend vs Frontend)
 - Security is strictly enforced on the API layer via `RolesGuard` and `@Roles(...)`.
 - `USER` accounts cannot access protected `ADMIN` endpoints (e.g., `GET /api/v1/admin/summary` returns `403 Forbidden`).
-- Administrative write endpoints (`POST /api/v1/users`, `POST /api/v1/adventurers`, `POST /api/v1/credentials`) are also `ADMIN`-only. `POST /api/v1/users` never accepts a client-supplied `role`; new accounts are always `USER`.
+- Administrative write endpoints (`POST /api/v1/users`, `POST /api/v1/users/staff`, `POST /api/v1/adventurers`, `POST /api/v1/credentials`) are also `ADMIN`-only. `POST /api/v1/users` never accepts a client-supplied `role`; new accounts are always `USER`, and `POST /api/v1/users/staff` always creates `STAFF`.
 - World node write endpoints (battles, shops, guild scan, quest accept / claim, equipment, stage, shop preview, station clear) accept `STAFF` or `ADMIN` only, via the `@StaffOnly()` decorator; `USER` gets `403`, a missing token `401`.
 - Frontend route hiding provides user experience separation, but is backed by server-side authorization.
 
@@ -295,6 +295,8 @@ The platform implements a lightweight token-based authentication mechanism desig
 | `POST` | `/api/v1/auth/logout` | Public | Stateless logout acknowledgement (client discards the token) |
 | `GET` | `/api/v1/admin/summary` | **ADMIN only** | Retrieve administrative overview metrics |
 | `POST` | `/api/v1/users` | **ADMIN only** | Create a `USER` account (`role` is not accepted) |
+| `POST` | `/api/v1/users/staff` | **ADMIN only** | Create a `STAFF` account (password of at least 8 characters) |
+| `GET` | `/api/v1/users/staff` | **ADMIN only** | List staff accounts |
 | `GET` | `/api/v1/users/:id` | Public | Get a sanitized user by ID |
 | `GET` | `/api/v1/ranks` | Public | List all ranks sorted by order |
 | `GET` | `/api/v1/ranks/:id` | Public | Get rank details |

@@ -15,6 +15,10 @@ COPY apps/web ./apps/web
 
 WORKDIR /app/apps/web
 
+# Baked into the bundle: shows the demo account buttons on /login
+ARG VITE_DEMO_LOGIN=false
+ENV VITE_DEMO_LOGIN=$VITE_DEMO_LOGIN
+
 RUN pnpm build
 
 EXPOSE 5173

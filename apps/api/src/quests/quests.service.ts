@@ -7,8 +7,8 @@ import {
 import { CredentialsService } from '../credentials/credentials.service.js';
 import { EventsService } from '../events/events.service.js';
 import { InventoryService } from '../inventory/inventory.service.js';
-import type { LevelUp } from '../progression/levels.js';
 import { ProgressionService } from '../progression/progression.service.js';
+import { requireDatabase } from '../prisma/database-errors.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type {
   AcceptQuestDto,
@@ -321,99 +321,46 @@ export class QuestsService {
     return { ...activeQuest };
   }
 
+  /**
+   * Pays out a completed quest once. The database decides: the status change,
+   * payout and ledger entry share one transaction, so a failed write leaves
+   * the quest claimable and nothing is reported or broadcast as paid.
+   */
   async claimReward(playerQuestId: string): Promise<ClaimRewardResult> {
-    // 1. Fetch player quest
-    let playerQuest = this.inMemoryPlayerQuests.get(playerQuestId);
-
-    if (!playerQuest) {
-      try {
-        const dbPq = await (this.prisma as any).playerQuest?.findUnique?.({
+    const { playerQuest, player, levelUp } = await requireDatabase(() =>
+      this.prisma.$transaction(async (tx) => {
+        // Of several concurrent claims only one matches COMPLETED
+        const claimed = await tx.playerQuest.updateMany({
+          where: { id: playerQuestId, status: 'COMPLETED' },
+          data: { status: 'CLAIMED', claimedAt: new Date() },
+        });
+        const current = await tx.playerQuest.findUnique({
           where: { id: playerQuestId },
           include: { quest: true },
         });
-        if (dbPq) {
-          const quest = await this.findById(dbPq.questId);
-          playerQuest = {
-            id: dbPq.id,
-            playerId: dbPq.playerId,
-            questId: dbPq.questId,
-            quest,
-            progress: dbPq.progress,
-            targetCount: dbPq.targetCount,
-            status: dbPq.status.toLowerCase() as 'accepted' | 'completed' | 'claimed',
-            acceptedAt: dbPq.acceptedAt.toISOString(),
-            completedAt: dbPq.completedAt?.toISOString() ?? null,
-            claimedAt: dbPq.claimedAt?.toISOString() ?? null,
-          };
-          this.inMemoryPlayerQuests.set(playerQuestId, playerQuest);
+        if (!current) {
+          throw new NotFoundException(`Player quest "${playerQuestId}" not found`);
         }
-      } catch {
-        // Fallback
-      }
-    }
+        if (claimed.count === 0) {
+          throw new BadRequestException(
+            current.status === 'CLAIMED'
+              ? 'Quest reward has already been claimed'
+              : 'Quest objective has not been achieved yet',
+          );
+        }
 
-    if (!playerQuest) {
-      throw new NotFoundException(`Player quest "${playerQuestId}" not found`);
-    }
-
-    // 2. Validate status
-    if (playerQuest.status === 'accepted') {
-      throw new BadRequestException('Quest objective has not been achieved yet');
-    }
-
-    if (playerQuest.status === 'claimed') {
-      throw new BadRequestException('Quest reward has already been claimed');
-    }
-
-    if (playerQuest.status !== 'completed') {
-      throw new BadRequestException(
-        `Cannot claim reward for quest in "${playerQuest.status}" status`,
-      );
-    }
-
-    // 3. Fetch quest definition
-    const quest = playerQuest.quest || (await this.findById(playerQuest.questId));
-    const rewardGold = quest.rewardGold;
-    const rewardMerit = quest.rewardMerit;
-
-    // 4. Update status to claimed
-    playerQuest.status = 'claimed';
-    playerQuest.claimedAt = new Date().toISOString();
-    this.inMemoryPlayerQuests.set(playerQuestId, { ...playerQuest });
-
-    // 5. Update player rewards (in-memory + DB)
-    this.credentialsService.updateInMemoryPlayerRewards(
-      playerQuest.playerId,
-      rewardGold,
-      rewardMerit,
-    );
-
-    let levelUp: LevelUp | null = null;
-    try {
-      levelUp = await (this.prisma as any).$transaction(async (tx: any) => {
-        // Update PlayerQuest
-        await (tx as any).playerQuest?.update?.({
-          where: { id: playerQuestId },
+        const { quest } = current;
+        const profile = await tx.adventurerProfile.update({
+          where: { id: current.playerId },
           data: {
-            status: 'CLAIMED',
-            claimedAt: new Date(playerQuest!.claimedAt!),
+            gold: { increment: quest.rewardGold },
+            merit: { increment: quest.rewardMerit },
           },
         });
-
-        // Update AdventurerProfile
-        await (tx as any).adventurerProfile?.update?.({
-          where: { id: playerQuest!.playerId },
+        await tx.meritLedger.create({
           data: {
-            gold: { increment: rewardGold },
-            merit: { increment: rewardMerit },
-          },
-        });
-
-        // Record MeritLedger entry (QUEST_REWARD)
-        await (tx as any).meritLedger?.create?.({
-          data: {
-            adventurerId: playerQuest!.playerId,
-            amount: rewardMerit,
+            adventurerId: current.playerId,
+            amount: quest.rewardMerit,
             reason: `公會任務達成獎勵：${quest.title}`,
             sourceType: 'QUEST_REWARD',
             sourceId: playerQuestId,
@@ -421,53 +368,29 @@ export class QuestsService {
         });
 
         // Merit drives the adventurer level
-        return this.progressionService.syncLevel(playerQuest!.playerId, tx);
-      });
-    } catch {
-      // Fallback
-    }
+        const reached = await this.progressionService.syncLevel(current.playerId, tx);
+        return { playerQuest: current, player: profile, levelUp: reached };
+      }),
+    );
 
-    // 6. Emit quest.reward_claimed event
+    // Drop the cached copy, or it would show up again as an active quest
+    this.inMemoryPlayerQuests.delete(playerQuestId);
+
+    const { rewardGold, rewardMerit } = playerQuest.quest;
     this.eventsService.emitQuestRewardClaimed('guild-01', {
       playerQuestId,
-      questId: quest.id,
-      playerId: playerQuest.playerId,
+      questId: playerQuest.questId,
+      playerId: player.id,
       rewardGold,
       rewardMerit,
     });
-
     this.logger.log(
-      `Quest reward claimed for ${playerQuest.id}: +${rewardGold} Gold, +${rewardMerit} Merit`,
+      `Quest reward claimed for ${playerQuestId}: +${rewardGold} Gold, +${rewardMerit} Merit`,
     );
-
-    // 7. Get latest player state
-    let playerState = {
-      id: playerQuest.playerId,
-      name: playerQuest.playerName || 'Adventurer',
-      gold: rewardGold,
-      merit: rewardMerit,
-    };
-
-    try {
-      const adv = await (this.prisma as any).adventurerProfile?.findUnique?.({
-        where: { id: playerQuest.playerId },
-      });
-      if (adv) {
-        playerState = {
-          id: adv.id,
-          name: adv.displayName,
-          gold: adv.gold,
-          merit: adv.merit,
-        };
-      }
-    } catch {
-      // Fallback
-    }
-
     if (levelUp) {
       this.progressionService.emitLevelUp(
         'guild-01',
-        { id: playerState.id, name: playerState.name },
+        { id: player.id, name: player.displayName },
         levelUp,
         'QUEST_REWARD',
       );
@@ -475,13 +398,26 @@ export class QuestsService {
 
     return {
       success: true,
-      playerQuest: { ...playerQuest },
-      reward: {
-        gold: rewardGold,
-        merit: rewardMerit,
+      playerQuest: {
+        id: playerQuest.id,
+        playerId: playerQuest.playerId,
+        questId: playerQuest.questId,
+        quest: await this.findById(playerQuest.questId),
+        progress: playerQuest.progress,
+        targetCount: playerQuest.targetCount,
+        status: 'claimed',
+        acceptedAt: playerQuest.acceptedAt.toISOString(),
+        completedAt: playerQuest.completedAt?.toISOString() ?? null,
+        claimedAt: playerQuest.claimedAt?.toISOString() ?? null,
       },
-      levelUp: levelUp ?? null,
-      player: playerState,
+      reward: { gold: rewardGold, merit: rewardMerit },
+      levelUp,
+      player: {
+        id: player.id,
+        name: player.displayName,
+        gold: player.gold,
+        merit: player.merit,
+      },
     };
   }
 

@@ -30,6 +30,7 @@ src/
 │   │   ├── AdminDashboard.tsx    # 公會核心數據總覽 (真實指標卡片)
 │   │   ├── AdminAdventurersView.tsx # 冒險者名冊 (MUI Table、詳細彈窗、登記)
 │   │   ├── AdminRanksView.tsx    # 階級順位與門檻配置 (資料庫驅動)
+│   │   ├── AdminStaffView.tsx      # 工作人員帳號名單與建立
 │   │   ├── AdminCredentialsView.tsx # 通用憑證管理 (QRCODE/RFID/NFC 登記)
 │   │   └── AdminComingSoonView.tsx  # 整備中功能通用佔位元件
 │   ├── adventurer/               # 冒險者專用元件
@@ -93,6 +94,7 @@ src/
 | `/admin/adventurers` | 冒險者名冊管理（真實 API 資料表格、詳細檢視、登記新冒險者） | 已完成 (Phase 3) |
 | `/admin/ranks` | 階級體系配置（資料庫驅動階梯順位與門檻清單） | 已完成 (Phase 3) |
 | `/admin/credentials` | 實體／數位憑證管理（QR Code、RFID、NFC 通用抽象登記與清單） | 已完成 (Phase 3) |
+| `/admin/staff` | 工作人員帳號名單與建立 | 已完成 |
 | `/admin/quests` | 任務系統管理 | 整備中 (Coming soon) |
 | `/admin/promotions` | 階級晉升審核 | 整備中 (Coming soon) |
 | `/admin/rewards` | 榮譽獎勵庫發放管理 | 整備中 (Coming soon) |

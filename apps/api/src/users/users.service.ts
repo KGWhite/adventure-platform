@@ -40,6 +40,14 @@ export class UsersService {
     return sanitizeUser(user);
   }
 
+  async findStaff(): Promise<SafeUser[]> {
+    const users = await this.prisma.user.findMany({
+      where: { role: Role.STAFF },
+      orderBy: { createdAt: 'asc' },
+    });
+    return users.map((user) => sanitizeUser(user));
+  }
+
   async findById(id: string): Promise<SafeUser> {
     const user = await this.prisma.user.findUnique({
       where: { id },

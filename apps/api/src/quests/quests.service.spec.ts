@@ -1,5 +1,6 @@
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, ServiceUnavailableException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
+import { Prisma } from '@prisma/client';
 import { CredentialsModule } from '../credentials/credentials.module.js';
 import { EventsModule } from '../events/events.module.js';
 import { EventsService } from '../events/events.service.js';
@@ -12,6 +13,7 @@ import { QuestsService } from './quests.service.js';
 describe('QuestsService (Guild + Quest Vertical Slice)', () => {
   let questsService: QuestsService;
   let eventsService: EventsService;
+  let prisma: { $transaction: ReturnType<typeof vi.fn> };
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
@@ -57,6 +59,7 @@ describe('QuestsService (Guild + Quest Vertical Slice)', () => {
 
     questsService = module.get<QuestsService>(QuestsService);
     eventsService = module.get<EventsService>(EventsService);
+    prisma = (questsService as any).prisma; // the mock below, not PrismaModule's client
   });
 
   describe('Test 1: Guild Scan & Quest Listing', () => {
@@ -160,52 +163,28 @@ describe('QuestsService (Guild + Quest Vertical Slice)', () => {
     });
   });
 
-  describe('Test 4 & 5 & 6: Claim Reward & Double Claim Protection', () => {
-    it('should reject claiming reward if quest is still in accepted status', async () => {
-      const pq = await questsService.acceptQuest({
-        playerId: 'player-uncompleted',
-        questId: 'quest-defeat-black-knight',
-      });
-
-      await expect(questsService.claimReward(pq.id)).rejects.toThrow(BadRequestException);
-    });
-
-    it('should claim reward, increment Gold and Merit, and protect against double claim', async () => {
-      const emitClaimedSpy = vi.spyOn(eventsService, 'emitQuestRewardClaimed');
-
-      // 1. Accept and complete quest
+  // Payout, double claims and rollback run against a real database in
+  // test/quest-claim.e2e-spec.ts
+  describe('Test 4: Claim Reward without a database', () => {
+    it('should answer 503 and announce nothing when the database is unavailable', async () => {
       const pq = await questsService.acceptQuest({
         credentialValue: 'cred-demo-001',
         questId: 'quest-defeat-black-knight',
       });
       await questsService.onBossDefeated(pq.playerId, 'boss-01');
+      const before = await questsService.scanGuild('cred-demo-001');
+      const emitClaimedSpy = vi.spyOn(eventsService, 'emitQuestRewardClaimed');
+      prisma.$transaction.mockRejectedValueOnce(
+        new Prisma.PrismaClientInitializationError('connection refused', 'test'),
+      );
 
-      // Verify active quest is now completed
+      await expect(questsService.claimReward(pq.id)).rejects.toThrow(ServiceUnavailableException);
+
+      expect(emitClaimedSpy).not.toHaveBeenCalled();
+      // Still waiting at the counter, so the claim can be retried
       const scanned = await questsService.scanGuild('cred-demo-001');
       expect(scanned.activeQuest?.status).toBe('completed');
-
-      // 2. Claim reward
-      const initialGold = scanned.player.gold;
-      const initialMerit = scanned.player.merit;
-
-      const claimResult = await questsService.claimReward(pq.id);
-      expect(claimResult.success).toBe(true);
-      expect(claimResult.playerQuest.status).toBe('claimed');
-      expect(claimResult.reward.gold).toBe(200);
-      expect(claimResult.reward.merit).toBe(20);
-      expect(emitClaimedSpy).toHaveBeenCalledWith('guild-01', expect.objectContaining({
-        playerQuestId: pq.id,
-        rewardGold: 200,
-        rewardMerit: 20,
-      }));
-
-      // Verify player values increased
-      const afterScanned = await questsService.scanGuild('cred-demo-001');
-      expect(afterScanned.player.gold).toBe(initialGold + 200);
-      expect(afterScanned.player.merit).toBe(initialMerit + 20);
-
-      // 3. Test Double Claim Protection (Test 6)
-      await expect(questsService.claimReward(pq.id)).rejects.toThrow(BadRequestException);
+      expect(scanned.player).toEqual(before.player);
     });
   });
 });

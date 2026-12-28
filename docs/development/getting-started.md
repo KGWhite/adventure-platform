@@ -19,6 +19,7 @@ The fastest and primary way to run the entire integrated stack is Docker Compose
 ```bash
 cp .env.example .env
 ```
+The example enables `SEED_DEMO_DATA`, which creates the demo accounts below. In production set it to `false`, set `ADMIN_PASSWORD` (creates the first administrator when none exists), and replace `JWT_SECRET` and `POSTGRES_PASSWORD`; see the table in [README.md](../../README.md#1-環境變數設定).
 
 ### 2. Generate Development TLS Certificate
 Generate a local self-signed certificate for HTTPS before launching the stack:
@@ -45,7 +46,7 @@ docker compose up --build
 
 When starting, Docker Compose will launch four services:
 1. `postgres`: PostgreSQL 16 database with health check.
-2. `api`: NestJS modular monolith (automatically executes Prisma migrations and seeds default test data).
+2. `api`: NestJS modular monolith (automatically executes Prisma migrations and seeds game data, plus demo accounts when `SEED_DEMO_DATA=true`).
 3. `web`: React Vite PWA frontend build served internally.
 4. `nginx`: Reverse proxy gateway terminating TLS and routing requests (ports 80 and 443):
    - `https://<host>/` ──► `http://web:5173`
@@ -139,11 +140,12 @@ pnpm prisma:generate
 # Apply migrations
 pnpm --filter @adventure-platform/api db:migrate
 
-# Seed ranks and development accounts
-pnpm --filter @adventure-platform/api db:seed
+# Seed ranks, game data and development accounts
+SEED_DEMO_DATA=true pnpm --filter @adventure-platform/api db:seed
 ```
 
 #### Development Seed Accounts & Skeleton Data (strictly for dev testing):
+Accounts, profiles and credentials need `SEED_DEMO_DATA=true` and are only created when missing, so reseeding or restarting never resets passwords or progress. Recreate the database to restore them.
 - **Admin**: `username: admin`, `password: admin123` (Role: `ADMIN`)
 - **Staff**: `username: staff`, `password: staff123` (Role: `STAFF`) — opens the `/staff` console; also needed for `/guild` and `/actor/*`
 - **Adventurer User**: `username: adventurer`, `password: adventurer123` (Role: `USER`)
@@ -178,7 +180,7 @@ You can run services individually using pnpm workspace filtering:
   # or
   pnpm --filter @adventure-platform/api test
   ```
-- **API Integration Tests** (Shop + Equipment, Action Card Battle, Adventurer Progression, Staff Console; requires a migrated and seeded database, including the `staff` account the suites log in with):
+- **API Integration Tests** (Shop + Equipment, Action Card Battle, Adventurer Progression, Staff Console, Quest Claim, Staff Accounts; requires a migrated database seeded with `SEED_DEMO_DATA=true`, including the `staff` account the suites log in with):
   ```bash
   DATABASE_URL=postgresql://adventure_user:adventure_password@localhost:5432/adventure_platform_test \
     pnpm --filter @adventure-platform/api test:e2e
