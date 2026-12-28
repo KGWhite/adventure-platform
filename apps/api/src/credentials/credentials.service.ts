@@ -17,6 +17,7 @@ export interface CreateCredentialInput {
 export interface ResolvedPlayer {
   id: string;
   name: string;
+  rank: string;
   level: number;
   hp: number;
   maxHp: number;
@@ -31,6 +32,7 @@ const DEMO_PLAYERS: Record<string, ResolvedPlayer> = {
   'cred-demo-001': {
     id: 'adv-aria',
     name: 'Aria',
+    rank: 'Rank F',
     level: 1,
     hp: 100,
     maxHp: 100,
@@ -42,6 +44,7 @@ const DEMO_PLAYERS: Record<string, ResolvedPlayer> = {
   'cred-demo-002': {
     id: 'adv-leon',
     name: 'Leon',
+    rank: 'Rank F',
     level: 2,
     hp: 120,
     maxHp: 120,
@@ -53,6 +56,7 @@ const DEMO_PLAYERS: Record<string, ResolvedPlayer> = {
   'ADV-DEV-001-QR': {
     id: 'adv-rookie',
     name: 'Rookie Adventurer',
+    rank: 'Rank F',
     level: 1,
     hp: 100,
     maxHp: 100,
@@ -109,7 +113,7 @@ export class CredentialsService {
       const cred = await this.prisma.credential.findUnique({
         where: { value: trimmed },
         include: {
-          adventurer: true,
+          adventurer: { include: { currentRank: true } },
         },
       });
 
@@ -117,15 +121,16 @@ export class CredentialsService {
         if (!cred.enabled) {
           throw new BadRequestException('Credential is disabled');
         }
-        const adv = cred.adventurer as any;
+        const adv = cred.adventurer;
         return {
           id: adv.id,
           name: adv.displayName,
-          level: adv.level ?? 1,
-          hp: adv.hp ?? 100,
-          maxHp: adv.maxHp ?? 100,
-          gold: adv.gold ?? 0,
-          merit: adv.merit ?? 0,
+          rank: adv.currentRank.name,
+          level: adv.level,
+          hp: adv.hp,
+          maxHp: adv.maxHp,
+          gold: adv.gold,
+          merit: adv.merit,
           credentialValue: cred.value,
           credentialType: cred.type,
         };

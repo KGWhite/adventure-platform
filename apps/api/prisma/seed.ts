@@ -251,15 +251,15 @@ async function seedDemoAccounts(rankId: string) {
   const passwordHash = bcryptjs.hashSync('adventurer123', 10);
 
   const operators = [
-    { username: 'admin', password: 'admin123', role: Role.ADMIN },
+    { username: 'admin', password: 'admin123', role: Role.ADMIN, isGuildManager: false },
     // Operates world nodes from /staff; no adventurer profile
-    { username: 'staff', password: 'staff123', role: Role.STAFF },
+    { username: 'staff', password: 'staff123', role: Role.STAFF, isGuildManager: true },
   ];
-  for (const { username, password, role } of operators) {
+  for (const { username, password, ...account } of operators) {
     await prisma.user.upsert({
       where: { username },
       update: {},
-      create: { username, passwordHash: bcryptjs.hashSync(password, 10), role },
+      create: { username, passwordHash: bcryptjs.hashSync(password, 10), ...account },
     });
   }
 

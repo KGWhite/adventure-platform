@@ -1,4 +1,5 @@
 import type { LevelUp } from './progression.js';
+import type { PromotionStatus, RankSummary, RankUp } from './promotion.js';
 import type { Inventory } from './shop.js';
 
 export type PlayerQuestStatus = 'accepted' | 'completed' | 'claimed';
@@ -14,6 +15,7 @@ export interface Quest {
   rewardGold: number;
   rewardMerit: number;
   enabled: boolean;
+  requiredRank: RankSummary | null;
 }
 
 export interface PlayerQuest {
@@ -45,6 +47,8 @@ export interface GuildScanResponse {
   activeQuest: PlayerQuest | null;
   availableQuests: Quest[];
   inventory: Inventory | null;
+  promotion: PromotionStatus | null;
+  rankUp: RankUp | null;
 }
 
 export interface ClaimRewardResponse {

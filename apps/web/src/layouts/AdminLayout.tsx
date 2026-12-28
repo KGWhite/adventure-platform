@@ -61,7 +61,7 @@ const ADMIN_NAV_ITEMS: NavItemConfig[] = [
   { key: 'credentials', label: '憑證管理 Credentials', icon: <BadgeOutlinedIcon /> },
   { key: 'staff', label: '工作人員 Staff', icon: <SupportAgentOutlinedIcon /> },
   { key: 'quests', label: '任務系統 Quests', icon: <AssignmentOutlinedIcon />, isComingSoon: true },
-  { key: 'promotions', label: '晉升審核 Promotions', icon: <HowToRegOutlinedIcon />, isComingSoon: true },
+  { key: 'promotions', label: '晉升審核 Promotions', icon: <HowToRegOutlinedIcon /> },
   { key: 'rewards', label: '獎勵設定 Rewards', icon: <CardGiftcardOutlinedIcon />, isComingSoon: true },
 ];
 

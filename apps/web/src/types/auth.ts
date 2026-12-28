@@ -41,6 +41,7 @@ export interface User {
   id: string;
   username: string;
   role: Role;
+  isGuildManager?: boolean;
   adventurerProfile?: AdventurerProfile;
 }
 
