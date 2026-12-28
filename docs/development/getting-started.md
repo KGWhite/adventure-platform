@@ -181,7 +181,7 @@ You can run services individually using pnpm workspace filtering:
   # or
   pnpm --filter @adventure-platform/api test
   ```
-- **API Integration Tests** (Shop + Equipment, Action Card Battle, Adventurer Progression, Staff Console, Quest Claim, Staff Accounts, Boss Reward, Rank Up, Quest Admin, Adventurer Registration, Lost Cards, Shop Admin; requires a migrated database seeded with `SEED_DEMO_DATA=true`, including the `staff` account the suites log in with):
+- **API Integration Tests** (Shop + Equipment, Action Card Battle, Adventurer Progression, Staff Console, Quest Claim, Staff Accounts, Boss Reward, Rank Up, Quest Admin, Adventurer Registration, Lost Cards, Shop Admin, Leaderboard; requires a migrated database seeded with `SEED_DEMO_DATA=true`, including the `staff` account the suites log in with):
   ```bash
   DATABASE_URL=postgresql://adventure_user:adventure_password@localhost:5432/adventure_platform_test \
     pnpm --filter @adventure-platform/api test:e2e

@@ -6,7 +6,7 @@ This document defines the core domain model established in Phase 2 and extended 
 
 The system models an **Adventurer Guild**:
 - **USER** (`Role.USER`): An adventurer who registers credentials, accepts quests, and progresses through guild ranks.
-- **STAFF** (`Role.STAFF`): On-site staff who operate world node stations (guild counter, shop, boss, status) from the `/staff` console. No adventurer profile.
+- **STAFF** (`Role.STAFF`): On-site staff who operate world node stations (guild counter, shop, boss, status, leaderboard) from the `/staff` console. No adventurer profile.
 - **ADMIN** (`Role.ADMIN`): A guild administrator who creates and manages quests, approves promotions, and configures guild ranks and rewards. Can also use the staff console.
 
 ```text
@@ -350,8 +350,9 @@ The platform implements a lightweight token-based authentication mechanism desig
 | `GET` | `/api/v1/action-cards` | Public | List enabled action cards |
 | `GET` | `/api/v1/status/levels` | Public | Level merit thresholds and skills with their unlock level (idle status and boss screens) |
 | `POST` | `/api/v1/status/scan` | Public (terminal) | `/status` kiosk and status station scan: level progress, learned / locked skills, NEW flags; marks the level as seen and publishes `status.viewed` |
+| `GET` | `/api/v1/leaderboard` | Public | Top ten adventurers by accumulated merit (place, display name, rank, level, merit) |
 | `GET` | `/api/v1/stage` | Public | Station the staff console is operating (`nodeId` or `null`) |
-| `PUT` | `/api/v1/stage` | **STAFF / ADMIN** | Switch station (`guild-01`, `shop-01`, `boss-01`, `status-01` or `null`); broadcasts `stage.changed` |
+| `PUT` | `/api/v1/stage` | **STAFF / ADMIN** | Switch station (`guild-01`, `shop-01`, `boss-01`, `status-01`, `leaderboard-01` or `null`); broadcasts `stage.changed` |
 | `POST` | `/api/v1/stage/clear` | **STAFF / ADMIN** | Return one station's big screen to idle (`station.cleared`); does not change the current station |
 | `GET` | `/api/v1/battles/:id` | Public (terminal) | Get battle state |
 | `GET` | `/api/v1/events/stream` | Public | SSE event stream (WebSocket at `/ws`) |
@@ -373,9 +374,9 @@ The platform implements a lightweight token-based authentication mechanism desig
 - `/user`: Mobile-first Adventurer Dashboard. Displays display name, rank, guild merit, credential status, and read-only equipment / backpack.
 - `/user/profile`, `/user/quests`, `/user/rewards`: Adventurer sub-pages (rewards is Coming soon).
 - `/admin`: Guild Administration Console with sidebar navigation for Dashboard, Adventurers, Ranks, Credentials, Staff, Quests, Promotions, and Rewards.
-- `/staff`: Staff console (`STAFF` / `ADMIN`): one phone switches between the guild, shop, boss and status stations.
+- `/staff`: Staff console (`STAFF` / `ADMIN`): one phone switches between the guild, shop, boss, status and leaderboard stations.
 - `/guild`, `/actor/boss`, `/actor/shop/:shopId`: On-site staff terminals (`STAFF` / `ADMIN`).
-- `/status`, `/display`, `/display/:displayId`: Public on-site screens (no login required). `/display` follows the staff console's station; `/display/guild-01` and `/display/status-01` are the guild and status big screens.
+- `/status`, `/display`, `/display/:displayId`: Public on-site screens (no login required). `/display` follows the staff console's station; `/display/guild-01`, `/display/status-01` and `/display/leaderboard-01` are the guild, status and leaderboard big screens.
 
 ### Routing Guard Logic
 - Unauthenticated users accessing `/user`, `/admin`, `/staff`, `/guild` or `/actor/*` are redirected to `/login`; staff pages add `?next=` so login returns there.

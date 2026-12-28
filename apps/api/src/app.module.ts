@@ -9,6 +9,7 @@ import { BattlesModule } from './battles/battles.module.js';
 import { BossesModule } from './bosses/bosses.module.js';
 import { CredentialsModule } from './credentials/credentials.module.js';
 import { EventsModule } from './events/events.module.js';
+import { LeaderboardModule } from './leaderboard/leaderboard.module.js';
 import { HealthModule } from './health/health.module.js';
 import { InventoryModule } from './inventory/inventory.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
@@ -40,6 +41,7 @@ import { UsersModule } from './users/users.module.js';
     ActionCardsModule,
     ProgressionModule,
     StageModule,
+    LeaderboardModule,
   ],
   controllers: [AppController],
   providers: [AppService],

@@ -347,6 +347,7 @@ export class PromotionsService {
     rankUp: RankUpData | null,
     displayId?: string,
   ): Promise<PromotionResult> {
+    if (rankUp) this.eventsService.emitLeaderboardChanged();
     const promotion = (await this.getStatus(adventurerId))!;
     if (rankUp && displayId) await this.announce(rankUp, displayId, promotion);
     return { promotion, rankUp };

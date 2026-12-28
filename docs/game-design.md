@@ -540,6 +540,7 @@ $$\text{Adventure ID (QR)} + \text{Actor Device} + \text{Game Server} + \text{Wo
   - 詳細規格：[docs/specs/staff-console.md](specs/staff-console.md)。
 - [x] **Demo 測試資料**：Aria (`cred-demo-001`)、Leon (`cred-demo-002`)、Black Knight (`boss-01`)、Defeat the Black Knight Quest (`quest-defeat-black-knight`)。
 - [x] **Rank Up 階級晉升**：累積足夠功績後，於公會櫃台送出申請，由管理員或公會管理員審核，大螢幕播放晉升儀式與新解鎖的商品。
+- [x] **排行榜大螢幕**：依累計功績顯示前十名冒險者，工作人員可從總控台切換顯示。
 
 ### 12.3 下一步候選流程 (Next Candidates)
 1. **晉升 Boss 戰**：晉升時加入考核戰鬥。

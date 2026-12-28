@@ -386,6 +386,7 @@ export class QuestsService {
       rewardGold,
       rewardMerit,
     });
+    this.eventsService.emitLeaderboardChanged();
     this.logger.log(
       `Quest reward claimed for ${playerQuestId}: +${rewardGold} Gold, +${rewardMerit} Merit`,
     );

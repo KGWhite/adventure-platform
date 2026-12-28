@@ -84,11 +84,13 @@ describe('Boss reward payout (e2e)', () => {
 
   it('reports a failed payout as pending and pays it on retry', async () => {
     const emitReward = vi.spyOn(events, 'emitRewardReceived');
+    const emitLeaderboard = vi.spyOn(events, 'emitLeaderboardChanged');
     const sync = vi.spyOn(progression, 'syncLevel').mockRejectedValue(new Error('write failed'));
 
     const state = await winBattle();
     expect(state.reward.status).toBe('pending');
     expect(emitReward).not.toHaveBeenCalled();
+    expect(emitLeaderboard).not.toHaveBeenCalled();
     expect(await aria()).toMatchObject({ gold: 50, merit: 20 });
     expect((await quest()).status).toBe('ACCEPTED');
 
@@ -99,6 +101,7 @@ describe('Boss reward payout (e2e)', () => {
     const retried = await post(`/battles/${state.id}/reward`).expect(200);
     expect(retried.body.reward.status).toBe('granted');
     expect(emitReward).toHaveBeenCalledTimes(1);
+    expect(emitLeaderboard).toHaveBeenCalledTimes(1);
     expect(await aria()).toMatchObject({ gold: 170, merit: 30 });
     expect((await quest()).status).toBe('COMPLETED');
   });

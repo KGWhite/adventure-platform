@@ -14,6 +14,7 @@ export type GameEventType =
   | 'quest.reward_claimed'
   | 'quests.changed'
   | 'shops.changed'
+  | 'leaderboard.changed'
   | 'shop.purchase_completed'
   | 'equipment.changed'
   | 'card.scanned'

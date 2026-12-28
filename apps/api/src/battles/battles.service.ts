@@ -561,7 +561,7 @@ export class BattlesService {
 
   private async payVictoryReward(battle: BattleState): Promise<LevelUp | null> {
     const { gold, merit } = battle.reward!;
-    return this.prisma.$transaction(async (tx) => {
+    const levelUp = await this.prisma.$transaction(async (tx) => {
       // Already paid by an earlier attempt that failed afterwards
       const paid = await tx.meritLedger.findFirst({
         where: { sourceType: 'BATTLE_VICTORY', sourceId: battle.id },
@@ -584,6 +584,8 @@ export class BattlesService {
       // Merit drives the adventurer level
       return this.progressionService.syncLevel(battle.playerId, tx);
     });
+    this.eventsService.emitLeaderboardChanged();
+    return levelUp;
   }
 
   async getBattle(battleId: string): Promise<BattleState> {

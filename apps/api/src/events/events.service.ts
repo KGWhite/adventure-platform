@@ -168,6 +168,11 @@ export class EventsService {
     return this.emit('shops.changed', 'all', {});
   }
 
+  /** An adventurer's merit or rank went up; leaderboards reload. */
+  emitLeaderboardChanged() {
+    return this.emit('leaderboard.changed', 'all', {});
+  }
+
   emitStageChanged(data: StageChangedData) {
     return this.emit('stage.changed', 'all', data);
   }
