@@ -13,6 +13,7 @@ import { apiFetch } from '../../utils/apiFetch.js';
 import { SHOP_LOCK_LABELS, relockOffers } from '../../utils/shopOffers.js';
 import { playScanFeedback } from '../../utils/scanFeedback.js';
 import { identityCardProblem, parseScanPayload } from '../../utils/scanPayload.js';
+import { stationErrorMessage } from '../../utils/stationError.js';
 import './BossActorView.css';
 import './ShopActorView.css';
 
@@ -126,7 +127,7 @@ export function ShopActorView({ nodeId, embedded = false, active = true }: ShopA
         body: JSON.stringify({ credentialValue, displayId: shopId }),
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.message || `掃描失敗 (${res.status})`);
+      if (!res.ok) throw new Error(stationErrorMessage(data, `掃描失敗 (${res.status})`));
 
       const scan = data as ShopScanResponse;
       setShopName(scan.shop.name);
@@ -196,7 +197,7 @@ export function ShopActorView({ nodeId, embedded = false, active = true }: ShopA
         }),
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.message || `購買失敗 (${res.status})`);
+      if (!res.ok) throw new Error(stationErrorMessage(data, `購買失敗 (${res.status})`));
 
       const result = data as PurchaseResponse;
       setPlayer(result.player);

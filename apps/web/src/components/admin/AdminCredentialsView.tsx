@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Chip from '@mui/material/Chip';
 import Paper from '@mui/material/Paper';
@@ -27,6 +28,7 @@ import { printCards } from '../../utils/printCards.js';
 import { PageHeader, EmptyState, ErrorState } from '../common/index.js';
 import { ActionCardsSection } from './ActionCardsSection.js';
 import { CardDialog } from './CardDialog.js';
+import { LostCardDialog } from './LostCardDialog.js';
 
 export interface AdminCredentialsViewProps {
   credentials: Credential[];
@@ -76,6 +78,51 @@ export function AdminCredentialsView({
     title: adventurerMap.get(cred.adventurerId) || '未知冒險者',
   });
   const enabledCredentials = credentials.filter((cred) => cred.enabled);
+
+  const [nameFilter, setNameFilter] = useState('');
+  const shownCredentials = credentials.filter((cred) =>
+    toPhysicalCard(cred).title.toLowerCase().includes(nameFilter.trim().toLowerCase()),
+  );
+
+  // Lost, found and replaced cards
+  const [lostCard, setLostCard] = useState<Credential | null>(null);
+  const [updatingId, setUpdatingId] = useState<string | null>(null);
+  const [updateError, setUpdateError] = useState<string | null>(null);
+
+  const sendCardRequest = async (path: string, method: string, body?: object) => {
+    const res = await fetch(`${apiUrl}/api/v1/credentials/${path}`, {
+      method,
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: body && JSON.stringify(body),
+    });
+    if (!res.ok) throw new Error(`卡片更新失敗 (HTTP ${res.status})`);
+    return res.json();
+  };
+
+  const setCardEnabled = async (cred: Credential, enabled: boolean) => {
+    await sendCardRequest(cred.id, 'PATCH', { enabled });
+    setLostCard(null);
+    onRefresh();
+  };
+
+  const replaceCard = async (cred: Credential) => {
+    const issued: Credential = await sendCardRequest(`${cred.id}/replace`, 'POST');
+    setLostCard(null);
+    setOpenCard(toPhysicalCard(issued));
+    onRefresh();
+  };
+
+  const runOnRow = async (cred: Credential, action: () => Promise<void>) => {
+    setUpdatingId(cred.id);
+    setUpdateError(null);
+    try {
+      await action();
+    } catch (err) {
+      setUpdateError(err instanceof Error ? err.message : '卡片更新失敗');
+    } finally {
+      setUpdatingId(null);
+    }
+  };
 
   const handleOpenCreate = () => {
     setAdventurerIdInput(adventurers.length > 0 ? adventurers[0].id : '');
@@ -127,7 +174,7 @@ export function AdminCredentialsView({
     <Box sx={{ width: '100%' }}>
       <PageHeader
         title="實體／數位憑證管理 (Credentials)"
-        subtitle="通用身分識別載體管理。支援 QR Code、RFID、NFC 等多元媒介之登記與狀態管理。按「製卡」列印 QR Code 或寫入 NFC。"
+        subtitle="通用身分識別載體管理。支援 QR Code、RFID、NFC 等多元媒介之登記與狀態管理。按「製卡」列印 QR Code 或寫入 NFC，卡片遺失時按「掛失」。"
         action={
           <Stack direction="row" sx={{ flexWrap: 'wrap', gap: 1 }}>
             <Button
@@ -151,6 +198,23 @@ export function AdminCredentialsView({
           </Stack>
         }
       />
+
+      {updateError && (
+        <Alert severity="error" onClose={() => setUpdateError(null)} sx={{ mb: 2 }}>
+          {updateError}
+        </Alert>
+      )}
+
+      {credentials.length > 0 && (
+        <TextField
+          size="small"
+          label="搜尋冒險者"
+          type="search"
+          value={nameFilter}
+          onChange={(e) => setNameFilter(e.target.value)}
+          sx={{ mb: 2, width: { xs: '100%', sm: 280 } }}
+        />
+      )}
 
       {credentials.length === 0 ? (
         <EmptyState
@@ -180,7 +244,14 @@ export function AdminCredentialsView({
               </TableRow>
             </TableHead>
             <TableBody>
-              {credentials.map((cred) => {
+              {shownCredentials.length === 0 && (
+                <TableRow>
+                  <TableCell colSpan={6} sx={{ color: 'text.secondary', textAlign: 'center' }}>
+                    找不到符合的冒險者
+                  </TableCell>
+                </TableRow>
+              )}
+              {shownCredentials.map((cred) => {
                 const advName = adventurerMap.get(cred.adventurerId) || '未知冒險者';
                 return (
                   <TableRow
@@ -244,14 +315,45 @@ export function AdminCredentialsView({
                     </TableCell>
 
                     <TableCell>
-                      <Button
-                        size="small"
-                        disabled={!cred.enabled}
-                        aria-label={`製作 ${advName} 的卡片`}
-                        onClick={() => setOpenCard(toPhysicalCard(cred))}
-                      >
-                        製卡
-                      </Button>
+                      <Stack direction="row" sx={{ whiteSpace: 'nowrap' }}>
+                        {cred.enabled ? (
+                          <>
+                            <Button
+                              size="small"
+                              aria-label={`製作 ${advName} 的卡片`}
+                              onClick={() => setOpenCard(toPhysicalCard(cred))}
+                            >
+                              製卡
+                            </Button>
+                            <Button
+                              size="small"
+                              aria-label={`掛失 ${advName} 的卡片`}
+                              onClick={() => setLostCard(cred)}
+                            >
+                              掛失
+                            </Button>
+                          </>
+                        ) : (
+                          <>
+                            <Button
+                              size="small"
+                              disabled={updatingId === cred.id}
+                              aria-label={`恢復 ${advName} 的卡片`}
+                              onClick={() => runOnRow(cred, () => setCardEnabled(cred, true))}
+                            >
+                              恢復使用
+                            </Button>
+                            <Button
+                              size="small"
+                              disabled={updatingId === cred.id}
+                              aria-label={`補發 ${advName} 的卡片`}
+                              onClick={() => runOnRow(cred, () => replaceCard(cred))}
+                            >
+                              補發
+                            </Button>
+                          </>
+                        )}
+                      </Stack>
                     </TableCell>
                   </TableRow>
                 );
@@ -262,6 +364,15 @@ export function AdminCredentialsView({
       )}
 
       <ActionCardsSection apiUrl={apiUrl} />
+
+      {lostCard && (
+        <LostCardDialog
+          name={toPhysicalCard(lostCard).title}
+          onClose={() => setLostCard(null)}
+          onDisable={() => setCardEnabled(lostCard, false)}
+          onReplace={() => replaceCard(lostCard)}
+        />
+      )}
 
       {openCard && <CardDialog card={openCard} onClose={() => setOpenCard(null)} />}
 

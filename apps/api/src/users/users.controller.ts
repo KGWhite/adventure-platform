@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Patch, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Param, Patch, Post, Put, UseGuards } from '@nestjs/common';
 import { Role } from '@prisma/client';
 import { Transform } from 'class-transformer';
 import { IsBoolean, IsNotEmpty, IsOptional, IsString, MinLength } from 'class-validator';
@@ -40,6 +40,12 @@ export class UpdateStaffDto {
   isGuildManager!: boolean;
 }
 
+export class ResetPasswordDto {
+  @IsString()
+  @MinLength(8)
+  password!: string;
+}
+
 @Controller('users')
 export class UsersController {
   constructor(private readonly usersService: UsersService) {}
@@ -72,6 +78,16 @@ export class UsersController {
   @Roles(Role.ADMIN)
   async updateStaff(@Param('id') id: string, @Body() dto: UpdateStaffDto): Promise<SafeUser> {
     return this.usersService.setGuildManager(id, dto.isGuildManager);
+  }
+
+  @Put('staff/:id/password')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(Role.ADMIN)
+  async resetStaffPassword(
+    @Param('id') id: string,
+    @Body() dto: ResetPasswordDto,
+  ): Promise<SafeUser> {
+    return this.usersService.resetStaffPassword(id, dto.password);
   }
 
   @Get('staff')

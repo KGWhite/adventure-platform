@@ -20,6 +20,7 @@ import TableRow from '@mui/material/TableRow';
 import TextField from '@mui/material/TextField';
 import PersonAddOutlinedIcon from '@mui/icons-material/PersonAddOutlined';
 import { EmptyState, ErrorState, LoadingState, PageHeader } from '../common/index.js';
+import { ResetPasswordDialog } from './ResetPasswordDialog.js';
 
 const MIN_PASSWORD_LENGTH = 8;
 
@@ -47,7 +48,8 @@ export function AdminStaffView({ apiUrl, token }: AdminStaffViewProps) {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
   const [updateError, setUpdateError] = useState<string | null>(null);
-  const [createdName, setCreatedName] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [resetTarget, setResetTarget] = useState<StaffAccount | null>(null);
 
   const loadStaff = useCallback(async () => {
     setLoadError(null);
@@ -71,7 +73,7 @@ export function AdminStaffView({ apiUrl, token }: AdminStaffViewProps) {
     setPassword('');
     setIsGuildManager(false);
     setCreateError(null);
-    setCreatedName(null);
+    setNotice(null);
     setCreateOpen(true);
   };
 
@@ -99,7 +101,7 @@ export function AdminStaffView({ apiUrl, token }: AdminStaffViewProps) {
       if (!res.ok) throw new Error(`建立失敗 (HTTP ${res.status})`);
 
       setCreateOpen(false);
-      setCreatedName(name);
+      setNotice(`已建立工作人員帳號「${name}」，現在可以用它登入。`);
       await loadStaff();
     } catch (err) {
       setCreateError(err instanceof Error ? err.message : '建立失敗');
@@ -126,6 +128,17 @@ export function AdminStaffView({ apiUrl, token }: AdminStaffViewProps) {
     }
   };
 
+  const handleResetPassword = async (account: StaffAccount, newPassword: string) => {
+    const res = await fetch(`${apiUrl}/api/v1/users/staff/${account.id}/password`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ password: newPassword }),
+    });
+    if (!res.ok) throw new Error(`重設失敗 (HTTP ${res.status})`);
+    setResetTarget(null);
+    setNotice(`已重設「${account.username}」的密碼，請把新密碼告訴對方。`);
+  };
+
   return (
     <Box sx={{ width: '100%' }}>
       <PageHeader
@@ -144,9 +157,9 @@ export function AdminStaffView({ apiUrl, token }: AdminStaffViewProps) {
         }
       />
 
-      {createdName && (
-        <Alert severity="success" onClose={() => setCreatedName(null)} sx={{ mb: 2 }}>
-          已建立工作人員帳號「{createdName}」，現在可以用它登入。
+      {notice && (
+        <Alert severity="success" onClose={() => setNotice(null)} sx={{ mb: 2 }}>
+          {notice}
         </Alert>
       )}
 
@@ -174,6 +187,7 @@ export function AdminStaffView({ apiUrl, token }: AdminStaffViewProps) {
                 <TableCell sx={{ fontWeight: 700, color: 'text.secondary', fontSize: '0.95rem' }}>帳號</TableCell>
                 <TableCell sx={{ fontWeight: 700, color: 'text.secondary', fontSize: '0.95rem' }}>公會管理員（可審核晉升）</TableCell>
                 <TableCell sx={{ fontWeight: 700, color: 'text.secondary', fontSize: '0.95rem' }}>建立時間</TableCell>
+                <TableCell sx={{ fontWeight: 700, color: 'text.secondary', fontSize: '0.95rem' }}>密碼</TableCell>
               </TableRow>
             </TableHead>
             <TableBody>
@@ -191,11 +205,32 @@ export function AdminStaffView({ apiUrl, token }: AdminStaffViewProps) {
                   <TableCell sx={{ color: 'text.secondary' }}>
                     {new Date(account.createdAt).toLocaleDateString()}
                   </TableCell>
+                  <TableCell>
+                    <Button
+                      size="small"
+                      aria-label={`重設 ${account.username} 的密碼`}
+                      onClick={() => {
+                        setNotice(null);
+                        setResetTarget(account);
+                      }}
+                    >
+                      重設密碼
+                    </Button>
+                  </TableCell>
                 </TableRow>
               ))}
             </TableBody>
           </Table>
         </TableContainer>
+      )}
+
+      {resetTarget && (
+        <ResetPasswordDialog
+          username={resetTarget.username}
+          minLength={MIN_PASSWORD_LENGTH}
+          onClose={() => setResetTarget(null)}
+          onSubmit={(newPassword) => handleResetPassword(resetTarget, newPassword)}
+        />
       )}
 
       <Dialog open={createOpen} onClose={() => setCreateOpen(false)} maxWidth="xs" fullWidth>

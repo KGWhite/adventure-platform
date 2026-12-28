@@ -17,6 +17,7 @@ import {
   identityCardProblem,
   parseScanPayload,
 } from '../../utils/scanPayload.js';
+import { stationErrorMessage } from '../../utils/stationError.js';
 import './BossActorView.css';
 
 interface BossOption {
@@ -137,7 +138,7 @@ export function BossActorView({ nodeId, embedded = false, active = true }: BossA
 
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
-        throw new Error(err.message || 'Player not found with this credential.');
+        throw new Error(stationErrorMessage(err, 'Player not found with this credential.'));
       }
 
       const data = await res.json();
@@ -337,7 +338,7 @@ export function BossActorView({ nodeId, embedded = false, active = true }: BossA
 
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
-        throw new Error(err.message || 'Failed to initialize battle.');
+        throw new Error(stationErrorMessage(err, 'Failed to initialize battle.'));
       }
 
       const battle: BattleState = await res.json();

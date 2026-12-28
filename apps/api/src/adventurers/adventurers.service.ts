@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { CredentialType, Role } from '@prisma/client';
 import bcryptjs from 'bcryptjs';
+import { newCardToken } from '../credentials/card-token.js';
 import { requireDatabase } from '../prisma/database-errors.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
@@ -128,7 +129,7 @@ export class AdventurersService {
           },
           // One token per card: the printed QR code and the NFC chip carry the same link
           credentials: {
-            create: { type: CredentialType.QRCODE, value: randomBytes(12).toString('base64url') },
+            create: { type: CredentialType.QRCODE, value: newCardToken() },
           },
         },
         include: {

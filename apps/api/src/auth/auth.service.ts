@@ -36,7 +36,7 @@ export class AuthService {
       throw new UnauthorizedException('Invalid username or password');
     }
 
-    return sanitizeUser(user);
+    return user;
   }
 
   async login(loginDto: LoginDto) {
@@ -46,13 +46,14 @@ export class AuthService {
       sub: user.id,
       username: user.username,
       role: user.role,
+      tokenVersion: user.tokenVersion,
     };
 
     const accessToken = this.jwtService.sign(payload);
 
     return {
       accessToken,
-      user,
+      user: sanitizeUser(user),
     };
   }
 
