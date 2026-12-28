@@ -3,6 +3,9 @@ import { useAuth } from '../context/AuthContext.js';
 import { useNavigation } from '../router/Router.js';
 import { landingPath } from '../router/routeAccess.js';
 
+// Demo accounts exist only where the API seeds them (SEED_DEMO_DATA)
+const SHOW_DEMO_ACCOUNTS = import.meta.env.DEV || import.meta.env.VITE_DEMO_LOGIN === 'true';
+
 export function LoginView() {
   const { login } = useAuth();
   const { navigate } = useNavigation();
@@ -83,30 +86,34 @@ export function LoginView() {
         </form>
 
         <div className="demo-accounts-box">
-          <p className="demo-title">💡 開發測試帳號快速填入：</p>
-          <div className="demo-buttons">
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={() => fillQuickAccount('adventurer', 'adventurer123')}
-            >
-              冒險者 (adventurer)
-            </button>
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={() => fillQuickAccount('admin', 'admin123')}
-            >
-              公會管理員 (admin)
-            </button>
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={() => fillQuickAccount('staff', 'staff123')}
-            >
-              工作人員 (staff)
-            </button>
-          </div>
+          {SHOW_DEMO_ACCOUNTS && (
+            <>
+              <p className="demo-title">💡 開發測試帳號快速填入：</p>
+              <div className="demo-buttons">
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => fillQuickAccount('adventurer', 'adventurer123')}
+                >
+                  冒險者 (adventurer)
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => fillQuickAccount('admin', 'admin123')}
+                >
+                  公會管理員 (admin)
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => fillQuickAccount('staff', 'staff123')}
+                >
+                  工作人員 (staff)
+                </button>
+              </div>
+            </>
+          )}
 
           <div style={{ marginTop: '1.25rem', paddingTop: '1rem', borderTop: '1px solid rgba(148, 163, 184, 0.2)' }}>
             <p className="demo-title" style={{ color: '#f59e0b' }}>⚔️ Physical RPG 實體節點直達：</p>

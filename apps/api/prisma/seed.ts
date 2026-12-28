@@ -3,6 +3,10 @@ import bcryptjs from 'bcryptjs';
 
 const prisma = new PrismaClient();
 
+// The API container runs this script on every start, so accounts are only
+// ever created here: existing passwords and player progress stay untouched.
+const seedDemoData = process.env.SEED_DEMO_DATA === 'true';
+
 async function main() {
   console.log('Seeding initial adventurer ranks (F through S)...');
 
@@ -31,198 +35,12 @@ async function main() {
     createdRanks[rank.code] = rank;
   }
 
-  console.log('Seeding development test accounts and adventurer profile...');
-  // Note: These credentials and profiles are strictly for development only.
-  const adminPasswordHash = bcryptjs.hashSync('admin123', 10);
-  const userPasswordHash = bcryptjs.hashSync('adventurer123', 10);
-  const staffPasswordHash = bcryptjs.hashSync('staff123', 10);
-
-  // 1. Test ADMIN
-  await prisma.user.upsert({
-    where: { username: 'admin' },
-    update: {
-      passwordHash: adminPasswordHash,
-      role: Role.ADMIN,
-    },
-    create: {
-      username: 'admin',
-      passwordHash: adminPasswordHash,
-      role: Role.ADMIN,
-    },
-  });
-
-  // 1b. Test STAFF (operates world nodes from /staff; no adventurer profile)
-  await prisma.user.upsert({
-    where: { username: 'staff' },
-    update: {
-      passwordHash: staffPasswordHash,
-      role: Role.STAFF,
-    },
-    create: {
-      username: 'staff',
-      passwordHash: staffPasswordHash,
-      role: Role.STAFF,
-    },
-  });
-
-  // 2. Test USER
-  const testUser = await prisma.user.upsert({
-    where: { username: 'adventurer' },
-    update: {
-      passwordHash: userPasswordHash,
-      role: Role.USER,
-    },
-    create: {
-      username: 'adventurer',
-      passwordHash: userPasswordHash,
-      role: Role.USER,
-    },
-  });
-
-  // 3. Adventurer Profile referencing Rank F
   const rankF = createdRanks['F'];
-  const testProfile = await prisma.adventurerProfile.upsert({
-    where: { userId: testUser.id },
-    update: {
-      displayName: 'Rookie Adventurer',
-      currentRankId: rankF.id,
-      level: 1,
-      lastSeenLevel: 1,
-      hp: 100,
-      maxHp: 100,
-      gold: 0,
-      merit: 0,
-    } as any,
-    create: {
-      userId: testUser.id,
-      displayName: 'Rookie Adventurer',
-      currentRankId: rankF.id,
-      level: 1,
-      lastSeenLevel: 1,
-      hp: 100,
-      maxHp: 100,
-      gold: 0,
-      merit: 0,
-    } as any,
-  });
 
-  // 4. Seed Demo Players (Aria & Leon)
-  // Levels follow merit (see src/progression/levels.ts): Aria 20 -> Lv2, Leon 50 -> Lv3
-  const ariaUser = await prisma.user.upsert({
-    where: { username: 'aria' },
-    update: {
-      passwordHash: userPasswordHash,
-      role: Role.USER,
-    },
-    create: {
-      username: 'aria',
-      passwordHash: userPasswordHash,
-      role: Role.USER,
-    },
-  });
-
-  const ariaProfile = await prisma.adventurerProfile.upsert({
-    where: { userId: ariaUser.id },
-    update: {
-      displayName: 'Aria',
-      currentRankId: rankF.id,
-      level: 2,
-      lastSeenLevel: 2,
-      hp: 100,
-      maxHp: 100,
-      gold: 50,
-      merit: 20,
-    } as any,
-    create: {
-      userId: ariaUser.id,
-      displayName: 'Aria',
-      currentRankId: rankF.id,
-      level: 2,
-      lastSeenLevel: 2,
-      hp: 100,
-      maxHp: 100,
-      gold: 50,
-      merit: 20,
-    } as any,
-  });
-
-  const leonUser = await prisma.user.upsert({
-    where: { username: 'leon' },
-    update: {
-      passwordHash: userPasswordHash,
-      role: Role.USER,
-    },
-    create: {
-      username: 'leon',
-      passwordHash: userPasswordHash,
-      role: Role.USER,
-    },
-  });
-
-  const leonProfile = await prisma.adventurerProfile.upsert({
-    where: { userId: leonUser.id },
-    update: {
-      displayName: 'Leon',
-      currentRankId: rankF.id,
-      level: 3,
-      lastSeenLevel: 3,
-      hp: 120,
-      maxHp: 120,
-      gold: 100,
-      merit: 50,
-    } as any,
-    create: {
-      userId: leonUser.id,
-      displayName: 'Leon',
-      currentRankId: rankF.id,
-      level: 3,
-      lastSeenLevel: 3,
-      hp: 120,
-      maxHp: 120,
-      gold: 100,
-      merit: 50,
-    } as any,
-  });
-
-  // 5. Test Credentials (QRCODE, RFID, NFC)
-  const testCredentials = [
-    {
-      adventurerId: ariaProfile.id,
-      type: CredentialType.QRCODE,
-      value: 'cred-demo-001',
-      enabled: true,
-    },
-    {
-      adventurerId: leonProfile.id,
-      type: CredentialType.QRCODE,
-      value: 'cred-demo-002',
-      enabled: true,
-    },
-    {
-      adventurerId: testProfile.id,
-      type: CredentialType.QRCODE,
-      value: 'ADV-DEV-001-QR',
-      enabled: true,
-    },
-    {
-      adventurerId: testProfile.id,
-      type: CredentialType.NFC,
-      value: 'ADV-DEV-001-NFC',
-      enabled: true,
-    },
-  ];
-
-  for (const cred of testCredentials) {
-    await prisma.credential.upsert({
-      where: { value: cred.value },
-      update: {
-        adventurerId: cred.adventurerId,
-        type: cred.type,
-        enabled: cred.enabled,
-      },
-      create: cred,
-    });
+  if (seedDemoData) {
+    await seedDemoAccounts(rankF.id);
   }
+  await ensureAdminAccount();
 
   // 6. Test Boss: Black Knight
   if ((prisma as any).boss) {
@@ -424,7 +242,94 @@ async function main() {
     }
   }
 
-  console.log('Development seed completed successfully.');
+  console.log('Seed completed successfully.');
+}
+
+/** Development only: well-known passwords and card values are in this file. */
+async function seedDemoAccounts(rankId: string) {
+  console.log('Seeding demo accounts, adventurers and credentials...');
+  const passwordHash = bcryptjs.hashSync('adventurer123', 10);
+
+  const operators = [
+    { username: 'admin', password: 'admin123', role: Role.ADMIN },
+    // Operates world nodes from /staff; no adventurer profile
+    { username: 'staff', password: 'staff123', role: Role.STAFF },
+  ];
+  for (const { username, password, role } of operators) {
+    await prisma.user.upsert({
+      where: { username },
+      update: {},
+      create: { username, passwordHash: bcryptjs.hashSync(password, 10), role },
+    });
+  }
+
+  // Levels follow merit (see src/progression/levels.ts): 20 -> Lv2, 50 -> Lv3
+  const adventurers = [
+    {
+      username: 'adventurer',
+      profile: { displayName: 'Rookie Adventurer', level: 1, hp: 100, gold: 0, merit: 0 },
+      credentials: [
+        { type: CredentialType.QRCODE, value: 'ADV-DEV-001-QR' },
+        { type: CredentialType.NFC, value: 'ADV-DEV-001-NFC' },
+      ],
+    },
+    {
+      username: 'aria',
+      profile: { displayName: 'Aria', level: 2, hp: 100, gold: 50, merit: 20 },
+      credentials: [{ type: CredentialType.QRCODE, value: 'cred-demo-001' }],
+    },
+    {
+      username: 'leon',
+      profile: { displayName: 'Leon', level: 3, hp: 120, gold: 100, merit: 50 },
+      credentials: [{ type: CredentialType.QRCODE, value: 'cred-demo-002' }],
+    },
+  ];
+  for (const { username, profile, credentials } of adventurers) {
+    const user = await prisma.user.upsert({
+      where: { username },
+      update: {},
+      create: { username, passwordHash, role: Role.USER },
+    });
+    const { id: adventurerId } = await prisma.adventurerProfile.upsert({
+      where: { userId: user.id },
+      update: {},
+      create: {
+        ...profile,
+        userId: user.id,
+        currentRankId: rankId,
+        lastSeenLevel: profile.level,
+        maxHp: profile.hp,
+      },
+    });
+    for (const credential of credentials) {
+      await prisma.credential.upsert({
+        where: { value: credential.value },
+        update: {},
+        create: { ...credential, adventurerId },
+      });
+    }
+  }
+}
+
+/** Creates the first administrator from the environment when there is none. */
+async function ensureAdminAccount() {
+  if (await prisma.user.findFirst({ where: { role: Role.ADMIN } })) return;
+
+  const username = process.env.ADMIN_USERNAME || 'admin';
+  const password = process.env.ADMIN_PASSWORD;
+  if (!password) {
+    console.warn(
+      'No administrator account exists. Set ADMIN_PASSWORD (and optionally ADMIN_USERNAME), then restart.',
+    );
+    return;
+  }
+  if (password.length < 8) {
+    throw new Error('ADMIN_PASSWORD must be at least 8 characters.');
+  }
+  await prisma.user.create({
+    data: { username, passwordHash: bcryptjs.hashSync(password, 10), role: Role.ADMIN },
+  });
+  console.log(`Created administrator account "${username}".`);
 }
 
 main()
