@@ -1,8 +1,10 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Post, UseGuards } from '@nestjs/common';
-import { AuthService, LoginDto } from './auth.service.js';
+import { Body, Controller, Get, HttpCode, HttpStatus, Post, Put, UseGuards } from '@nestjs/common';
+import { Role } from '@prisma/client';
+import { AuthService, ChangePasswordDto, LoginDto } from './auth.service.js';
 import { CurrentUser, type RequestUser } from './decorators/current-user.decorator.js';
-
+import { Roles } from './decorators/roles.decorator.js';
 import { JwtAuthGuard } from './guards/jwt-auth.guard.js';
+import { RolesGuard } from './guards/roles.guard.js';
 
 @Controller('auth')
 export class AuthController {
@@ -18,6 +20,14 @@ export class AuthController {
   @Get('me')
   async getMe(@CurrentUser() user: RequestUser) {
     return this.authService.getCurrentUser(user.id);
+  }
+
+  /** Staff passwords are reset by an admin instead */
+  @Put('password')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(Role.ADMIN)
+  async changePassword(@CurrentUser() user: RequestUser, @Body() dto: ChangePasswordDto) {
+    return this.authService.changePassword(user.id, dto);
   }
 
   @Post('logout')

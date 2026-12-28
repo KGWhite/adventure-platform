@@ -7,6 +7,7 @@ interface AuthContextType {
   isLoading: boolean;
   login: (username: string, pass: string) => Promise<User>;
   logout: () => void;
+  changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
   apiUrl: string;
 }
 
@@ -81,6 +82,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return fullUser || data.user;
   };
 
+  const changePassword = async (currentPassword: string, newPassword: string) => {
+    const res = await fetch(`${API_BASE_URL}/api/v1/auth/password`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ currentPassword, newPassword }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (data.code === 'WRONG_PASSWORD') throw new Error('目前的密碼不正確');
+    if (!res.ok) throw new Error(`更改失敗 (HTTP ${res.status})`);
+
+    // The old token stopped working; continue with the new one
+    localStorage.setItem('token', data.accessToken);
+    setToken(data.accessToken);
+  };
+
   const logout = () => {
     if (token) {
       fetch(`${API_BASE_URL}/api/v1/auth/logout`, {
@@ -94,7 +110,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user, token, isLoading, login, logout, apiUrl: API_BASE_URL }}>
+    <AuthContext.Provider value={{ user, token, isLoading, login, logout, changePassword, apiUrl: API_BASE_URL }}>
       {children}
     </AuthContext.Provider>
   );

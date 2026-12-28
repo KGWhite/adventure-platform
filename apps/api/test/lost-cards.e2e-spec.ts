@@ -12,7 +12,7 @@ const STAFF = 'e2e-lost-card-staff';
 const NAME = 'E2E 掉卡冒險者';
 
 // Requires a migrated and seeded database at DATABASE_URL.
-describe('Lost cards and staff passwords (e2e)', () => {
+describe('Lost cards and passwords (e2e)', () => {
   let app: INestApplication<App>;
   let prisma: PrismaService;
   let staffId: string;
@@ -126,6 +126,27 @@ describe('Lost cards and staff passwords (e2e)', () => {
     await expect(login(STAFF, 'e2e-password')).rejects.toThrow('Invalid username or password');
     const again = await login(STAFF, 'brand-new-password');
     await call(again, 'get', '/auth/me').expect(200);
+  });
+
+  it('lets an admin change their own password and keeps only that session', async () => {
+    const change = (auth: Record<string, string>, currentPassword: string, newPassword: string) =>
+      call(auth, 'put', '/auth/password', { currentPassword, newPassword });
+    const elsewhere = await login(ADMIN, 'e2e-password');
+
+    await change({}, 'e2e-password', 'changed-password').expect(401);
+    await change(await login(STAFF, 'brand-new-password'), 'brand-new-password', 'changed-password').expect(403);
+    await change(admin, 'e2e-password', 'short').expect(400);
+    const wrong = await change(admin, 'not-my-password', 'changed-password').expect(400);
+    expect(wrong.body.code).toBe('WRONG_PASSWORD');
+    await call(elsewhere, 'get', '/auth/me').expect(200);
+
+    const { body } = await change(admin, 'e2e-password', 'changed-password').expect(200);
+    expect(body.user).not.toHaveProperty('passwordHash');
+    await call(elsewhere, 'get', '/auth/me').expect(401);
+    admin = { Authorization: `Bearer ${body.accessToken}` };
+    await call(admin, 'get', '/auth/me').expect(200);
+    await expect(login(ADMIN, 'e2e-password')).rejects.toThrow('Invalid username or password');
+    await login(ADMIN, 'changed-password');
   });
 
   it('does not reset the password of an account that is not staff', async () => {
