@@ -130,6 +130,7 @@ The platform is designed as a **Modular Monolith** prioritizing simplicity, deve
      - `ShopsModule`: Shop catalog, scan and purchase transactions (`GET /shops/:shopId`, `POST /shops/:shopId/scan`, `POST /shops/:shopId/purchases`) and catalog management (admin: `/admin/shops/:shopId/items`). Requires the database (no in-memory fallback).
      - `LeaderboardModule`: Public top ten by accumulated merit (`GET /leaderboard`). Equal merit shares a place, adventurers without merit are left out, and the response holds only what the big screen shows (no IDs, usernames or card values). Requires the database.
      - `PrizesModule`: Prize redemption with gold (`GET /prizes`, `POST /prizes/scan`, `POST /prizes/preview`, `POST /prizes/redemptions`, `GET /prizes/redemptions/mine`) and management (admin: `/admin/prizes`, `/admin/prize-redemptions`). Redeeming and cancelling lock the adventurer, then the prize, so gold, stock and the per-person limit stay consistent. Requires the database.
+     - `GoldModule`: `GoldService.change` is the only code that changes an adventurer's gold; it writes the `GoldLedger` entry in the caller's transaction and is used by battles, quests, shops and prizes. Admins read the history, adjust gold and audit balances (`/admin/adventurers/:id/gold`, `/admin/gold-audit`). Requires the database.
      - `StageModule`: The station the single staff phone is operating (`GET /stage` public, `PUT /stage` `STAFF` / `ADMIN`), held in API memory (an API restart returns to no station). Switching broadcasts `stage.changed` to every display so the follow-mode `/display` switches with the phone; `POST /stage/clear` sends one station's big screen back to idle (`station.cleared`) when the staff member moves on to the next adventurer. Station IDs are defined in `stage/stations.ts` and mirrored in `apps/web/src/types/stage.ts`.
      - `EventsModule`: Real-time WebSocket Gateway (RFC 6455, `/ws`) & SSE streaming (`GET /events/stream`, status at `GET /events/status`) broadcasting game events (`player.scanned`, `battle.*`, `reward.*`, `quest.*`, `shop.purchase_completed`, `equipment.changed`, `card.scanned`, `skill.cast`, `skill.fizzled`, `adventurer.level_up`, `stage.changed`, `status.viewed`, `shop.scanned`, `shop.item_previewed`, `guild.scanned`, `station.cleared`).
      - `PrismaModule`: Global Prisma database connection service.
@@ -251,6 +252,7 @@ To support the physical RPG gameplay where real-world spaces represent the game 
 - **Completed**: Prize redemption (`prize-01` station and display, `/admin/prizes`, `/user/rewards`)
 - **Completed**: Production hardening (private `JWT_SECRET` required, login attempt limit, admin-only account lookup)
 - **Completed**: Promotion boss battle (promotion exam at the boss station, difficulty at `/admin/ranks`)
+- **Completed**: Gold ledger (history, manual adjustment and audit at `/admin/adventurers`)
 - **Next Candidates**: Real-device tests and the production domain
 
 See [Game Design Document](../game-design.md) for full scenario descriptions and the Phase 1 Boss Battle POC specification.

@@ -38,6 +38,16 @@ enum PlayerQuestStatus {
   ABANDONED
 }
 
+enum GoldSource {
+  OPENING_BALANCE
+  BATTLE_VICTORY
+  QUEST_REWARD
+  SHOP_PURCHASE
+  PRIZE_REDEMPTION
+  PRIZE_CANCELLATION
+  ADMIN_ADJUSTMENT
+}
+
 enum ItemType {
   WEAPON
   ARMOR
@@ -66,6 +76,7 @@ model User {
   promotionSubmits  PromotionRequest[] @relation("PromotionRequester")
   prizeHandovers    PrizeRedemption[]  @relation("PrizeRedeemer")
   prizeCancels      PrizeRedemption[]  @relation("PrizeCanceller")
+  goldOperations    GoldLedger[]
 
   @@map("users")
 }
@@ -111,6 +122,7 @@ model AdventurerProfile {
   credentials        Credential[]
   questCompletions   QuestCompletion[]
   meritLedgerEntries MeritLedger[]
+  goldLedgerEntries  GoldLedger[]
   promotionRequests  PromotionRequest[]
   examPasses         PromotionExamPass[]
   battles            Battle[]
@@ -207,6 +219,26 @@ model MeritLedger {
   adventurer   AdventurerProfile @relation(fields: [adventurerId], references: [id], onDelete: Cascade)
 
   @@map("merit_ledgers")
+}
+
+// Every change of AdventurerProfile.gold, written only by GoldService.
+// A migration also keeps adventurer_profiles.gold from going below zero.
+model GoldLedger {
+  id           Int               @id @default(autoincrement())
+  adventurerId String
+  amount       Int
+  balanceAfter Int
+  sourceType   GoldSource
+  sourceId     String
+  note         String?
+  operatorId   String?
+  createdAt    DateTime          @default(now())
+  adventurer   AdventurerProfile @relation(fields: [adventurerId], references: [id], onDelete: Cascade)
+  operator     User?             @relation(fields: [operatorId], references: [id], onDelete: SetNull)
+
+  @@unique([sourceType, sourceId])
+  @@index([adventurerId, id])
+  @@map("gold_ledgers")
 }
 
 model PromotionRequest {

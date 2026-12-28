@@ -289,6 +289,14 @@ async function seedDemoAccounts(rankId: string) {
         currentRankId: rankId,
         lastSeenLevel: profile.level,
         maxHp: profile.hp,
+        goldLedgerEntries: {
+          create: {
+            amount: profile.gold,
+            balanceAfter: profile.gold,
+            sourceType: 'OPENING_BALANCE',
+            sourceId: user.id,
+          },
+        },
       },
     });
     for (const credential of credentials) {

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import {
   BadRequestException,
   ConflictException,
@@ -8,6 +9,7 @@ import {
 import type { AdventurerProfile, Prisma, Prize, Rank } from '@prisma/client';
 import type { RequestUser } from '../auth/decorators/current-user.decorator.js';
 import { EventsService } from '../events/events.service.js';
+import { GoldService } from '../gold/gold.service.js';
 import { isUniqueViolation, requireDatabase } from '../prisma/database-errors.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type {
@@ -84,6 +86,7 @@ export class PrizesService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly eventsService: EventsService,
+    private readonly goldService: GoldService,
   ) {}
 
   async findAll(): Promise<PrizeView[]> {
@@ -183,13 +186,20 @@ export class PrizesService {
       throw lockedError(lockedReason);
     }
 
-    await tx.adventurerProfile.update({
-      where: { id: playerId },
-      data: { gold: { decrement: prize.price } },
+    const redemptionId = randomUUID();
+    const gold = await this.goldService.change(tx, {
+      adventurerId: playerId,
+      amount: -prize.price,
+      sourceType: 'PRIZE_REDEMPTION',
+      sourceId: redemptionId,
+      note: prize.name,
+      operatorId: operator.id,
     });
+    if (gold === null) throw lockedError('INSUFFICIENT_GOLD');
     await tx.prize.update({ where: { id: prize.id }, data: { stock: { decrement: 1 } } });
-    const redemption = await tx.prizeRedemption.create({
+    await tx.prizeRedemption.create({
       data: {
+        id: redemptionId,
         prizeId: prize.id,
         adventurerId: playerId,
         prizeName: prize.name,
@@ -198,7 +208,7 @@ export class PrizesService {
         redeemedById: operator.id,
       },
     });
-    return redemption.id;
+    return redemptionId;
   }
 
   private async findReplay(

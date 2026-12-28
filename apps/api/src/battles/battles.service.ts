@@ -12,6 +12,7 @@ import type { BossData } from '../bosses/bosses.types.js';
 import { BossesService } from '../bosses/bosses.service.js';
 import { CredentialsService, type ResolvedPlayer } from '../credentials/credentials.service.js';
 import { EventsService } from '../events/events.service.js';
+import { GoldService } from '../gold/gold.service.js';
 import { InventoryService } from '../inventory/inventory.service.js';
 import { SKILL_REQUIRED_LEVEL, isSkillUnlocked, levelForMerit } from '../progression/levels.js';
 import { ProgressionService } from '../progression/progression.service.js';
@@ -60,6 +61,8 @@ interface TurnOutcome {
 export class BattlesService {
   private readonly logger = new Logger(BattlesService.name);
   private readonly battles = new Map<string, BattleState>();
+  // Staff member who started each battle, for the gold ledger
+  private readonly operators = new Map<string, string>();
   private readonly turnCounters = new Map<string, number>();
   private readonly cardCooldowns = new Map<string, Map<string, number>>();
   private readonly comboTimers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -75,6 +78,7 @@ export class BattlesService {
     private readonly actionCardsService: ActionCardsService,
     private readonly progressionService: ProgressionService,
     private readonly promotionsService: PromotionsService,
+    private readonly goldService: GoldService,
   ) {}
 
   async scanPlayer(input: ScanPlayerInput): Promise<ScanPlayerResult> {
@@ -108,7 +112,7 @@ export class BattlesService {
     };
   }
 
-  async createBattle(input: CreateBattleInput): Promise<BattleState> {
+  async createBattle(input: CreateBattleInput, operatorId?: string): Promise<BattleState> {
     const displayId = input.displayId || 'boss-01';
 
     // 1. Resolve player from credential
@@ -119,7 +123,9 @@ export class BattlesService {
     // 2. Validate boss
     const boss = await this.bossesService.findById(input.bossId);
 
-    return this.startBattle(player, boss, displayId, null);
+    const battle = await this.startBattle(player, boss, displayId, null);
+    if (operatorId) this.operators.set(battle.id, operatorId);
+    return battle;
   }
 
   /** Battle for the adventurer's next rank, limited in turns and without reward. */
@@ -621,9 +627,17 @@ export class BattlesService {
       });
       if (paid) return null;
 
+      await this.goldService.change(tx, {
+        adventurerId: battle.playerId,
+        amount: gold,
+        sourceType: 'BATTLE_VICTORY',
+        sourceId: battle.id,
+        note: battle.bossName,
+        operatorId: this.operators.get(battle.id),
+      });
       await tx.adventurerProfile.update({
         where: { id: battle.playerId },
-        data: { gold: { increment: gold }, merit: { increment: merit } },
+        data: { merit: { increment: merit } },
       });
       await tx.meritLedger.create({
         data: {

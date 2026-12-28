@@ -1,5 +1,6 @@
 import { Body, Controller, Get, HttpCode, Param, Post } from '@nestjs/common';
 import { IsNotEmpty, IsOptional, IsString } from 'class-validator';
+import { CurrentUser, type RequestUser } from '../auth/decorators/current-user.decorator.js';
 import { StaffOnly } from '../auth/decorators/staff-only.decorator.js';
 import { BattlesService } from './battles.service.js';
 import type { CreateBattleInput, ScanPlayerInput, StartExamInput } from './battles.types.js';
@@ -56,8 +57,8 @@ export class BattlesController {
 
   @StaffOnly()
   @Post()
-  async createBattle(@Body() dto: CreateBattleDto) {
-    return this.battlesService.createBattle(dto);
+  async createBattle(@Body() dto: CreateBattleDto, @CurrentUser() operator: RequestUser) {
+    return this.battlesService.createBattle(dto, operator.id);
   }
 
   /** Starts the exam for the adventurer's next rank */

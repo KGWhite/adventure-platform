@@ -83,7 +83,7 @@ Represents the guild adventurer persona linked to a user account.
 - `lastSeenLevel`: Level the adventurer last saw at `/status` (default: `1`); skills unlocked above it are shown as NEW once
 - `hp`: Current health points (default: `100`)
 - `maxHp`: Maximum health points (default: `100`)
-- `gold`: Circulating coins currency (default: `0`)
+- `gold`: Circulating coins currency (default: `0`, never below `0` by a database check). Changed only by `GoldService`, in the same transaction as each GoldLedger entry
 - `merit`: Cached guild merit balance (default: `0`, incremented in the same transaction as each MeritLedger entry)
 - `createdAt`, `updatedAt`: Timestamps
 
@@ -158,6 +158,17 @@ Immutable ledger recording all credit and debit changes to an adventurer's Guild
 - `sourceId`: Optional reference to the initiating entity (battle ID or `PlayerQuest` ID)
 - `createdAt`: Ledger timestamp
 - **Design Principle (Ledger Pattern)**: Every merit change must be traced through an immutable ledger entry, enabling full auditability and balance reconstruction. `AdventurerProfile.merit` is a balance cache incremented in the same transaction as the ledger entry; the ledger is the audit source.
+
+### GoldLedger (`gold_ledgers` table)
+Every change to an adventurer's gold.
+- `id`: Increasing number; entries of one adventurer are in balance order
+- `adventurerId`: Foreign key to `AdventurerProfile` (cascade delete)
+- `amount`, `balanceAfter`: Signed change and the balance after it
+- `sourceType`, `sourceId`: What caused it, unique together, so a source is paid or charged once: `BATTLE_VICTORY` (battle ID), `QUEST_REWARD` (`PlayerQuest` ID), `SHOP_PURCHASE` (`Purchase` ID), `PRIZE_REDEMPTION` / `PRIZE_CANCELLATION` (`PrizeRedemption` ID), `ADMIN_ADJUSTMENT` (`requestId`), `OPENING_BALANCE` (gold from before the ledger, or of a demo adventurer)
+- `note`: Boss, quest, item or prize name at the time, or the admin's reason
+- `operatorId`: Staff member or admin who did it; for a battle, the one who started it. Empty when that account is deleted
+- **Rules**: `GoldService.change` is the only code that changes `AdventurerProfile.gold`. Entries are never edited or deleted; a mistake is corrected with an `ADMIN_ADJUSTMENT`. A change of `0` writes no entry.
+- **Audit**: `GET /admin/gold-audit` lists adventurers whose balance differs from their ledger total; normally none.
 
 ### PromotionRequest (`promotion_requests` table)
 Explicit record capturing an adventurer's request to advance to a higher rank.
@@ -282,7 +293,7 @@ While the current UI theme is styled as an **Adventurer Guild**, all backend dat
     - *Actor Control*: Live staff mobile operation terminal (`Actor Mode`).
     - *Output*: Presentation endpoints (`Display Node`, expanding to `World Output Node` with audio/light/mechanics).
   - **Interaction & Rule**: Implemented today via Guild quest acceptance / reward claiming and server-authoritative Boss battles. Future nodes will support dynamic interactions (purchases, Boss duels, buff acquisitions) evaluated by a dynamic Rule Engine.
-  - **Dual-Track Economy**: `MeritLedger` models enduring status (**Merit**). Expendable currency (**Coins**) is stored as `AdventurerProfile.gold`, granted by battles and quests and spent at shops and on prizes (each spend recorded in `Purchase` or `PrizeRedemption`); minigame spending is not implemented yet.
+  - **Dual-Track Economy**: `MeritLedger` models enduring status (**Merit**). Expendable currency (**Coins**) is stored as `AdventurerProfile.gold`, granted by battles and quests and spent at shops and on prizes (every change recorded in `GoldLedger`); minigame spending is not implemented yet.
 - Core business logic and database tables remain reusable for future alternative game templates (e.g., sci-fi, corporate onboarding, school treasure hunts, live camp RPGs).
 
 ---
@@ -387,6 +398,9 @@ The platform implements a lightweight token-based authentication mechanism desig
 | `POST` | `/api/v1/admin/prizes/:id/stock` | **ADMIN only** | Add to or take from the stock (`change`) |
 | `GET` | `/api/v1/admin/prize-redemptions` | **ADMIN only** | Latest 200 redemptions, optionally by adventurer name (`search`) |
 | `POST` | `/api/v1/admin/prize-redemptions/:id/cancel` | **ADMIN only** | Cancel a redemption: gold and stock are returned |
+| `GET` | `/api/v1/admin/adventurers/:id/gold` | **ADMIN only** | Balance and latest 200 gold ledger entries |
+| `POST` | `/api/v1/admin/adventurers/:id/gold` | **ADMIN only** | Add or take gold with a `reason`; idempotent by `requestId` |
+| `GET` | `/api/v1/admin/gold-audit` | **ADMIN only** | Adventurers whose balance does not match the ledger |
 | `GET` | `/api/v1/leaderboard` | Public | Top ten adventurers by accumulated merit (place, display name, rank, level, merit) |
 | `GET` | `/api/v1/stage` | Public | Station the staff console is operating (`nodeId` or `null`) |
 | `PUT` | `/api/v1/stage` | **STAFF / ADMIN** | Switch station (`guild-01`, `shop-01`, `boss-01`, `status-01`, `leaderboard-01`, `prize-01` or `null`); broadcasts `stage.changed` |

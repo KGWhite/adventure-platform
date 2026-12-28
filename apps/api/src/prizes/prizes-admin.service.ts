@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import type { Prisma } from '@prisma/client';
 import type { RequestUser } from '../auth/decorators/current-user.decorator.js';
 import { EventsService } from '../events/events.service.js';
+import { GoldService } from '../gold/gold.service.js';
 import { requireDatabase } from '../prisma/database-errors.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { toPrizeView } from './prizes.service.js';
@@ -58,6 +59,7 @@ export class PrizesAdminService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly eventsService: EventsService,
+    private readonly goldService: GoldService,
   ) {}
 
   async findAll(): Promise<AdminPrizeView[]> {
@@ -139,10 +141,7 @@ export class PrizesAdminService {
         if (!existing) throw new NotFoundException(`Redemption "${id}" not found`);
 
         // Adventurer first, then prize: the order redeeming locks them in
-        await tx.adventurerProfile.update({
-          where: { id: existing.adventurerId },
-          data: { gold: { increment: existing.price } },
-        });
+        await tx.$queryRaw`SELECT id FROM adventurer_profiles WHERE id = ${existing.adventurerId} FOR UPDATE`;
         const cancelled = await tx.prizeRedemption.updateMany({
           where: { id, cancelledAt: null },
           data: { cancelledAt: new Date(), cancelledById: operator.id },
@@ -154,6 +153,14 @@ export class PrizesAdminService {
             message: '這筆兌換已經取消過了。',
           });
         }
+        await this.goldService.change(tx, {
+          adventurerId: existing.adventurerId,
+          amount: existing.price,
+          sourceType: 'PRIZE_CANCELLATION',
+          sourceId: id,
+          note: existing.prizeName,
+          operatorId: operator.id,
+        });
         await tx.prize.update({
           where: { id: existing.prizeId },
           data: { stock: { increment: 1 } },

@@ -27,6 +27,8 @@ import type { PhysicalCard } from '../../types/card.js';
 import { RankBadge } from '../adventurer/RankBadge.js';
 import { PageHeader, EmptyState, ErrorState } from '../common/index.js';
 import { CardDialog } from './CardDialog.js';
+import { GoldAuditDialog } from './GoldAuditDialog.js';
+import { GoldSection } from './GoldSection.js';
 
 export interface AdminAdventurersViewProps {
   adventurers: AdventurerProfile[];
@@ -45,6 +47,8 @@ export function AdminAdventurersView({
 }: AdminAdventurersViewProps) {
   // Detail Dialog State
   const [selectedAdventurer, setSelectedAdventurer] = useState<AdventurerProfile | null>(null);
+
+  const [auditOpen, setAuditOpen] = useState(false);
 
   // Create Dialog State
   const [createOpen, setCreateOpen] = useState(false);
@@ -111,15 +115,20 @@ export function AdminAdventurersView({
         title="冒險者名冊管理 (Adventurers)"
         subtitle="檢視公會所有已登錄之冒險者檔案、所屬階級與已登記實體／數位憑證。"
         action={
-          <Button
-            variant="contained"
-            color="primary"
-            startIcon={<PersonAddOutlinedIcon />}
-            onClick={handleOpenCreate}
-            sx={{ borderRadius: 2 }}
-          >
-            登記新冒險者
-          </Button>
+          <Stack direction="row" spacing={1}>
+            <Button variant="outlined" onClick={() => setAuditOpen(true)} sx={{ borderRadius: 2 }}>
+              金幣對帳
+            </Button>
+            <Button
+              variant="contained"
+              color="primary"
+              startIcon={<PersonAddOutlinedIcon />}
+              onClick={handleOpenCreate}
+              sx={{ borderRadius: 2 }}
+            >
+              登記新冒險者
+            </Button>
+          </Stack>
         }
       />
 
@@ -239,6 +248,8 @@ export function AdminAdventurersView({
                 </Box>
               </Box>
 
+              <GoldSection adventurerId={selectedAdventurer.id} apiUrl={apiUrl} token={token} />
+
               <Box>
                 <Typography variant="caption" sx={{ color: 'text.secondary' }}>冒險者檔案 ID (UUID)</Typography>
                 <Typography variant="body2" sx={{ fontFamily: 'monospace', color: 'text.primary' }}>
@@ -288,6 +299,10 @@ export function AdminAdventurersView({
           <Button onClick={() => setSelectedAdventurer(null)}>關閉</Button>
         </DialogActions>
       </Dialog>
+
+      {auditOpen && (
+        <GoldAuditDialog apiUrl={apiUrl} token={token} onClose={() => setAuditOpen(false)} />
+      )}
 
       {newCard && (
         <CardDialog card={newCard} onClose={() => setNewCard(null)} onNext={handleOpenCreate} />
