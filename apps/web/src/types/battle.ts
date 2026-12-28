@@ -2,7 +2,7 @@ import type { LevelUp } from './progression.js';
 import type { RankSummary } from './promotion.js';
 import type { StageState } from './stage.js';
 
-export type BattleStatus = 'active' | 'victory' | 'defeat' | 'abandoned';
+export type BattleStatus = 'active' | 'victory' | 'defeat' | 'completed' | 'abandoned';
 
 export type ActionCardKind = 'STRIKE' | 'FIRE' | 'WATER' | 'WIND';
 
@@ -32,7 +32,8 @@ export interface BossInfo {
 export interface BattleReward {
   gold: number;
   merit: number;
-  item: string;
+  /** null for training */
+  item: string | null;
   levelUp?: LevelUp | null;
 }
 
@@ -41,6 +42,23 @@ export interface BattleExam {
   rank: RankSummary;
   turnLimit: number;
   turnsLeft: number;
+}
+
+/** Set when this is training: the dummy never hits back and cannot be beaten. */
+export interface BattleTraining {
+  turnLimit: number;
+  turnsLeft: number;
+  /** Whether this run pays; settled when it ends */
+  paid: boolean;
+  totalDamage: number;
+  bestHit: number;
+}
+
+export interface TrainingSettings {
+  turnLimit: number;
+  rewardGold: number;
+  rewardMerit: number;
+  paidRunsPerDay: number;
 }
 
 export interface BattleTurn {
@@ -72,6 +90,7 @@ export interface BattleState {
   lastTurn: BattleTurn | null;
   reward: BattleReward | null;
   exam: BattleExam | null;
+  training: BattleTraining | null;
   castSlot: { type: ActionCardKind; cardValue: string; scannedAt: string }[];
   comboDeadline: string | null;
 }
@@ -138,6 +157,7 @@ export interface ScreenSnapshotData {
     boss: { name: string; hp: number; maxHp: number };
     turnNumber: number;
     exam: BattleExam | null;
+    training: BattleTraining | null;
     castSlot: ActionCardKind[];
     comboDeadline: string | null;
   } | null;
@@ -150,6 +170,7 @@ export type GameEventType =
   | 'battle.damage'
   | 'battle.victory'
   | 'battle.defeat'
+  | 'training.completed'
   | 'reward.received'
   | 'screen.snapshot'
   | 'quest.accepted'

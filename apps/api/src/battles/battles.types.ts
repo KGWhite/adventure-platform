@@ -4,13 +4,14 @@ import type { LevelUp } from '../progression/levels.js';
 import type { ResolvedPlayer } from '../credentials/credentials.service.js';
 import type { SkillId } from './skills.js';
 
-/** abandoned: given up by staff; pays nothing */
-export type BattleStatus = 'active' | 'victory' | 'defeat' | 'abandoned';
+/** completed: training is over; abandoned: given up by staff, pays nothing */
+export type BattleStatus = 'active' | 'victory' | 'defeat' | 'completed' | 'abandoned';
 
 export interface BattleReward {
   gold: number;
   merit: number;
-  item: string;
+  /** null for training */
+  item: string | null;
   levelUp?: LevelUp | null;
 }
 
@@ -20,6 +21,16 @@ export interface BattleExam {
   rank: RankSummary;
   turnLimit: number;
   turnsLeft: number;
+}
+
+/** Set when this is training: the dummy never hits back and cannot be beaten. */
+export interface BattleTraining {
+  turnLimit: number;
+  turnsLeft: number;
+  /** Whether this run pays; settled when it ends */
+  paid: boolean;
+  totalDamage: number;
+  bestHit: number;
 }
 
 export interface BattleTurn {
@@ -55,6 +66,7 @@ export interface BattleState {
   lastTurn: BattleTurn | null;
   reward: BattleReward | null;
   exam: BattleExam | null;
+  training: BattleTraining | null;
   castSlot: CastSlotEntry[];
   comboDeadline: string | null;
 }
@@ -101,12 +113,20 @@ export interface StartExamInput {
   requestId: string;
 }
 
+export interface StartTrainingInput {
+  credentialValue: string;
+  displayId?: string;
+  requestId: string;
+}
+
 export interface ScanPlayerResult {
   success: boolean;
   displayId: string;
   player: ResolvedPlayer;
   /** null when the game database does not know the adventurer */
   promotion: PromotionStatus | null;
+  /** Training runs that still pay today */
+  paidTrainingLeft: number;
 }
 
 export interface ScanPlayerInput {

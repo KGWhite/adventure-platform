@@ -7,11 +7,12 @@ import { InventoryModule } from '../inventory/inventory.module.js';
 import { ProgressionModule } from '../progression/progression.module.js';
 import { PromotionsModule } from '../promotions/promotions.module.js';
 import { QuestsModule } from '../quests/quests.module.js';
+import { TrainingModule } from '../training/training.module.js';
 import { BattlesController } from './battles.controller.js';
 import { BattlesService } from './battles.service.js';
 
 @Module({
-  imports: [CredentialsModule, BossesModule, QuestsModule, GoldModule, InventoryModule, ActionCardsModule, ProgressionModule, PromotionsModule],
+  imports: [CredentialsModule, BossesModule, QuestsModule, GoldModule, InventoryModule, ActionCardsModule, ProgressionModule, PromotionsModule, TrainingModule],
   controllers: [BattlesController],
   providers: [BattlesService],
   exports: [BattlesService],

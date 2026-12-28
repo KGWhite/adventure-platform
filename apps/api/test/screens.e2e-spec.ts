@@ -137,6 +137,7 @@ describe('Screens (e2e)', () => {
       boss: { name: missed.bossName, hp: missed.bossHp, maxHp: missed.bossMaxHp },
       turnNumber: 2,
       exam: null,
+      training: null,
       castSlot: [],
       comboDeadline: null,
     });
@@ -157,6 +158,22 @@ describe('Screens (e2e)', () => {
       battleId: id,
       boss: { hp: turn.bossHp },
       turnNumber: 1,
+    });
+  });
+
+  it('shows a running training run', async () => {
+    const { id } = (
+      await post('/battles/training', {
+        credentialValue: ARIA,
+        displayId: STATION,
+        requestId: randomUUID(),
+      }).expect(201)
+    ).body;
+    const { body: turn } = await attack(id).expect(201);
+
+    expect((await connect().next()).data.battle).toMatchObject({
+      battleId: id,
+      training: { turnsLeft: 4, totalDamage: turn.lastTurn.playerDamage },
     });
   });
 

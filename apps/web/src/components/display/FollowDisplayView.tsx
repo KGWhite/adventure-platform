@@ -19,6 +19,7 @@ function StationDisplay({ nodeId }: { nodeId: StationNodeId }) {
       return <GuildDisplayView nodeId={nodeId} />;
     case 'shop-01':
       return <ShopDisplayView nodeId={nodeId} />;
+    case 'training-01':
     case 'boss-01':
       return <BossDisplayView nodeId={nodeId} />;
     case 'status-01':

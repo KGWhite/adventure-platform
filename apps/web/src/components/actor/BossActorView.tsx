@@ -59,7 +59,7 @@ interface StationAction {
 }
 
 interface BossActorViewProps {
-  // Fixed boss post when embedded in the /staff console
+  // Fixed boss post or training ground when embedded in the /staff console
   nodeId?: string;
   embedded?: boolean;
   // False while another /staff station is shown: cameras and NFC are released
@@ -69,6 +69,8 @@ interface BossActorViewProps {
 export function BossActorView({ nodeId, embedded = false, active = true }: BossActorViewProps = {}) {
   const [bosses, setBosses] = useState<BossOption[]>(DEFAULT_BOSSES);
   const [selectedBossId, setSelectedBossId] = useState<string>(nodeId ?? 'boss-01');
+  const training = nodeId === 'training-01';
+  const stationId = training ? nodeId : selectedBossId;
   const [credentialInput, setCredentialInput] = useState<string>('cred-demo-001');
   const [scannerMode, setScannerMode] = useState<'manual' | 'camera' | 'nfc'>('manual');
 
@@ -80,6 +82,7 @@ export function BossActorView({ nodeId, embedded = false, active = true }: BossA
 
   const [scannedPlayer, setScannedPlayer] = useState<PlayerInfo | null>(null);
   const [promotion, setPromotion] = useState<PromotionStatus | null>(null);
+  const [paidTrainingLeft, setPaidTrainingLeft] = useState(0);
   const [activeBattle, setActiveBattle] = useState<BattleState | null>(null);
   // Left open at this station, by a reload or a server restart
   const [unfinishedBattle, setUnfinishedBattle] = useState<BattleState | null>(null);
@@ -137,13 +140,13 @@ export function BossActorView({ nodeId, embedded = false, active = true }: BossA
   const loadUnfinishedBattle = useCallback(async () => {
     try {
       const res = await apiFetch(
-        `/api/v1/battles/active?displayId=${encodeURIComponent(selectedBossId)}`,
+        `/api/v1/battles/active?displayId=${encodeURIComponent(stationId)}`,
       );
       if (res.ok) setUnfinishedBattle((await res.json()).battle);
     } catch {
       // Starting a battle is refused while one is unfinished, which asks again
     }
-  }, [selectedBossId]);
+  }, [stationId]);
 
   useEffect(() => {
     loadUnfinishedBattle();
@@ -199,7 +202,7 @@ export function BossActorView({ nodeId, embedded = false, active = true }: BossA
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           credentialValue: value,
-          displayId: selectedBossId,
+          displayId: stationId,
         }),
       });
 
@@ -211,6 +214,7 @@ export function BossActorView({ nodeId, embedded = false, active = true }: BossA
       const data = await res.json();
       setScannedPlayer(data.player);
       setPromotion(data.promotion);
+      setPaidTrainingLeft(data.paidTrainingLeft);
       addLog(`Scanned player: ${data.player.name} (${data.player.id})`);
     } catch (err: any) {
       setErrorMsg(err.message || 'Failed to scan player.');
@@ -320,6 +324,8 @@ export function BossActorView({ nodeId, embedded = false, active = true }: BossA
           ? `🎉 VICTORY! Granted +${battle.reward.gold} Gold, +${battle.reward.merit} Merit!`
           : '🎉 通過晉升考核！',
       );
+    } else if (battle.training && battle.status === 'completed') {
+      addLog(`練功完成，總傷害 ${battle.training.totalDamage}`);
     }
   };
 
@@ -369,7 +375,7 @@ export function BossActorView({ nodeId, embedded = false, active = true }: BossA
     : null;
 
   // A lone element card resolves on the server when its combo window expires
-  useGameEvents(selectedBossId, (event: GameEvent) => {
+  useGameEvents(stationId, (event: GameEvent) => {
     if (!activeBattle || event.data?.battleId !== activeBattle.id) return;
     if (event.type === 'skill.cast' && event.data.skillId === 'element-bolt') {
       setLastCardMessage(`✨ ${event.data.skillName}！造成 ${event.data.damage} 傷害`);
@@ -392,16 +398,16 @@ export function BossActorView({ nodeId, embedded = false, active = true }: BossA
     return () => clearTimeout(timer);
   }, [comboDeadline, activeBattle?.id]);
 
-  // Start Battle Flow: the selected boss, or the exam for the next rank
-  const startBattle = (isExam: boolean) => {
+  // Start Battle Flow: the selected boss, the exam for the next rank or the dummy
+  const startBattle = (kind: 'boss' | 'exam' | 'training') => {
     if (!scannedPlayer) return;
     return runButtonAction({
-      path: isExam ? '/api/v1/battles/exam' : '/api/v1/battles',
+      path: kind === 'boss' ? '/api/v1/battles' : `/api/v1/battles/${kind}`,
       body: {
         requestId: newRequestId(),
         credentialValue: credentialInput.trim(),
-        ...(!isExam && { bossId: selectedBossId }),
-        displayId: selectedBossId,
+        ...(kind === 'boss' && { bossId: selectedBossId }),
+        displayId: stationId,
       },
       onDone: (battle: BattleState) => {
         applyBattle(battle);
@@ -513,31 +519,35 @@ export function BossActorView({ nodeId, embedded = false, active = true }: BossA
         )}
 
         {/* 1. BOSS SELECTION */}
-        <section className="actor-card section-boss-select">
-          <label className="section-title" htmlFor="boss-select-input">
-            1. ACTIVE BOSS POST
-          </label>
-          <div className="boss-select-row">
-            <select
-              id="boss-select-input"
-              className="actor-select"
-              value={selectedBossId}
-              onChange={(e) => setSelectedBossId(e.target.value)}
-              disabled={embedded || (!!activeBattle && activeBattle.status === 'active')}
-            >
-              {bosses.map((b) => (
-                <option key={b.id} value={b.id}>
-                  {b.name} (HP: {b.hp}/{b.maxHp}, ATK: {b.attackPower})
-                </option>
-              ))}
-            </select>
-          </div>
-        </section>
+        {!training && (
+          <section className="actor-card section-boss-select">
+            <label className="section-title" htmlFor="boss-select-input">
+              1. ACTIVE BOSS POST
+            </label>
+            <div className="boss-select-row">
+              <select
+                id="boss-select-input"
+                className="actor-select"
+                value={selectedBossId}
+                onChange={(e) => setSelectedBossId(e.target.value)}
+                disabled={embedded || (!!activeBattle && activeBattle.status === 'active')}
+              >
+                {bosses.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.name} (HP: {b.hp}/{b.maxHp}, ATK: {b.attackPower})
+                  </option>
+                ))}
+              </select>
+            </div>
+          </section>
+        )}
 
         {/* Left over from before a reload or a server restart */}
         {!activeBattle && unfinishedBattle && (
           <section className="actor-card">
-            <div className="section-title">還有沒打完的戰鬥</div>
+            <div className="section-title">
+              {unfinishedBattle.training ? '還有沒練完的練功' : '還有沒打完的戰鬥'}
+            </div>
             <p className="unfinished-battle-text">
               {unfinishedBattle.playerName} 對{' '}
               {unfinishedBattle.exam
@@ -545,8 +555,9 @@ export function BossActorView({ nodeId, embedded = false, active = true }: BossA
                 : unfinishedBattle.bossName}
               ，打了 {unfinishedBattle.lastTurn?.turnNumber ?? 0} 回合。
               <br />
-              冒險者 HP {unfinishedBattle.playerHp}/{unfinishedBattle.playerMaxHp}，對手 HP{' '}
-              {unfinishedBattle.bossHp}/{unfinishedBattle.bossMaxHp}。
+              {unfinishedBattle.training
+                ? `總傷害 ${unfinishedBattle.training.totalDamage}，剩下 ${unfinishedBattle.training.turnsLeft} 回合。`
+                : `冒險者 HP ${unfinishedBattle.playerHp}/${unfinishedBattle.playerMaxHp}，對手 HP ${unfinishedBattle.bossHp}/${unfinishedBattle.bossMaxHp}。`}
             </p>
             <div className="unfinished-battle-actions">
               <button
@@ -573,7 +584,7 @@ export function BossActorView({ nodeId, embedded = false, active = true }: BossA
         {!activeBattle && !unfinishedBattle && (
           <section className="actor-card section-scanner">
             <div className="section-header-row">
-              <span className="section-title">2. SCAN ADVENTURE CARD</span>
+              <span className="section-title">{training ? '刷冒險者卡' : '2. SCAN ADVENTURE CARD'}</span>
               <div className="tab-pill-group">
                 <button
                   type="button"
@@ -738,19 +749,27 @@ export function BossActorView({ nodeId, embedded = false, active = true }: BossA
                 <button
                   type="button"
                   className="actor-btn actor-btn-danger actor-btn-lg start-battle-btn"
-                  onClick={() => startBattle(false)}
+                  onClick={() => startBattle(training ? 'training' : 'boss')}
                   disabled={isLoading || !!failedAction}
                 >
-                  ⚔️ START BATTLE WITH {selectedBoss?.name.toUpperCase()}
+                  {training ? '🎯 開始練功' : `⚔️ START BATTLE WITH ${selectedBoss?.name.toUpperCase()}`}
                 </button>
-                {promotion?.nextRank &&
+                {training && (
+                  <p className="attack-hint">
+                    {paidTrainingLeft > 0
+                      ? `今天還有 ${paidTrainingLeft} 次練功有獎勵`
+                      : '今天的練功獎勵領完了，還是可以練習'}
+                  </p>
+                )}
+                {!training &&
+                  promotion?.nextRank &&
                   promotion.exam &&
                   promotionStep(promotion, scannedPlayer.merit) === 'TAKE_EXAM' && (
                     <>
                       <button
                         type="button"
                         className="actor-btn actor-btn-primary actor-btn-lg start-battle-btn"
-                        onClick={() => startBattle(true)}
+                        onClick={() => startBattle('exam')}
                         disabled={isLoading || !!failedAction}
                       >
                         🎖️ 挑戰 {rankLabel(promotion.nextRank.name)}晉升考核
@@ -769,7 +788,9 @@ export function BossActorView({ nodeId, embedded = false, active = true }: BossA
         {activeBattle && (
           <section className="actor-card section-combat">
             <div className="combat-status-badge">
-              {activeBattle.status === 'active' && '⚔️ BATTLE IN PROGRESS'}
+              {activeBattle.status === 'active' &&
+                (activeBattle.training ? '🎯 練功中' : '⚔️ BATTLE IN PROGRESS')}
+              {activeBattle.status === 'completed' && '🎯 練功完成'}
               {activeBattle.status === 'victory' && '🎉 VICTORY ACHIEVED'}
               {activeBattle.status === 'defeat' && '💀 CHALLENGER DEFEATED'}
             </div>
@@ -781,33 +802,42 @@ export function BossActorView({ nodeId, embedded = false, active = true }: BossA
             )}
 
             {/* Mini Health Meters */}
-            <div className="combat-meters-grid">
-              <div className="meter-card player-meter">
-                <div className="meter-label">CHALLENGER: {activeBattle.playerName}</div>
-                <div className="meter-val">{activeBattle.playerHp} / {activeBattle.playerMaxHp} HP</div>
-                <div className="meter-bar">
-                  <div
-                    className="meter-fill player-fill"
-                    style={{
-                      width: `${Math.max(0, (activeBattle.playerHp / activeBattle.playerMaxHp) * 100)}%`,
-                    }}
-                  />
-                </div>
+            {activeBattle.training ? (
+              <div className="training-summary">
+                <p>{activeBattle.playerName}</p>
+                <p>剩下 {activeBattle.training.turnsLeft} 回合</p>
+                <p>總傷害 {activeBattle.training.totalDamage}</p>
+                <p>最高一擊 {activeBattle.training.bestHit}</p>
               </div>
+            ) : (
+              <div className="combat-meters-grid">
+                <div className="meter-card player-meter">
+                  <div className="meter-label">CHALLENGER: {activeBattle.playerName}</div>
+                  <div className="meter-val">{activeBattle.playerHp} / {activeBattle.playerMaxHp} HP</div>
+                  <div className="meter-bar">
+                    <div
+                      className="meter-fill player-fill"
+                      style={{
+                        width: `${Math.max(0, (activeBattle.playerHp / activeBattle.playerMaxHp) * 100)}%`,
+                      }}
+                    />
+                  </div>
+                </div>
 
-              <div className="meter-card boss-meter">
-                <div className="meter-label">BOSS: {activeBattle.bossName}</div>
-                <div className="meter-val">{activeBattle.bossHp} / {activeBattle.bossMaxHp} HP</div>
-                <div className="meter-bar">
-                  <div
-                    className="meter-fill boss-fill"
-                    style={{
-                      width: `${Math.max(0, (activeBattle.bossHp / activeBattle.bossMaxHp) * 100)}%`,
-                    }}
-                  />
+                <div className="meter-card boss-meter">
+                  <div className="meter-label">BOSS: {activeBattle.bossName}</div>
+                  <div className="meter-val">{activeBattle.bossHp} / {activeBattle.bossMaxHp} HP</div>
+                  <div className="meter-bar">
+                    <div
+                      className="meter-fill boss-fill"
+                      style={{
+                        width: `${Math.max(0, (activeBattle.bossHp / activeBattle.bossMaxHp) * 100)}%`,
+                      }}
+                    />
+                  </div>
                 </div>
               </div>
-            </div>
+            )}
 
             {activeBattle.status === 'active' ? (
               <>
@@ -837,9 +867,13 @@ export function BossActorView({ nodeId, embedded = false, active = true }: BossA
                       onClick={handleAttack}
                       disabled={isLoading || !!failedAction}
                     >
-                      {isLoading ? 'EXECUTING TURN...' : '💥 ATTACK BOSS'}
+                      {isLoading ? 'EXECUTING TURN...' : training ? '💥 攻擊木人' : '💥 ATTACK BOSS'}
                     </button>
-                    <p className="attack-hint">單手操作：點擊觸發一次玩家攻擊與 Boss 反擊判定</p>
+                    <p className="attack-hint">
+                      {training
+                        ? '木人不會反擊，每次攻擊算一回合'
+                        : '單手操作：點擊觸發一次玩家攻擊與 Boss 反擊判定'}
+                    </p>
                   </div>
                 ) : (
                   /* ACTION CARD MODE */
@@ -935,6 +969,34 @@ export function BossActorView({ nodeId, embedded = false, active = true }: BossA
                   </div>
                 )}
 
+                {activeBattle.status === 'completed' && (
+                  <>
+                    <div className="outcome-alert victory-alert">
+                      <div className="outcome-icon">🎯</div>
+                      <h3>練功完成！</h3>
+                      {activeBattle.reward ? (
+                        <div className="rewards-granted">
+                          <span>+{activeBattle.reward.gold} 金幣</span>
+                          <span>+{activeBattle.reward.merit} 功績</span>
+                        </div>
+                      ) : (
+                        <p>今天的練功獎勵領完了，這次是純練習。</p>
+                      )}
+                    </div>
+                    {/* A run continued after a reload has no scanned card to start with */}
+                    {scannedPlayer && (
+                      <button
+                        type="button"
+                        className="actor-btn actor-btn-danger actor-btn-lg"
+                        onClick={() => startBattle('training')}
+                        disabled={isLoading || !!failedAction}
+                      >
+                        🎯 再練一次
+                      </button>
+                    )}
+                  </>
+                )}
+
                 {activeBattle.status === 'defeat' && (
                   <div className="outcome-alert defeat-alert">
                     <div className="outcome-icon">💀</div>
@@ -947,11 +1009,11 @@ export function BossActorView({ nodeId, embedded = false, active = true }: BossA
                   </div>
                 )}
 
-                {activeBattle.status === 'defeat' && activeBattle.exam && (
+                {activeBattle.status === 'defeat' && activeBattle.exam && scannedPlayer && (
                   <button
                     type="button"
                     className="actor-btn actor-btn-danger actor-btn-lg"
-                    onClick={() => startBattle(true)}
+                    onClick={() => startBattle('exam')}
                     disabled={isLoading || !!failedAction}
                   >
                     🎖️ 再挑戰一次
@@ -963,7 +1025,7 @@ export function BossActorView({ nodeId, embedded = false, active = true }: BossA
                   className="actor-btn actor-btn-primary actor-btn-lg reset-next-btn"
                   onClick={handleResetForNext}
                 >
-                  🔄 Reset for Next Challenger
+                  {training ? '🔄 下一位' : '🔄 Reset for Next Challenger'}
                 </button>
               </div>
             )}

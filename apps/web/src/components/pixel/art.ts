@@ -51,6 +51,26 @@ const KNIGHT = [
   '...ggg..ggg...',
   '..gggg..gggg..',
 ];
+const DUMMY = [
+  '....wwwwww....',
+  '...wwwwwwww...',
+  '...wkwwwwkw...',
+  '...wwwwwwww...',
+  '...wwkkkkww...',
+  '....wwwwww....',
+  '......dd......',
+  'dddddddddddddd',
+  'dddrrrrrrrrddd',
+  '...rwwwwwwr...',
+  '...rwwrrwwr...',
+  '...rwwrrwwr...',
+  '...rwwwwwwr...',
+  '...rrrrrrrr...',
+  '......dd......',
+  '......dd......',
+  '......dd......',
+  '...dddddddd...',
+];
 export const HERO_SCALE = 3;
 export const HERO_HEIGHT = HERO.length * HERO_SCALE;
 
@@ -109,6 +129,12 @@ export function drawExaminer(g: Draw, centerX: number, y: number, rankCode: stri
   const outfit = OUTFITS[rankCode] ?? OUTFITS.F;
   const colors = { k: '#c3c8d6', g: outfit, r: outfit, y: '#2a1c1c', m: '#ffd23e' };
   drawFigure(g, KNIGHT, colors, centerX, y, scale);
+}
+
+/** The training dummy standing on y. */
+export function drawDummy(g: Draw, centerX: number, y: number, scale = HERO_SCALE) {
+  const colors = { w: '#e7c68a', k: '#5a3a22', d: '#8a5a2e', r: '#d8392b' };
+  drawFigure(g, DUMMY, colors, centerX, y, scale);
 }
 
 /** A 66 x 70 castle standing on y. */

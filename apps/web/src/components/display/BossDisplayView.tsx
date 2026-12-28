@@ -5,23 +5,25 @@ import type {
   ActionCardKind,
   BattleExam,
   BattleReward,
+  BattleTraining,
   CardScannedData,
   GameEvent,
   ScreenSnapshotData,
   SkillCastData,
   SkillFizzledData,
+  TrainingSettings,
 } from '../../types/battle.js';
 import type { AdventurerLevelUpData } from '../../types/progression.js';
 import { sfx } from '../../utils/audioEffects.js';
 import { SKILL_CARD_ICONS } from '../../utils/skillCards.js';
 import { rankLabel } from '../../utils/rankLabel.js';
-import { drawExaminer, drawHero, drawKnight } from '../pixel/art.js';
+import { drawDummy, drawExaminer, drawHero, drawKnight } from '../pixel/art.js';
 import { PixelBar } from '../pixel/PixelBar.js';
 import { PixelIcon } from '../pixel/PixelIcon.js';
 import { PixelScreen } from '../pixel/PixelScreen.js';
 import './BossDisplayView.css';
 
-type DisplayState = 'IDLE' | 'SCANNED' | 'BATTLE' | 'VICTORY' | 'DEFEAT';
+type DisplayState = 'IDLE' | 'SCANNED' | 'BATTLE' | 'VICTORY' | 'DEFEAT' | 'TRAINED';
 
 type CardEffect =
   | { id: number; kind: 'cast'; data: SkillCastData }
@@ -39,6 +41,13 @@ const TITLES: Record<DisplayState, string> = {
   BATTLE: '戰鬥中',
   VICTORY: '勝利！',
   DEFEAT: '挑戰失敗',
+  TRAINED: '練功完成！',
+};
+
+const TRAINING_TITLES: Partial<Record<DisplayState, string>> = {
+  IDLE: '練功場',
+  SCANNED: '準備練功！',
+  BATTLE: '練功中',
 };
 
 const CAST_EFFECT_MS = 2000;
@@ -70,8 +79,11 @@ interface BattleDisplayData {
   turnCount: number;
   /** Set when this is a promotion exam */
   exam: BattleExam | null;
+  /** Set when this is training at the dummy */
+  training: BattleTraining | null;
 }
 
+// The boss station's screen, and the training ground's with a dummy as opponent.
 // nodeId is set when the follow-mode /display shows this screen
 export function BossDisplayView({ nodeId }: { nodeId?: string } = {}) {
   // Extract displayId from URL, e.g. /display/boss-01 -> boss-01
@@ -79,9 +91,12 @@ export function BossDisplayView({ nodeId }: { nodeId?: string } = {}) {
   const displayIdMatch = path.match(/^\/display\/([^/]+)/);
   const displayId = nodeId ?? (displayIdMatch ? displayIdMatch[1] : 'boss-01');
 
+  const isTraining = displayId.startsWith('training');
+
   const [displayState, setDisplayState] = useState<DisplayState>('IDLE');
   // Shown while idle so challengers know the boss and the card combos
   const [bossStats, setBossStats] = useState<{ maxHp: number; attackPower: number } | null>(null);
+  const [trainingSettings, setTrainingSettings] = useState<TrainingSettings | null>(null);
   const guide = useLevelGuide();
   const [challenger, setChallenger] = useState<ChallengerData | null>(null);
   const [battleData, setBattleData] = useState<BattleDisplayData | null>(null);
@@ -181,6 +196,7 @@ export function BossDisplayView({ nodeId }: { nodeId?: string } = {}) {
       lastBossDamage: null,
       turnCount: battle.turnNumber,
       exam: battle.exam,
+      training: battle.training,
     });
     showCards(battle.castSlot, battle.comboDeadline);
     setDisplayState('BATTLE');
@@ -199,7 +215,9 @@ export function BossDisplayView({ nodeId }: { nodeId?: string } = {}) {
 
   const exam = battleData?.exam ?? null;
   const examRank = exam && rankLabel(exam.rank.name);
-  const bossName = NAMES[battleData?.bossName ?? ''] ?? battleData?.bossName ?? '黑騎士';
+  const training = battleData?.training ?? null;
+  const bossName =
+    NAMES[battleData?.bossName ?? ''] ?? battleData?.bossName ?? (isTraining ? '木人' : '黑騎士');
 
   const handleGameEvent = (event: GameEvent) => {
     switch (event.type) {
@@ -221,7 +239,7 @@ export function BossDisplayView({ nodeId }: { nodeId?: string } = {}) {
         setLevelUp(null);
         setChallenger(p);
         setDisplayState('SCANNED');
-        addFeed(`${p.name} 走進了 Boss 之間`);
+        addFeed(`${p.name} 走進了${isTraining ? '練功場' : ' Boss 之間'}`);
         if (audioEnabled) sfx.playScan();
         break;
       }
@@ -241,9 +259,13 @@ export function BossDisplayView({ nodeId }: { nodeId?: string } = {}) {
           lastBossDamage: null,
           turnCount: 0,
           exam: d.exam,
+          training: d.training,
         });
         setDisplayState('BATTLE');
-        addFeed(`${NAMES[d.boss.name] ?? d.boss.name}出現了！`);
+        addFeed(d.training ? '練功開始' : `${NAMES[d.boss.name] ?? d.boss.name}出現了！`);
+        // A run can follow the last one before its countdown ends
+        setRewards(null);
+        setLevelUp(null);
         if (audioEnabled) sfx.playHit();
         break;
       }
@@ -269,6 +291,7 @@ export function BossDisplayView({ nodeId }: { nodeId?: string } = {}) {
             lastBossDamage: dmg.bossDamageDealt,
             turnCount: dmg.turnNumber,
             exam: dmg.exam,
+            training: dmg.training,
           };
         });
 
@@ -323,6 +346,14 @@ export function BossDisplayView({ nodeId }: { nodeId?: string } = {}) {
         break;
       }
 
+      case 'training.completed': {
+        clearCards();
+        setDisplayState('TRAINED');
+        if (audioEnabled) sfx.playVictory();
+        startResetTimer(9);
+        break;
+      }
+
       case 'reward.received': {
         const r = event.data;
         setRewards({
@@ -354,40 +385,64 @@ export function BossDisplayView({ nodeId }: { nodeId?: string } = {}) {
 
   const { connected } = useGameEvents(displayId, handleGameEvent);
 
+  // Again on every return to idle, so changed rules show up
+  const isIdle = displayState === 'IDLE';
   useEffect(() => {
+    if (!isTraining || !isIdle) return;
+    fetch('/api/v1/training/settings')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((settings: TrainingSettings | null) => settings && setTrainingSettings(settings))
+      .catch(() => {});
+  }, [isTraining, isIdle]);
+
+  useEffect(() => {
+    if (isTraining) return;
     fetch(`/api/v1/bosses/${encodeURIComponent(displayId)}`)
       .then((res) => (res.ok ? res.json() : null))
       .then((boss: { maxHp: number; attackPower: number } | null) => boss && setBossStats(boss))
       .catch(() => {});
-  }, [displayId]);
+  }, [displayId, isTraining]);
 
   useEffect(() => {
     sfx.enabled = audioEnabled;
   }, [audioEnabled]);
 
   const heroRank = (challenger?.rank ?? battleData?.playerRank ?? 'F').replace(/^Rank /, '');
+  const limit = exam ?? training;
   const isBattle = displayState === 'BATTLE' && battleData !== null;
-  const outcome = displayState === 'VICTORY' || displayState === 'DEFEAT';
+  const outcome =
+    displayState === 'VICTORY' || displayState === 'DEFEAT' || displayState === 'TRAINED';
 
   const outOfTurns = exam?.turnsLeft === 0 && (battleData?.playerHp ?? 0) > 0;
-  const title = !exam
-    ? TITLES[displayState]
-    : displayState === 'VICTORY'
-      ? '考核通過！'
-      : displayState === 'DEFEAT'
-        ? '再挑戰一次！'
-        : displayState === 'BATTLE'
-          ? `${examRank}考核`
-          : TITLES[displayState];
+  const examTitles: Partial<Record<DisplayState, string>> = {
+    BATTLE: `${examRank}考核`,
+    VICTORY: '考核通過！',
+    DEFEAT: '再挑戰一次！',
+  };
+  const title =
+    (isTraining ? TRAINING_TITLES : exam ? examTitles : {})[displayState] ?? TITLES[displayState];
 
   const hint =
     outcome && resetCountdown !== null
       ? `${resetCountdown} 秒後開放下一位挑戰者`
       : displayState === 'IDLE'
-        ? '準備好了嗎？請向守門人出示你的冒險者卡。'
+        ? isTraining
+          ? '想練習技能嗎？請向工作人員出示你的冒險者卡。'
+          : '準備好了嗎？請向守門人出示你的冒險者卡。'
         : displayState === 'SCANNED'
-          ? '黑騎士正在準備，請稍候。'
+          ? isTraining
+            ? '木人已經準備好了，它不會反擊，放心出招！'
+            : '黑騎士正在準備，請稍候。'
           : feedMessages.slice(0, 2).reverse().join('。');
+
+  const levelUpLines = levelUp && (
+    <>
+      <p className="px-12 px-gold">升到 Lv{levelUp.toLevel}！</p>
+      {levelUp.unlockedSkills.map((skill) => (
+        <p key={skill.id}>學會了 {skill.name}！</p>
+      ))}
+    </>
+  );
 
   return (
     <PixelScreen
@@ -395,19 +450,20 @@ export function BossDisplayView({ nodeId }: { nodeId?: string } = {}) {
       hint={<span aria-live="polite">{hint}</span>}
       connected={connected}
       audio={{ enabled: audioEnabled, onToggle: () => setAudioEnabled(!audioEnabled) }}
-      sunset={displayState !== 'VICTORY'}
+      sunset={!isTraining && displayState !== 'VICTORY'}
       className={isShaking ? 'boss-shake' : ''}
       draw={(g, { width, ground }) => {
         const left = Math.round(width / 4);
         const side = Math.max(40, Math.round(width / 2) - 180);
-        if (displayState === 'IDLE') drawKnight(g, left, ground, ground > 200 ? 7 : 5);
+        const drawOpponent = isTraining ? drawDummy : drawKnight;
+        if (displayState === 'IDLE') drawOpponent(g, left, ground, ground > 200 ? 7 : 5);
         if (displayState === 'SCANNED') drawHero(g, side, ground, heroRank, 0, 4);
         if (isBattle) {
           drawHero(g, left, ground, heroRank, 0, 5);
           if (exam) drawExaminer(g, width - left, ground, exam.rank.code, 5);
-          else drawKnight(g, width - left, ground, 5);
+          else drawOpponent(g, width - left, ground, 5);
         }
-        if (displayState === 'VICTORY') drawHero(g, side, ground, heroRank, 0, 4);
+        if (displayState === 'VICTORY' || displayState === 'TRAINED') drawHero(g, side, ground, heroRank, 0, 4);
         if (displayState === 'DEFEAT') {
           if (exam) drawExaminer(g, side, ground, exam.rank.code, 4);
           else drawKnight(g, side, ground, 4);
@@ -425,6 +481,19 @@ export function BossDisplayView({ nodeId }: { nodeId?: string } = {}) {
                 <PixelIcon icon="⚔️" size={10} /> 攻擊 {bossStats.attackPower}
               </span>
             </p>
+          )}
+          {trainingSettings && (
+            <div className="pixel-window boss-stats px-stack">
+              <p>每次 {trainingSettings.turnLimit} 回合，木人不會反擊</p>
+              {trainingSettings.paidRunsPerDay > 0 && (
+                <>
+                  <p className="px-gold">
+                    完成得 {trainingSettings.rewardGold} 金幣、{trainingSettings.rewardMerit} 功績
+                  </p>
+                  <p>每天前 {trainingSettings.paidRunsPerDay} 次有獎勵</p>
+                </>
+              )}
+            </div>
           )}
           {guide && (
             <aside className="pixel-window boss-guide px-stack">
@@ -476,10 +545,19 @@ export function BossDisplayView({ nodeId }: { nodeId?: string } = {}) {
             </section>
             <section className="pixel-window">
               <p>{bossName}</p>
-              <PixelBar value={battleData.bossHp} max={battleData.bossMaxHp} tone="life" />
-              <p>
-                HP {Math.max(0, battleData.bossHp)} / {battleData.bossMaxHp}
-              </p>
+              {training ? (
+                <>
+                  <p>總傷害 {training.totalDamage}</p>
+                  <p>最高一擊 {training.bestHit}</p>
+                </>
+              ) : (
+                <>
+                  <PixelBar value={battleData.bossHp} max={battleData.bossMaxHp} tone="life" />
+                  <p>
+                    HP {Math.max(0, battleData.bossHp)} / {battleData.bossMaxHp}
+                  </p>
+                </>
+              )}
             </section>
           </div>
 
@@ -495,7 +573,7 @@ export function BossDisplayView({ nodeId }: { nodeId?: string } = {}) {
           )}
 
           <div className="boss-cards">
-            <p>{exam ? `剩下 ${exam.turnsLeft} 回合` : `第 ${battleData.turnCount} 回合`}</p>
+            <p>{limit ? `剩下 ${limit.turnsLeft} 回合` : `第 ${battleData.turnCount} 回合`}</p>
             <div className="px-value">
               {[0, 1].map((index) => {
                 const card = cardSlot[index];
@@ -567,19 +645,28 @@ export function BossDisplayView({ nodeId }: { nodeId?: string } = {}) {
             <>
               <p className="px-12 px-gold">+{rewards.gold} 金幣</p>
               <p className="px-12 px-gold">+{rewards.merit} 功績</p>
-              <p>獲得 {NAMES[rewards.item] ?? rewards.item}</p>
+              {rewards.item && <p>獲得 {NAMES[rewards.item] ?? rewards.item}</p>}
             </>
           ) : (
             <p>獎勵發放中，請稍候</p>
           )}
-          {levelUp && (
-            <>
-              <p className="px-12 px-gold">升到 Lv{levelUp.toLevel}！</p>
-              {levelUp.unlockedSkills.map((skill) => (
-                <p key={skill.id}>學會了 {skill.name}！</p>
-              ))}
-            </>
+          {levelUpLines}
+        </div>
+      )}
+
+      {displayState === 'TRAINED' && training && battleData && (
+        <div className="pixel-window px-moment">
+          <p className="px-12">{battleData.playerName}</p>
+          <p className="px-18">總傷害 {training.totalDamage}</p>
+          <p className="px-12">最高一擊 {training.bestHit}</p>
+          {rewards ? (
+            <p className="px-12 px-gold">
+              +{rewards.gold} 金幣 +{rewards.merit} 功績
+            </p>
+          ) : (
+            !training.paid && <p>今天的練功獎勵領完了，還是可以繼續練習！</p>
           )}
+          {levelUpLines}
         </div>
       )}
 

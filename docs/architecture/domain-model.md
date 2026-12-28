@@ -6,7 +6,7 @@ This document defines the core domain model established in Phase 2 and extended 
 
 The system models an **Adventurer Guild**:
 - **USER** (`Role.USER`): An adventurer who registers credentials, accepts quests, and progresses through guild ranks.
-- **STAFF** (`Role.STAFF`): On-site staff who operate world node stations (guild counter, shop, boss, status, leaderboard, prizes) from the `/staff` console. No adventurer profile.
+- **STAFF** (`Role.STAFF`): On-site staff who operate world node stations (guild counter, shop, training, boss, status, leaderboard, prizes) from the `/staff` console. No adventurer profile.
 - **ADMIN** (`Role.ADMIN`): A guild administrator who creates and manages quests, approves promotions, and configures guild ranks and rewards. Can also use the staff console.
 
 ```text
@@ -154,7 +154,7 @@ Immutable ledger recording all credit and debit changes to an adventurer's Guild
 - `adventurerId`: Foreign key to `AdventurerProfile` (cascade delete)
 - `amount`: Signed integer reflecting the merit delta (e.g. `+20` for a quest reward)
 - `reason`: Descriptive explanation for the adjustment
-- `sourceType`: Source classification. Currently written values: `BATTLE_VICTORY` and `QUEST_REWARD`
+- `sourceType`: Source classification. Currently written values: `BATTLE_VICTORY`, `QUEST_REWARD` and `TRAINING`
 - `sourceId`: Optional reference to the initiating entity (battle ID or `PlayerQuest` ID)
 - `createdAt`: Ledger timestamp
 - **Design Principle (Ledger Pattern)**: Every merit change must be traced through an immutable ledger entry, enabling full auditability and balance reconstruction. `AdventurerProfile.merit` is a balance cache incremented in the same transaction as the ledger entry; the ledger is the audit source.
@@ -164,7 +164,7 @@ Every change to an adventurer's gold.
 - `id`: Increasing number; entries of one adventurer are in balance order
 - `adventurerId`: Foreign key to `AdventurerProfile` (cascade delete)
 - `amount`, `balanceAfter`: Signed change and the balance after it
-- `sourceType`, `sourceId`: What caused it, unique together, so a source is paid or charged once: `BATTLE_VICTORY` (battle ID), `QUEST_REWARD` (`PlayerQuest` ID), `SHOP_PURCHASE` (`Purchase` ID), `PRIZE_REDEMPTION` / `PRIZE_CANCELLATION` (`PrizeRedemption` ID), `ADMIN_ADJUSTMENT` (`requestId`), `OPENING_BALANCE` (gold from before the ledger, or of a demo adventurer)
+- `sourceType`, `sourceId`: What caused it, unique together, so a source is paid or charged once: `BATTLE_VICTORY` and `TRAINING` (battle ID), `QUEST_REWARD` (`PlayerQuest` ID), `SHOP_PURCHASE` (`Purchase` ID), `PRIZE_REDEMPTION` / `PRIZE_CANCELLATION` (`PrizeRedemption` ID), `ADMIN_ADJUSTMENT` (`requestId`), `OPENING_BALANCE` (gold from before the ledger, or of a demo adventurer)
 - `note`: Boss, quest, item or prize name at the time, or the admin's reason
 - `operatorId`: Staff member or admin who did it; for a battle, the one who started it. Empty when that account is deleted
 - **Rules**: `GoldService.change` is the only code that changes `AdventurerProfile.gold`. Entries are never edited or deleted; a mistake is corrected with an `ADMIN_ADJUSTMENT`. A change of `0` writes no entry.
@@ -217,20 +217,22 @@ Represents a World Boss adversary encountered at physical challenge nodes.
 Represents an authoritative combat session between an Adventurer (Player) and a Boss.
 - `id`: Unique combat identifier (`battle-<uuid>`)
 - `playerId`: Foreign key to `AdventurerProfile` (cascade delete)
-- `bossId`: Foreign key to `Boss` (cascade delete); null for a promotion exam
+- `bossId`: Foreign key to `Boss` (cascade delete); null for a promotion exam or training
 - `displayId`: Station the battle runs at
 - `operatorId`: Staff member who started it (set to null if the account is deleted)
 - `turnNumber`: Turns played so far
 - `state`: The full battle after the last turn as JSON, including the equipment, level and boss reward snapshots and the exam's turn limit. A charging element card is left out
 - `playerHp`: Current player health in battle
 - `bossHp`: Current boss health in battle
-- `status`: Combat state string (`active`, `victory`, `defeat`, `abandoned`)
+- `status`: Combat state string (`active`, `victory`, `defeat`, `completed` for training, `abandoned`)
 - `startedAt`: Battle start timestamp
 - `endedAt`: Battle termination timestamp (null while active)
-- `rewardGold`, `rewardMerit`: Granted upon victory (`0` otherwise)
+- `rewardGold`, `rewardMerit`: Granted upon victory or for a paid training run (`0` otherwise)
+- `paidTraining`: A finished training run that counts toward the daily paid runs
 - `rewardItem`: Text/item reward descriptor (e.g. `Black Knight Medal`)
 - **Saved Every Turn**: A turn is computed on a copy and saved before anything is shown, so a turn that cannot be saved never happened (`503` `BATTLE_NOT_SAVED`). The final blow shares one transaction with the gold, merit, level and quest progress, or with the exam pass. After an API restart the battle goes on from the last turn; only a charging element card is lost.
 - **One Per Station**: At most one `active` battle per `displayId` (partial unique index, defined only in the migration SQL). Starting another returns `409` `BATTLE_IN_PROGRESS`. Abandoning an unfinished battle pays and costs nothing.
+- **Training**: A battle against a dummy that has no HP and never hits back, so it cannot be won or lost. It ends as `completed` after its turn limit; skills and levels work as in any battle. The state's `training` holds the turns left, total damage and best single hit. The last turn locks the adventurer, counts today's paid runs (a day in Taiwan, UTC+8) and pays if one is left. It advances no quest.
 - **Equipment Stats**: When a battle starts, the player's equipped weapon `attack` and armor `defense` are snapshotted into the battle state. Player damage is `32–45 + attack`; boss counter damage is `max(1, 12–20 − defense)`.
 - **Action Card Combos**: In card mode, each battle keeps an in-memory cast slot (at most one pending element card), a 6-second combo deadline with a server timer, and a 2-second cooldown per physical card. Skills scale the base damage (`element-slash` / `steam-burst` ×1.5, `fire-tornado` ×2) or heal 30 HP (`healing-rain`); `steam-burst` skips the boss counter and a same-element pair fizzles. Rules are code constants in `apps/api/src/battles/skills.ts`; each card's result is kept as a `BattleAction`.
 - **Skill Level Locks**: The adventurer's level is snapshotted at battle start (`playerLevel`). Each skill has a required level (`apps/api/src/progression/levels.ts`); a combo the adventurer has not learned is cast as `element-bolt` instead and reported as `lockedSkill`. Strike, element bolt and fizzles are always available.
@@ -240,10 +242,17 @@ Represents an authoritative combat session between an Adventurer (Player) and a 
 What happened in a battle, one row per start, attack, card and combo timeout.
 - `id`: Increasing number
 - `battleId`: Foreign key to `Battle` (cascade delete)
-- `type`: `START`, `START_EXAM`, `ATTACK`, `CARD` or `COMBO_EXPIRY`
+- `type`: `START`, `START_EXAM`, `START_TRAINING`, `ATTACK`, `CARD` or `COMBO_EXPIRY`
 - `requestId`: Unique; sent by the staff phone. A repeated request returns the saved result and is not played again on the display. Reusing it for another action returns `409` `REQUEST_ID_REUSED`. Null when the server acted by itself
 - `result`: The turn, or the card's result and skill, as JSON
 - `createdAt`: Timestamp
+
+### TrainingSettings (`training_settings` table)
+Rules for training, edited at `/admin/rewards`. A single row, created on the first save; until then the defaults in `TrainingService` apply.
+- `id`: Always 1 (check constraint)
+- `turnLimit`: Turns in one run (default `5`)
+- `rewardGold`, `rewardMerit`: Paid for a finished run (defaults `10` / `5`). A run uses the turns and rewards from when it started.
+- `paidRunsPerDay`: Runs per adventurer and day that pay (default `3`); later ones are practice only
 
 ### Stage (`stage` table)
 The station the staff phone is operating, so `/display` returns to it after a restart. A single row.
@@ -401,6 +410,9 @@ The platform implements a lightweight token-based authentication mechanism desig
 | `POST` | `/api/v1/battles` | **STAFF / ADMIN** | Start a battle; needs a `requestId`. `409` `BATTLE_IN_PROGRESS` while the station has an unfinished one |
 | `GET` | `/api/v1/battles/active` | **STAFF / ADMIN** | The unfinished battle at `displayId`, or `null` |
 | `POST` | `/api/v1/battles/exam` | **STAFF / ADMIN** | Start the exam for the adventurer's next rank (`409` `MERIT_TOO_LOW`, `EXAM_NOT_REQUIRED`, `EXAM_PASSED`, `PROMOTION_PENDING`, `MAX_RANK`) |
+| `POST` | `/api/v1/battles/training` | **STAFF / ADMIN** | Start a training run at the dummy; needs a `requestId` |
+| `GET` | `/api/v1/training/settings` | Public | Training rules (`turnLimit`, `rewardGold`, `rewardMerit`, `paidRunsPerDay`) |
+| `PUT` | `/api/v1/training/settings` | **ADMIN only** | Change them; turns and rewards from the next run on, the daily limit at once |
 | `POST` | `/api/v1/battles/:id/attack` | **STAFF / ADMIN** | Resolve one attack turn; needs a `requestId` |
 | `POST` | `/api/v1/battles/:id/cards` | **STAFF / ADMIN** | Play an action card (`charged` / `cast` / `fizzled` / `cooldown`); needs a `requestId` |
 | `POST` | `/api/v1/battles/:id/abandon` | **STAFF / ADMIN** | Give up an unfinished battle without reward |
@@ -423,7 +435,7 @@ The platform implements a lightweight token-based authentication mechanism desig
 | `GET` | `/api/v1/admin/gold-audit` | **ADMIN only** | Adventurers whose balance does not match the ledger |
 | `GET` | `/api/v1/leaderboard` | Public | Top ten adventurers by accumulated merit (place, display name, rank, level, merit) |
 | `GET` | `/api/v1/stage` | Public | Station the staff console is operating (`nodeId` or `null`) |
-| `PUT` | `/api/v1/stage` | **STAFF / ADMIN** | Switch station (`guild-01`, `shop-01`, `boss-01`, `status-01`, `leaderboard-01`, `prize-01` or `null`); broadcasts `stage.changed` |
+| `PUT` | `/api/v1/stage` | **STAFF / ADMIN** | Switch station (`guild-01`, `shop-01`, `training-01`, `boss-01`, `status-01`, `leaderboard-01`, `prize-01` or `null`); broadcasts `stage.changed` |
 | `POST` | `/api/v1/stage/clear` | **STAFF / ADMIN** | Return one station's big screen to idle (`station.cleared`); does not change the current station |
 | `GET` | `/api/v1/battles/:id` | Public (terminal) | Get battle state |
 | `GET` | `/api/v1/promotions/mine` | Authenticated | The caller's own promotion and exam status |
@@ -445,9 +457,9 @@ The platform implements a lightweight token-based authentication mechanism desig
 - `/user`: Mobile-first Adventurer Dashboard. Displays display name, rank, guild merit, credential status, and read-only equipment / backpack.
 - `/user/profile`, `/user/quests`, `/user/rewards`: Adventurer sub-pages (rewards lists prizes and the adventurer's own redemptions).
 - `/admin`: Guild Administration Console with sidebar navigation for Dashboard, Adventurers, Ranks, Credentials, Staff, Quests, Promotions, and Rewards.
-- `/staff`: Staff console (`STAFF` / `ADMIN`): one phone switches between the guild, shop, boss, status, leaderboard and prize stations.
+- `/staff`: Staff console (`STAFF` / `ADMIN`): one phone switches between the guild, shop, training, boss, status, leaderboard and prize stations.
 - `/guild`, `/actor/boss`, `/actor/shop/:shopId`: On-site staff terminals (`STAFF` / `ADMIN`).
-- `/status`, `/display`, `/display/:displayId`: Public on-site screens (no login required). `/display` follows the staff console's station; `/display/guild-01`, `/display/status-01`, `/display/leaderboard-01` and `/display/prize-01` are the guild, status, leaderboard and prize big screens.
+- `/status`, `/display`, `/display/:displayId`: Public on-site screens (no login required). `/display` follows the staff console's station; `/display/guild-01`, `/display/training-01`, `/display/status-01`, `/display/leaderboard-01` and `/display/prize-01` are the guild, training, status, leaderboard and prize big screens.
 
 ### Routing Guard Logic
 - Unauthenticated users accessing `/user`, `/admin`, `/staff`, `/guild` or `/actor/*` are redirected to `/login`; staff pages add `?next=` so login returns there.

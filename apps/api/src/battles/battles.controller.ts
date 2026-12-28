@@ -3,7 +3,12 @@ import { IsNotEmpty, IsOptional, IsString, MaxLength } from 'class-validator';
 import { CurrentUser, type RequestUser } from '../auth/decorators/current-user.decorator.js';
 import { StaffOnly } from '../auth/decorators/staff-only.decorator.js';
 import { BattlesService } from './battles.service.js';
-import type { CreateBattleInput, ScanPlayerInput, StartExamInput } from './battles.types.js';
+import type {
+  CreateBattleInput,
+  ScanPlayerInput,
+  StartExamInput,
+  StartTrainingInput,
+} from './battles.types.js';
 
 class BattleActionDto {
   /** Sent again unchanged on a retry, so an action never counts twice */
@@ -47,6 +52,16 @@ class StartExamDto extends BattleActionDto implements StartExamInput {
   displayId?: string;
 }
 
+class StartTrainingDto extends BattleActionDto implements StartTrainingInput {
+  @IsString()
+  @IsNotEmpty()
+  credentialValue!: string;
+
+  @IsOptional()
+  @IsString()
+  displayId?: string;
+}
+
 class PlayCardDto extends BattleActionDto {
   @IsString()
   @IsNotEmpty()
@@ -74,6 +89,13 @@ export class BattlesController {
   @Post('exam')
   async startExam(@Body() dto: StartExamDto, @CurrentUser() operator: RequestUser) {
     return this.battlesService.startExam(dto, operator.id);
+  }
+
+  /** Starts a training run at the dummy */
+  @StaffOnly()
+  @Post('training')
+  async startTraining(@Body() dto: StartTrainingDto, @CurrentUser() operator: RequestUser) {
+    return this.battlesService.startTraining(dto, operator.id);
   }
 
   @StaffOnly()

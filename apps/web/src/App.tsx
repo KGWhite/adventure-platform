@@ -43,7 +43,7 @@ function MainRouter() {
   const { path } = useNavigation();
 
   // 1. World Node: Display Nodes (/display follows the staff console;
-  //    /display/guild-01, /display/shop-01, /display/status-01, /display/boss-01,
+  //    /display/guild-01, /display/shop-01, /display/status-01, /display/boss-01, /display/training-01,
   //    /display/leaderboard-01, /display/prize-01)
   if (path === '/display' || path === '/display/') {
     return <FollowDisplayView />;

@@ -3,6 +3,7 @@
 export const STATIONS = [
   { nodeId: 'guild-01', icon: '🏛️', label: '公會' },
   { nodeId: 'shop-01', icon: '🏪', label: '商店' },
+  { nodeId: 'training-01', icon: '🎯', label: '練功' },
   { nodeId: 'boss-01', icon: '⚔️', label: 'Boss' },
   { nodeId: 'status-01', icon: '🛡️', label: '狀態' },
   { nodeId: 'leaderboard-01', icon: '🏆', label: '排行榜' },

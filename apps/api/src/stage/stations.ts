@@ -3,6 +3,7 @@
 export const STATION_NODE_IDS = [
   'guild-01',
   'shop-01',
+  'training-01',
   'boss-01',
   'status-01',
   'leaderboard-01',
