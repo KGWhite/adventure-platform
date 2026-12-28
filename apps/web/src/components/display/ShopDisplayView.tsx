@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useGameEvents } from '../../hooks/useGameEvents.js';
 import type { GameEvent } from '../../types/battle.js';
 import type {
@@ -75,12 +75,16 @@ export function ShopDisplayView({ nodeId }: { nodeId?: string } = {}) {
   const showcaseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  useEffect(() => {
+  const loadCatalog = useCallback(() => {
     fetch(`/api/v1/shops/${displayId}`)
       .then((res) => (res.ok ? res.json() : null))
       .then((data: ShopCatalog | null) => data && setCatalog(data))
       .catch(() => {});
   }, [displayId]);
+
+  useEffect(() => {
+    loadCatalog();
+  }, [loadCatalog]);
 
   useEffect(() => {
     sfx.enabled = audioEnabled;
@@ -162,6 +166,11 @@ export function ShopDisplayView({ nodeId }: { nodeId?: string } = {}) {
           PURCHASE_SHOWCASE_MS,
         );
         scheduleIdle();
+        break;
+      }
+
+      case 'shops.changed': {
+        loadCatalog();
         break;
       }
 

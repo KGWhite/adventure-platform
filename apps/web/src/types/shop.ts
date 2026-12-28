@@ -46,6 +46,13 @@ export interface ShopOffer extends ShopItem {
   lockedReason: ShopLockedReason | null;
 }
 
+/** A listing in the admin console, off-sale ones included. */
+export interface AdminShopItem extends ShopItem {
+  sortOrder: number;
+  enabled: boolean;
+  ownerCount: number;
+}
+
 export interface ShopCatalog {
   id: string;
   name: string;

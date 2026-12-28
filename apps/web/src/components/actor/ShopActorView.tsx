@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useGameEvents } from '../../hooks/useGameEvents.js';
 import { useNfcScanner } from '../../hooks/useNfcScanner.js';
 import { useQrScanner } from '../../hooks/useQrScanner.js';
 import type {
@@ -142,6 +143,14 @@ export function ShopActorView({ nodeId, embedded = false, active = true }: ShopA
       setIsLoading(false);
     }
   };
+
+  // The catalog was edited: reload this customer's offers so nobody confirms
+  // an old price
+  useGameEvents(shopId, (event) => {
+    if (event.type !== 'shops.changed' || !credential) return;
+    setSelected(null);
+    scanCard(credential);
+  });
 
   const handleIdentityPayload = (raw: string) => {
     const payload = parseScanPayload(raw);

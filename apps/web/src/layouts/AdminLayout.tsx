@@ -19,6 +19,7 @@ import DashboardOutlinedIcon from '@mui/icons-material/DashboardOutlined';
 import GroupOutlinedIcon from '@mui/icons-material/GroupOutlined';
 import MilitaryTechOutlinedIcon from '@mui/icons-material/MilitaryTechOutlined';
 import BadgeOutlinedIcon from '@mui/icons-material/BadgeOutlined';
+import StorefrontOutlinedIcon from '@mui/icons-material/StorefrontOutlined';
 import SupportAgentOutlinedIcon from '@mui/icons-material/SupportAgentOutlined';
 import AssignmentOutlinedIcon from '@mui/icons-material/AssignmentOutlined';
 import HowToRegOutlinedIcon from '@mui/icons-material/HowToRegOutlined';
@@ -36,6 +37,7 @@ export type AdminTab =
   | 'credentials'
   | 'staff'
   | 'quests'
+  | 'shop'
   | 'promotions'
   | 'rewards';
 
@@ -60,6 +62,7 @@ const ADMIN_NAV_ITEMS: NavItemConfig[] = [
   { key: 'credentials', label: '憑證管理 Credentials', icon: <BadgeOutlinedIcon /> },
   { key: 'staff', label: '工作人員 Staff', icon: <SupportAgentOutlinedIcon /> },
   { key: 'quests', label: '任務系統 Quests', icon: <AssignmentOutlinedIcon /> },
+  { key: 'shop', label: '商店商品 Shop', icon: <StorefrontOutlinedIcon /> },
   { key: 'promotions', label: '晉升審核 Promotions', icon: <HowToRegOutlinedIcon /> },
   { key: 'rewards', label: '獎勵設定 Rewards', icon: <CardGiftcardOutlinedIcon /> },
 ];

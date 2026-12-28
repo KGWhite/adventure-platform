@@ -223,6 +223,7 @@ Catalog definition of an equippable item.
 A shop World Node and its listings.
 - `Shop`: `id` (e.g., `shop-01`), `name`, `enabled`, timestamps
 - `ShopItem`: `shopId` (cascade delete), `itemId`, `price` (gold), optional `requiredRankId` (compared by `Rank.order`), `sortOrder`, `enabled`; unique per (`shopId`, `itemId`)
+- **Editing**: Admins create and edit items at `/admin/shop`. Stat changes also apply to adventurers who own the item. The `type` cannot change after creation, because two owned items could end up equipped in one slot. Items are taken off sale (`ShopItem.enabled`) rather than deleted, because owners and purchases refer to them.
 
 ### PlayerItem (`player_items` table)
 An adventurer's owned item and whether it is equipped.
@@ -329,6 +330,9 @@ The platform implements a lightweight token-based authentication mechanism desig
 | `POST` | `/api/v1/player-quests/:id/claim` | **STAFF / ADMIN** | Claim a completed quest's reward |
 | `POST` | `/api/v1/guild/scan` | **STAFF / ADMIN** | Guild terminal scan: player, active quest, available quests, inventory; publishes `guild.scanned` |
 | `GET` | `/api/v1/shops/:shopId` | Public | Shop catalog (items, price, required rank) |
+| `GET` | `/api/v1/admin/shops/:shopId/items` | **ADMIN only** | Every item in the shop, those off sale included, with `ownerCount` |
+| `POST` | `/api/v1/admin/shops/:shopId/items` | **ADMIN only** | Create an item; publishes `shops.changed` |
+| `PUT` | `/api/v1/admin/shops/:shopId/items/:itemId` | **ADMIN only** | Edit an item or take it off sale (`enabled`); publishes `shops.changed` |
 | `POST` | `/api/v1/shops/:shopId/scan` | **STAFF / ADMIN** | Shop scan: player, equipment, offers with `lockedReason`; publishes `shop.scanned` |
 | `POST` | `/api/v1/shops/:shopId/preview` | **STAFF / ADMIN** | Highlight the item being confirmed on the shop display (`itemId` or `null`); publishes `shop.item_previewed` |
 | `POST` | `/api/v1/shops/:shopId/purchases` | **STAFF / ADMIN** | Buy an item by `credentialValue` + `requestId`, optionally equipping it |

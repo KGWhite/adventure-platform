@@ -126,7 +126,7 @@ The platform is designed as a **Modular Monolith** prioritizing simplicity, deve
      - `PromotionsModule`: Rank promotions (`POST /promotions`, `POST /promotions/:id/approve`, `POST /promotions/:id/reject`, `GET /promotions`). Any staff may submit; the service limits reviews to `ADMIN` and `STAFF` with `isGuildManager`. Approval updates the request and the rank in one transaction. The guild scan uses it for the promotion status and to play ceremonies approved from the back office.
      - `QuestsModule`: Quest management (admin: `GET /admin/quests`, `POST /quests`, `PUT /quests/:id`; `GET /quests`, `GET /quests/:id`, `POST /player-quests`, `GET /player-quests/player/:id`, `POST /player-quests/:id/claim`, `POST /guild/scan`). Claiming requires the database: a conditional status update, the payout and the ledger entry share one transaction.
      - `InventoryModule`: Adventurer inventory and equipment (`GET /players/:playerId/inventory`, `POST /players/:playerId/equipment`, `DELETE /players/:playerId/equipment/:slot`).
-     - `ShopsModule`: Shop catalog, scan and purchase transactions (`GET /shops/:shopId`, `POST /shops/:shopId/scan`, `POST /shops/:shopId/purchases`). Requires the database (no in-memory fallback).
+     - `ShopsModule`: Shop catalog, scan and purchase transactions (`GET /shops/:shopId`, `POST /shops/:shopId/scan`, `POST /shops/:shopId/purchases`) and catalog management (admin: `/admin/shops/:shopId/items`). Requires the database (no in-memory fallback).
      - `StageModule`: The station the single staff phone is operating (`GET /stage` public, `PUT /stage` `STAFF` / `ADMIN`), held in API memory (an API restart returns to no station). Switching broadcasts `stage.changed` to every display so the follow-mode `/display` switches with the phone; `POST /stage/clear` sends one station's big screen back to idle (`station.cleared`) when the staff member moves on to the next adventurer. Station IDs are defined in `stage/stations.ts` and mirrored in `apps/web/src/types/stage.ts`.
      - `EventsModule`: Real-time WebSocket Gateway (RFC 6455, `/ws`) & SSE streaming (`GET /events/stream`, status at `GET /events/status`) broadcasting game events (`player.scanned`, `battle.*`, `reward.*`, `quest.*`, `shop.purchase_completed`, `equipment.changed`, `card.scanned`, `skill.cast`, `skill.fizzled`, `adventurer.level_up`, `stage.changed`, `status.viewed`, `shop.scanned`, `shop.item_previewed`, `guild.scanned`, `station.cleared`).
      - `PrismaModule`: Global Prisma database connection service.
@@ -212,6 +212,7 @@ To support the physical RPG gameplay where real-world spaces represent the game 
      - `reward.received`: Gold and Merit awarded, reflects server ledger update (the boss's configured gold and merit, Medal).
      - `quest.accepted`, `quest.progress_updated`, `quest.completed`, `quest.reward_claimed`: Guild quest lifecycle events (currently published to `guild-01`).
      - `quests.changed`: An admin saved a quest; published to every display so the guild quest board reloads.
+     - `shops.changed`: An admin saved a shop item; published to every node so the shop display and the shop station reload the catalog.
      - `shop.purchase_completed`: Purchase succeeded (item, price, gold after, equipped flag); published to the shop's display (default `shop-01`). Failed purchases emit nothing.
      - `equipment.changed`: Slot change with new total attack / defense; published to the shop display on purchase-with-equip, or to `guild-01` when changed at the guild.
      - `card.scanned`: An action card was accepted for a battle (card type, cast slot, combo deadline); emitted before the turn resolves so the display can react immediately. Cooldown repeats emit nothing.
@@ -239,6 +240,7 @@ To support the physical RPG gameplay where real-world spaces represent the game 
 - **Completed**: Staff Console Vertical Slice MVP (`STAFF` role, `/staff` console, follow-mode `/display`, `/display/guild-01` and `/display/status-01`, StageModule, staff-only world node endpoints; see [Staff Console spec](../specs/staff-console.md))
 - **Completed**: Rank Up (merit threshold, staff submission, guild manager review, guild screen ceremony)
 - **Completed**: Quest and reward administration (`/admin/quests`, `/admin/rewards`)
+- **Completed**: Shop administration (`/admin/shop`)
 - **Next Candidates**: Promotion boss battle
 
 See [Game Design Document](../game-design.md) for full scenario descriptions and the Phase 1 Boss Battle POC specification.
