@@ -10,6 +10,7 @@ import {
   AdminAdventurersView,
   AdminRanksView,
   AdminCredentialsView,
+  AdminStaffView,
   AdminComingSoonView,
   type AdminSummaryMetrics,
 } from './admin/index.js';
@@ -23,6 +24,7 @@ export function AdminView() {
     if (p.includes('/adventurers')) return 'adventurers';
     if (p.includes('/ranks')) return 'ranks';
     if (p.includes('/credentials')) return 'credentials';
+    if (p.includes('/staff')) return 'staff';
     if (p.includes('/quests')) return 'quests';
     if (p.includes('/promotions')) return 'promotions';
     if (p.includes('/rewards')) return 'rewards';
@@ -143,6 +145,8 @@ export function AdminView() {
             token={token}
           />
         );
+      case 'staff':
+        return <AdminStaffView apiUrl={apiUrl} token={token} />;
       case 'quests':
         return (
           <AdminComingSoonView

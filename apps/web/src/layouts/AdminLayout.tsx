@@ -19,6 +19,7 @@ import DashboardOutlinedIcon from '@mui/icons-material/DashboardOutlined';
 import GroupOutlinedIcon from '@mui/icons-material/GroupOutlined';
 import MilitaryTechOutlinedIcon from '@mui/icons-material/MilitaryTechOutlined';
 import BadgeOutlinedIcon from '@mui/icons-material/BadgeOutlined';
+import SupportAgentOutlinedIcon from '@mui/icons-material/SupportAgentOutlined';
 import AssignmentOutlinedIcon from '@mui/icons-material/AssignmentOutlined';
 import HowToRegOutlinedIcon from '@mui/icons-material/HowToRegOutlined';
 import CardGiftcardOutlinedIcon from '@mui/icons-material/CardGiftcardOutlined';
@@ -33,6 +34,7 @@ export type AdminTab =
   | 'adventurers'
   | 'ranks'
   | 'credentials'
+  | 'staff'
   | 'quests'
   | 'promotions'
   | 'rewards';
@@ -57,6 +59,7 @@ const ADMIN_NAV_ITEMS: NavItemConfig[] = [
   { key: 'adventurers', label: '冒險者 Adventurers', icon: <GroupOutlinedIcon /> },
   { key: 'ranks', label: '階級體系 Ranks', icon: <MilitaryTechOutlinedIcon /> },
   { key: 'credentials', label: '憑證管理 Credentials', icon: <BadgeOutlinedIcon /> },
+  { key: 'staff', label: '工作人員 Staff', icon: <SupportAgentOutlinedIcon /> },
   { key: 'quests', label: '任務系統 Quests', icon: <AssignmentOutlinedIcon />, isComingSoon: true },
   { key: 'promotions', label: '晉升審核 Promotions', icon: <HowToRegOutlinedIcon />, isComingSoon: true },
   { key: 'rewards', label: '獎勵設定 Rewards', icon: <CardGiftcardOutlinedIcon />, isComingSoon: true },
