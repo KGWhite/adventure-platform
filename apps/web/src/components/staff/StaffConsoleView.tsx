@@ -6,6 +6,7 @@ import { BossActorView } from '../actor/BossActorView.js';
 import { ShopActorView } from '../actor/ShopActorView.js';
 import { GuildCounter } from '../guild/GuildCounter.js';
 import { LeaderboardStationControl } from './LeaderboardStationControl.js';
+import { PrizeStationControl } from './PrizeStationControl.js';
 import { StatusStationControl } from './StatusStationControl.js';
 import './StaffConsoleView.css';
 
@@ -25,6 +26,8 @@ function StationControl({ nodeId, active }: { nodeId: StationNodeId; active: boo
       return <StatusStationControl nodeId={nodeId} active={active} />;
     case 'leaderboard-01':
       return <LeaderboardStationControl />;
+    case 'prize-01':
+      return <PrizeStationControl nodeId={nodeId} active={active} />;
   }
 }
 

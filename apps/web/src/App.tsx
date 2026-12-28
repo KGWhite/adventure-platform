@@ -18,6 +18,7 @@ import { BossDisplayView } from './components/display/BossDisplayView.js';
 import { FollowDisplayView } from './components/display/FollowDisplayView.js';
 import { GuildDisplayView } from './components/display/GuildDisplayView.js';
 import { LeaderboardDisplayView } from './components/display/LeaderboardDisplayView.js';
+import { PrizeDisplayView } from './components/display/PrizeDisplayView.js';
 import { ShopDisplayView } from './components/display/ShopDisplayView.js';
 import { StatusDisplayView } from './components/display/StatusDisplayView.js';
 import { GuildTerminalView } from './components/guild/GuildTerminalView.js';
@@ -43,7 +44,7 @@ function MainRouter() {
 
   // 1. World Node: Display Nodes (/display follows the staff console;
   //    /display/guild-01, /display/shop-01, /display/status-01, /display/boss-01,
-  //    /display/leaderboard-01)
+  //    /display/leaderboard-01, /display/prize-01)
   if (path === '/display' || path === '/display/') {
     return <FollowDisplayView />;
   }
@@ -55,6 +56,9 @@ function MainRouter() {
   }
   if (path.startsWith('/display/shop')) {
     return <ShopDisplayView />;
+  }
+  if (path.startsWith('/display/prize')) {
+    return <PrizeDisplayView />;
   }
   if (path.startsWith('/display/leaderboard')) {
     return <LeaderboardDisplayView />;

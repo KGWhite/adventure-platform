@@ -87,7 +87,7 @@ The platform is designed as a **Modular Monolith** prioritizing simplicity, deve
      - `/user`: Mobile-first Adventurer Dashboard (Rank badge, Merit progress, Credential status, read-only equipment and backpack).
      - `/user/profile`: Adventurer detailed profile and credential management.
      - `/user/quests`: Read-only guild quest notices listing `GET /api/v1/quests` with gold / merit rewards; quests are accepted and claimed at `/guild`.
-     - `/user/rewards`: Guild merit rewards exchange (Coming soon placeholder).
+     - `/user/rewards`: Prizes that gold can be exchanged for, and the adventurer's own redemptions (read-only; redeeming happens on site).
      - `/admin`: Guild Administration Console (`dashboard`, `adventurers`, `ranks`, `credentials`, `staff`, `quests`, `promotions`, `rewards`).
      - `/guild`: **Guild Terminal (World Node)**: Adventurer Card scanning, Adventurer status, Quest acceptance, progress tracking, reward claiming, promotion submission and review, and equipping / unequipping items.
      - `/status`: **Adventurer Status Terminal**: Kid-facing kiosk; scanning an ID card shows level, progress to the next level, and learned / locked skill cards, with a LEVEL UP celebration for newly unlocked skills.
@@ -128,6 +128,7 @@ The platform is designed as a **Modular Monolith** prioritizing simplicity, deve
      - `InventoryModule`: Adventurer inventory and equipment (`GET /players/:playerId/inventory`, `POST /players/:playerId/equipment`, `DELETE /players/:playerId/equipment/:slot`).
      - `ShopsModule`: Shop catalog, scan and purchase transactions (`GET /shops/:shopId`, `POST /shops/:shopId/scan`, `POST /shops/:shopId/purchases`) and catalog management (admin: `/admin/shops/:shopId/items`). Requires the database (no in-memory fallback).
      - `LeaderboardModule`: Public top ten by accumulated merit (`GET /leaderboard`). Equal merit shares a place, adventurers without merit are left out, and the response holds only what the big screen shows (no IDs, usernames or card values). Requires the database.
+     - `PrizesModule`: Prize redemption with gold (`GET /prizes`, `POST /prizes/scan`, `POST /prizes/preview`, `POST /prizes/redemptions`, `GET /prizes/redemptions/mine`) and management (admin: `/admin/prizes`, `/admin/prize-redemptions`). Redeeming and cancelling lock the adventurer, then the prize, so gold, stock and the per-person limit stay consistent. Requires the database.
      - `StageModule`: The station the single staff phone is operating (`GET /stage` public, `PUT /stage` `STAFF` / `ADMIN`), held in API memory (an API restart returns to no station). Switching broadcasts `stage.changed` to every display so the follow-mode `/display` switches with the phone; `POST /stage/clear` sends one station's big screen back to idle (`station.cleared`) when the staff member moves on to the next adventurer. Station IDs are defined in `stage/stations.ts` and mirrored in `apps/web/src/types/stage.ts`.
      - `EventsModule`: Real-time WebSocket Gateway (RFC 6455, `/ws`) & SSE streaming (`GET /events/stream`, status at `GET /events/status`) broadcasting game events (`player.scanned`, `battle.*`, `reward.*`, `quest.*`, `shop.purchase_completed`, `equipment.changed`, `card.scanned`, `skill.cast`, `skill.fizzled`, `adventurer.level_up`, `stage.changed`, `status.viewed`, `shop.scanned`, `shop.item_previewed`, `guild.scanned`, `station.cleared`).
      - `PrismaModule`: Global Prisma database connection service.
@@ -197,9 +198,9 @@ To support the physical RPG gameplay where real-world spaces represent the game 
      - *Modules Affected*: Only the edge input adapter (`QRScanner` replaced or supplemented by `NFCScanner` / Web NFC / serial reader adapter).
      - *Modules Guaranteed Unaffected*: NestJS API, Prisma schema, `User`/`AdventurerProfile` domains, QuestsModule, Battle logic, Shop logic, Rule Engine, WebSocket Gateway, and Display Node views.
 4. **Separation of Control and Presentation**:
-   - **Actor Device = Control**: Staff/GM mobile web interface dedicated to scanning, selecting skills, and executing commands. In the first venue setup one staff phone plays every station from `/staff` (guild, shop, boss, status, leaderboard), reusing the per-node controls; stations already opened stay mounted so switching away keeps their state.
+   - **Actor Device = Control**: Staff/GM mobile web interface dedicated to scanning, selecting skills, and executing commands. In the first venue setup one staff phone plays every station from `/staff` (guild, shop, boss, status, leaderboard, prizes), reusing the per-node controls; stations already opened stay mounted so switching away keeps their state.
    - **Idle screens show the full picture**: adventurers may only see the big screen, so before any card is scanned each station shows what is on offer: the shop's whole catalog, the guild quest board, the boss's stats with the action card skill guide, and the level ladder on the status screen.
-   - **Display Node = Presentation**: Dedicated web application views (`/display/guild-01`, `/display/shop-01`, `/display/boss-01`, `/display/status-01`, `/display/leaderboard-01`) optimized for spectators and adventurers, strictly rendering animations and UI upon event reception. The follow-mode `/display` asks `GET /stage` on load and after every reconnect, switches on `stage.changed`, and keeps station screens it has shown mounted so they stay current.
+   - **Display Node = Presentation**: Dedicated web application views (`/display/guild-01`, `/display/shop-01`, `/display/boss-01`, `/display/status-01`, `/display/leaderboard-01`, `/display/prize-01`) optimized for spectators and adventurers, strictly rendering animations and UI upon event reception. The follow-mode `/display` asks `GET /stage` on load and after every reconnect, switches on `stage.changed`, and keeps station screens it has shown mounted so they stay current.
 5. **Command vs Event Transport Separation**:
    - **Commands (Mutations)**: Handled strictly via standard HTTP REST APIs (`POST /api/v1/battles`, `POST /api/v1/battles/:id/attack`, `POST /api/v1/battles/scan`, `POST /api/v1/credentials/validate`).
    - **Realtime Events (Presentations)**: Dispatched asynchronously via Pure Node.js RFC 6455 WebSocket Gateway (and SSE stream fallback `/api/v1/events/stream`) to subscribed Display Nodes. Display nodes remain stateless renderers.
@@ -215,6 +216,8 @@ To support the physical RPG gameplay where real-world spaces represent the game 
      - `quests.changed`: An admin saved a quest; published to every display so the guild quest board reloads.
      - `shops.changed`: An admin saved a shop item; published to every node so the shop display and the shop station reload the catalog.
      - `leaderboard.changed`: An adventurer gained merit or was promoted; published to every node so the leaderboard reloads.
+     - `prizes.changed`: An admin saved a prize, adjusted stock or cancelled a redemption; published to every node so the prize display and the prize station reload.
+     - `prize.scanned` / `prize.previewed` / `prize.redeemed`: The prize station's scan result, the prize being confirmed and a completed redemption, published to its display (default `prize-01`).
      - `shop.purchase_completed`: Purchase succeeded (item, price, gold after, equipped flag); published to the shop's display (default `shop-01`). Failed purchases emit nothing.
      - `equipment.changed`: Slot change with new total attack / defense; published to the shop display on purchase-with-equip, or to `guild-01` when changed at the guild.
      - `card.scanned`: An action card was accepted for a battle (card type, cast slot, combo deadline); emitted before the turn resolves so the display can react immediately. Cooldown repeats emit nothing.
@@ -244,6 +247,7 @@ To support the physical RPG gameplay where real-world spaces represent the game 
 - **Completed**: Quest and reward administration (`/admin/quests`, `/admin/rewards`)
 - **Completed**: Shop administration (`/admin/shop`)
 - **Completed**: Leaderboard big screen (`/display/leaderboard-01`, leaderboard station in `/staff`)
+- **Completed**: Prize redemption (`prize-01` station and display, `/admin/prizes`, `/user/rewards`)
 - **Next Candidates**: Promotion boss battle
 
 See [Game Design Document](../game-design.md) for full scenario descriptions and the Phase 1 Boss Battle POC specification.

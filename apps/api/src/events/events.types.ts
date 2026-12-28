@@ -15,6 +15,10 @@ export type GameEventType =
   | 'quests.changed'
   | 'shops.changed'
   | 'leaderboard.changed'
+  | 'prizes.changed'
+  | 'prize.scanned'
+  | 'prize.previewed'
+  | 'prize.redeemed'
   | 'shop.purchase_completed'
   | 'equipment.changed'
   | 'card.scanned'
@@ -222,6 +226,11 @@ export interface ShopItemPreviewedData {
   shopId: string;
   // null when the shopkeeper closes the confirmation
   itemId: string | null;
+}
+
+export interface PrizePreviewedData {
+  // null when the staff member closes the confirmation
+  prizeId: string | null;
 }
 
 export interface StationClearedData {
