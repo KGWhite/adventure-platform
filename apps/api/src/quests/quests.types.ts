@@ -1,6 +1,7 @@
 import { Transform } from 'class-transformer';
 import {
   IsBoolean,
+  IsIn,
   IsInt,
   IsNotEmpty,
   IsOptional,
@@ -8,6 +9,7 @@ import {
   Max,
   MaxLength,
   Min,
+  ValidateIf,
 } from 'class-validator';
 import { MAX_PAYOUT } from '../bosses/bosses.types.js';
 import type { InventoryView } from '../inventory/inventory.types.js';
@@ -16,22 +18,36 @@ import type { PromotionStatus, RankSummary, RankUpData } from '../promotions/pro
 
 export type PlayerQuestStatus = 'accepted' | 'completed' | 'claimed';
 
+/** staff_confirm: a staff member checks the goal at the guild counter. */
+export const QUEST_OBJECTIVES = ['defeat_boss', 'staff_confirm'] as const;
+export type QuestObjective = (typeof QUEST_OBJECTIVES)[number];
+
 export interface QuestData {
   id: string;
   name: string;
   title: string;
   description: string;
-  objectiveType: 'defeat_boss';
-  targetId: string;
+  objectiveType: QuestObjective;
+  /** Boss to defeat; null for staff_confirm */
+  targetId: string | null;
   targetCount: number;
   rewardGold: number;
   rewardMerit: number;
   enabled: boolean;
   /** Lowest rank that may accept the quest; null for everyone */
   requiredRank: RankSummary | null;
+  /** Times one adventurer may finish the quest; null means no limit */
+  perPersonLimit: number | null;
+}
+
+/** A quest as offered to one adventurer. */
+export interface QuestOffer extends QuestData {
+  /** Already finished as often as the quest allows */
+  limitReached: boolean;
 }
 
 export interface AdminQuestData extends QuestData {
+  staffNote: string | null;
   /** Adventurers who have accepted the quest and not claimed it yet */
   activeCount: number;
 }
@@ -48,6 +64,11 @@ export interface PlayerQuestData {
   acceptedAt: string;
   completedAt: string | null;
   claimedAt: string | null;
+}
+
+/** For staff only: the note must not reach public endpoints or events. */
+export interface AcceptedQuestData extends PlayerQuestData {
+  staffNote: string | null;
 }
 
 export class AcceptQuestDto {
@@ -80,15 +101,35 @@ export class SaveQuestDto {
   @MaxLength(500)
   description!: string;
 
-  /** Boss to defeat */
+  @IsIn(QUEST_OBJECTIVES)
+  objectiveType!: QuestObjective;
+
+  /** Boss to defeat; ignored for staff_confirm */
+  @ValidateIf((quest: SaveQuestDto) => quest.objectiveType === 'defeat_boss')
   @IsString()
   @IsNotEmpty()
-  targetId!: string;
+  targetId?: string | null;
 
+  /** Ignored for staff_confirm, which is confirmed once */
+  @ValidateIf((quest: SaveQuestDto) => quest.objectiveType === 'defeat_boss')
   @IsInt()
   @Min(1)
   @Max(99)
-  targetCount!: number;
+  targetCount?: number;
+
+  /** How staff check a staff_confirm quest */
+  @Transform(trim)
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  staffNote?: string | null;
+
+  /** Times one adventurer may finish the quest; omit or null for no limit */
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(99)
+  perPersonLimit?: number | null;
 
   @IsInt()
   @Min(0)
@@ -132,7 +173,9 @@ export interface GuildScanResult {
     credentialValue?: string;
   };
   activeQuest: PlayerQuestData | null;
-  availableQuests: QuestData[];
+  /** How to check the active quest; null when staff do not confirm it */
+  staffNote: string | null;
+  availableQuests: QuestOffer[];
   inventory: InventoryView | null;
   /** null for adventurers that are not in the database */
   promotion: PromotionStatus | null;

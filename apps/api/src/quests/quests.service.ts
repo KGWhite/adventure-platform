@@ -15,12 +15,14 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { PromotionsService } from '../promotions/promotions.service.js';
 import type { RankSummary } from '../promotions/promotions.types.js';
 import type {
+  AcceptedQuestData,
   AcceptQuestDto,
   AdminQuestData,
   ClaimRewardResult,
   GuildScanResult,
   PlayerQuestData,
   QuestData,
+  QuestOffer,
   SaveQuestDto,
 } from './quests.types.js';
 
@@ -36,6 +38,7 @@ const DEMO_QUEST: QuestData = {
   rewardMerit: 20,
   enabled: true,
   requiredRank: null,
+  perPersonLimit: null,
 };
 
 function toRankSummary(rank: RankSummary | null): RankSummary | null {
@@ -45,18 +48,20 @@ function toRankSummary(rank: RankSummary | null): RankSummary | null {
 type QuestWithRank = Prisma.QuestGetPayload<{ include: { requiredRank: true } }>;
 
 function toQuestData(quest: QuestWithRank): QuestData {
+  const isConfirmed = quest.objectiveType === 'staff_confirm';
   return {
     id: quest.id,
     name: quest.title,
     title: quest.title,
     description: quest.description,
-    objectiveType: 'defeat_boss',
-    targetId: quest.targetId ?? 'boss-01',
+    objectiveType: isConfirmed ? 'staff_confirm' : 'defeat_boss',
+    targetId: isConfirmed ? null : (quest.targetId ?? 'boss-01'),
     targetCount: quest.targetCount,
     rewardGold: quest.rewardGold,
     rewardMerit: quest.rewardMerit,
     enabled: quest.enabled,
     requiredRank: toRankSummary(quest.requiredRank),
+    perPersonLimit: quest.perPersonLimit,
   };
 }
 
@@ -111,6 +116,7 @@ export class QuestsService {
     );
     return quests.map((quest) => ({
       ...toQuestData(quest),
+      staffNote: quest.staffNote,
       activeCount: quest._count.playerQuests,
     }));
   }
@@ -135,29 +141,43 @@ export class QuestsService {
   }
 
   private async saveQuest(
-    { requiredRankCode, ...fields }: SaveQuestDto,
+    { requiredRankCode, objectiveType, targetId, targetCount, staffNote, ...fields }: SaveQuestDto,
     write: (data: Prisma.QuestUncheckedCreateInput) => Promise<QuestWithRank>,
   ): Promise<QuestData> {
+    const isConfirmed = objectiveType === 'staff_confirm';
+    const objective = isConfirmed
+      ? { objectiveType, targetId: null, targetCount: 1, staffNote: staffNote || null }
+      : { objectiveType, targetId, targetCount, staffNote: null };
     const quest = await requireDatabase(async () => {
       const [boss, rank] = await Promise.all([
-        this.prisma.boss.findUnique({ where: { id: fields.targetId } }),
+        isConfirmed ? null : this.prisma.boss.findUnique({ where: { id: targetId! } }),
         requiredRankCode
           ? this.prisma.rank.findUnique({ where: { code: requiredRankCode } })
           : null,
       ]);
-      if (!boss) throw new BadRequestException(`Boss "${fields.targetId}" does not exist`);
+      if (!isConfirmed && !boss) {
+        throw new BadRequestException(`Boss "${targetId}" does not exist`);
+      }
       if (requiredRankCode && !rank) {
         throw new BadRequestException(`Rank "${requiredRankCode}" does not exist`);
       }
-      return write({ ...fields, requiredRankId: rank?.id ?? null });
+      return write({
+        ...fields,
+        ...objective,
+        perPersonLimit: fields.perPersonLimit ?? null,
+        requiredRankId: rank?.id ?? null,
+      });
     });
     this.eventsService.emitQuestsChanged();
     return toQuestData(quest);
   }
 
-  async findActivePlayerQuest(playerId: string): Promise<PlayerQuestData | null> {
+  async findActivePlayerQuest(
+    playerId: string,
+    client: Prisma.TransactionClient = this.prisma,
+  ): Promise<PlayerQuestData | null> {
     const active = await requireDatabase(() =>
-      this.prisma.playerQuest.findFirst({
+      client.playerQuest.findFirst({
         where: { playerId, status: { in: ['ACCEPTED', 'COMPLETED'] } },
       }),
     );
@@ -177,7 +197,7 @@ export class QuestsService {
     };
   }
 
-  async acceptQuest(dto: AcceptQuestDto): Promise<PlayerQuestData> {
+  async acceptQuest(dto: AcceptQuestDto): Promise<AcceptedQuestData> {
     // 1. Resolve player
     let playerId = dto.playerId;
     let playerName = 'Adventurer';
@@ -211,15 +231,7 @@ export class QuestsService {
       }
     }
 
-    // 3. Check existing active quest (Scope limit: only 1 active quest at a time)
-    const existingActive = await this.findActivePlayerQuest(playerId);
-    if (existingActive) {
-      throw new BadRequestException(
-        `Adventurer already has an active quest "${existingActive.quest?.title || existingActive.questId}" (Status: ${existingActive.status})`,
-      );
-    }
-
-    // 4. Create PlayerQuest instance
+    // 3. Create PlayerQuest instance
     const playerQuestId = `pq-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
     const newPq: PlayerQuestData = {
       id: playerQuestId,
@@ -237,20 +249,43 @@ export class QuestsService {
 
     // An unsaved quest could never be completed or claimed, so fail instead
     await requireDatabase(() =>
-      this.prisma.playerQuest.create({
-        data: {
-          id: playerQuestId,
-          playerId,
-          questId: quest.id,
-          progress: 0,
-          targetCount: quest.targetCount,
-          status: 'ACCEPTED',
-          acceptedAt: new Date(newPq.acceptedAt),
-        },
+      this.prisma.$transaction(async (tx) => {
+        // One at a time per adventurer, so two counters cannot both pass the checks
+        await this.inventoryService.lockPlayer(tx, newPq.playerId);
+        // Scope limit: only 1 active quest at a time
+        const existingActive = await this.findActivePlayerQuest(newPq.playerId, tx);
+        if (existingActive) {
+          throw new BadRequestException(
+            `Adventurer already has an active quest "${existingActive.quest?.title || existingActive.questId}" (Status: ${existingActive.status})`,
+          );
+        }
+        if (quest.perPersonLimit !== null) {
+          const finished = await tx.playerQuest.count({
+            where: { playerId: newPq.playerId, questId: quest.id, status: 'CLAIMED' },
+          });
+          if (finished >= quest.perPersonLimit) {
+            throw new ConflictException({
+              statusCode: 409,
+              code: 'QUEST_LIMIT_REACHED',
+              message: `這項委託每人最多完成 ${quest.perPersonLimit} 次。`,
+            });
+          }
+        }
+        await tx.playerQuest.create({
+          data: {
+            id: playerQuestId,
+            playerId: newPq.playerId,
+            questId: quest.id,
+            progress: 0,
+            targetCount: quest.targetCount,
+            status: 'ACCEPTED',
+            acceptedAt: new Date(newPq.acceptedAt),
+          },
+        });
       }),
     );
 
-    // 5. Emit quest.accepted event
+    // 4. Emit quest.accepted event
     this.eventsService.emitQuestAccepted('guild-01', {
       playerQuestId,
       questId: quest.id,
@@ -261,7 +296,63 @@ export class QuestsService {
     });
 
     this.logger.log(`Quest "${quest.title}" accepted by player ${playerId} (${playerName})`);
-    return { ...newPq };
+    return { ...newPq, staffNote: await this.findStaffNote(quest) };
+  }
+
+  /** Read separately, so the note never becomes part of public quest data. */
+  private async findStaffNote(quest: QuestData | undefined): Promise<string | null> {
+    if (quest?.objectiveType !== 'staff_confirm') return null;
+    const found = await requireDatabase(() =>
+      this.prisma.quest.findUnique({ where: { id: quest.id }, select: { staffNote: true } }),
+    );
+    return found?.staffNote ?? null;
+  }
+
+  /** Quests open for acceptance, marked where this adventurer has used them up. */
+  private async findOffers(playerId: string): Promise<QuestOffer[]> {
+    const [quests, finished] = await Promise.all([
+      this.findAll(),
+      requireDatabase(() =>
+        this.prisma.playerQuest.groupBy({
+          by: ['questId'],
+          where: { playerId, status: 'CLAIMED' },
+          _count: true,
+        }),
+      ),
+    ]);
+    const counts = new Map(finished.map((row) => [row.questId, row._count]));
+    return quests.map((quest) => ({
+      ...quest,
+      limitReached:
+        quest.perPersonLimit !== null && (counts.get(quest.id) ?? 0) >= quest.perPersonLimit,
+    }));
+  }
+
+  /** Drops an unfinished quest without reward; its progress is lost. */
+  async abandonQuest(playerQuestId: string): Promise<{ success: true }> {
+    const playerQuest = await requireDatabase(async () => {
+      const abandoned = await this.prisma.playerQuest.updateMany({
+        where: { id: playerQuestId, status: 'ACCEPTED' },
+        data: { status: 'ABANDONED' },
+      });
+      const current = await this.prisma.playerQuest.findUnique({ where: { id: playerQuestId } });
+      if (!current) throw new NotFoundException(`Player quest "${playerQuestId}" not found`);
+      if (abandoned.count === 0) {
+        throw new ConflictException({
+          statusCode: 409,
+          code: 'QUEST_NOT_IN_PROGRESS',
+          message: '這項委託已經完成或結束，不能放棄。',
+        });
+      }
+      return current;
+    });
+    this.eventsService.emitQuestAbandoned('guild-01', {
+      playerQuestId,
+      questId: playerQuest.questId,
+      playerId: playerQuest.playerId,
+    });
+    this.logger.log(`Player quest ${playerQuestId} abandoned`);
+    return { success: true };
   }
 
   /** Throws when progress cannot be saved, so the caller can retry. */
@@ -326,19 +417,55 @@ export class QuestsService {
     return { ...activeQuest };
   }
 
+  /** Pays out a completed quest at the guild counter. */
+  async claimReward(playerQuestId: string): Promise<ClaimRewardResult> {
+    return this.payReward(playerQuestId, async (tx) => {
+      // Of several concurrent claims only one matches COMPLETED
+      const { count } = await tx.playerQuest.updateMany({
+        where: { id: playerQuestId, status: 'COMPLETED' },
+        data: { status: 'CLAIMED', claimedAt: new Date() },
+      });
+      return count > 0;
+    });
+  }
+
+  /** A staff member saw the goal met: finishes the quest and pays it in one step. */
+  async confirmQuest(playerQuestId: string, operatorId: string): Promise<ClaimRewardResult> {
+    return this.payReward(playerQuestId, async (tx) => {
+      const current = await tx.playerQuest.findUnique({
+        where: { id: playerQuestId },
+        include: { quest: true },
+      });
+      if (current && current.quest.objectiveType !== 'staff_confirm') {
+        throw new BadRequestException('This quest is not confirmed by staff');
+      }
+      const now = new Date();
+      const { count } = await tx.playerQuest.updateMany({
+        where: { id: playerQuestId, status: 'ACCEPTED' },
+        data: {
+          status: 'CLAIMED',
+          progress: current?.targetCount,
+          completedAt: now,
+          claimedAt: now,
+          confirmedBy: operatorId,
+        },
+      });
+      return count > 0;
+    });
+  }
+
   /**
-   * Pays out a completed quest once. The database decides: the status change,
+   * Closes the quest and pays it out once. The database decides: the status change,
    * payout and ledger entry share one transaction, so a failed write leaves
    * the quest claimable and nothing is reported or broadcast as paid.
    */
-  async claimReward(playerQuestId: string): Promise<ClaimRewardResult> {
+  private async payReward(
+    playerQuestId: string,
+    close: (tx: Prisma.TransactionClient) => Promise<boolean>,
+  ): Promise<ClaimRewardResult> {
     const { playerQuest, player, levelUp } = await requireDatabase(() =>
       this.prisma.$transaction(async (tx) => {
-        // Of several concurrent claims only one matches COMPLETED
-        const claimed = await tx.playerQuest.updateMany({
-          where: { id: playerQuestId, status: 'COMPLETED' },
-          data: { status: 'CLAIMED', claimedAt: new Date() },
-        });
+        const closed = await close(tx);
         const current = await tx.playerQuest.findUnique({
           where: { id: playerQuestId },
           include: { quest: true },
@@ -346,11 +473,13 @@ export class QuestsService {
         if (!current) {
           throw new NotFoundException(`Player quest "${playerQuestId}" not found`);
         }
-        if (claimed.count === 0) {
+        if (!closed) {
           throw new BadRequestException(
             current.status === 'CLAIMED'
               ? 'Quest reward has already been claimed'
-              : 'Quest objective has not been achieved yet',
+              : current.status === 'ABANDONED'
+                ? 'Quest has been abandoned'
+                : 'Quest objective has not been achieved yet',
           );
         }
 
@@ -434,7 +563,8 @@ export class QuestsService {
     const activeQuest = await this.findActivePlayerQuest(player.id);
 
     // 3. Find available quests
-    const availableQuests = await this.findAll();
+    const availableQuests = await this.findOffers(player.id);
+    const staffNote = await this.findStaffNote(activeQuest?.quest);
 
     // 4. Load inventory; in-memory demo players have none
     const inventory = await this.inventoryService.getInventory(player.id).catch(() => null);
@@ -468,6 +598,7 @@ export class QuestsService {
         credentialValue: player.credentialValue,
       },
       activeQuest,
+      staffNote,
       availableQuests,
       inventory,
       promotion,
@@ -475,9 +606,10 @@ export class QuestsService {
     };
 
     // Mirror the counter view (status, quests, equipment) to the guild display
-    // Events are public, so they must not carry the card token
+    // Events are public, so they must not carry the card token or the staff note
     const { credentialValue: _token, ...publicPlayer } = result.player;
-    this.eventsService.emitGuildScanned(displayId, { ...result, player: publicPlayer });
+    const { staffNote: _note, ...publicResult } = result;
+    this.eventsService.emitGuildScanned(displayId, { ...publicResult, player: publicPlayer });
     result.rankUp = await this.promotionsService.celebratePending(player.id, displayId);
     return result;
   }

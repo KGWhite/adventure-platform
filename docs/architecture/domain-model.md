@@ -105,9 +105,11 @@ Represents a task or mission available to adventurers in the game world.
 - `id`: Unique identifier (CUID)
 - `title`: Short task title (API responses also expose it as `name`)
 - `description`: Quest instructions or objectives
-- `objectiveType`: Objective category (Phase 2 MVP: `defeat_boss`)
-- `targetId`: Objective target entity identifier (e.g., `boss-01` / `black-knight`)
+- `objectiveType`: `defeat_boss` (the server counts victories) or `staff_confirm` (a staff member checks the goal at the guild counter)
+- `targetId`: Boss to defeat (e.g., `boss-01` / `black-knight`); `null` for `staff_confirm`
 - `targetCount`: Required completion count (default: `1`)
+- `staffNote`: How staff check a `staff_confirm` quest, such as the right password. Returned only by the staff-only guild scan and accept endpoints and the admin list; never by public endpoints or events
+- `perPersonLimit`: Times one adventurer may finish the quest (claimed quests count, abandoned ones do not); `null` means no limit. Accepting beyond it returns `409 QUEST_LIMIT_REACHED`
 - `rewardGold`: Gold granted upon claiming quest reward (default: `0`)
 - `rewardMerit`: Merit points granted upon claiming quest reward (default: `0`)
 - `meritReward`: Legacy Phase 4 merit field kept for compatibility; read only as a fallback when `rewardMerit` is missing
@@ -124,15 +126,17 @@ Represents an individual adventurer's active or historical quest progression ins
 - `questId`: Foreign key to `Quest` (cascade delete)
 - `progress`: Current accumulated count towards target (default: `0`)
 - `targetCount`: Target requirement snapshot (default: `1`)
-- `status`: Enum `PlayerQuestStatus` (`ACCEPTED`, `COMPLETED`, `CLAIMED`)
+- `status`: Enum `PlayerQuestStatus` (`ACCEPTED`, `COMPLETED`, `CLAIMED`, `ABANDONED`)
 - `acceptedAt`: Timestamp when quest was accepted at Guild Terminal
 - `completedAt`: Timestamp when objective condition was satisfied
 - `claimedAt`: Timestamp when reward was claimed
+- `confirmedBy`: Staff member who confirmed a `staff_confirm` quest (set to null if the account is deleted)
 - **State Semantics**:
   - `accepted`: Quest is active and in progress.
   - `completed`: Quest objective is achieved; waiting for player to return to Guild and claim reward.
-  - `claimed`: Reward has been paid out; prevents double completion and double claiming.
-- **Single Active Quest Invariant**: In this phase, an adventurer may have at most one active (`accepted` or `completed`) quest at a time.
+  - `claimed`: Reward has been paid out; prevents double completion and double claiming. Confirming a `staff_confirm` quest goes from `accepted` straight to `claimed`.
+  - `abandoned`: Staff dropped the unfinished quest; its progress is lost and another quest can be accepted.
+- **Single Active Quest Invariant**: In this phase, an adventurer may have at most one active (`accepted` or `completed`) quest at a time. Accepting locks the adventurer row, so concurrent requests cannot create two.
 
 ### QuestCompletion (`quest_completions` table)
 Legacy verification record for admin-reviewed quest submissions. The current Guild quest flow uses `PlayerQuest` and does not write to this table.
@@ -309,7 +313,7 @@ The platform implements a lightweight token-based authentication mechanism desig
 - Access tokens carry the user's `tokenVersion`. Resetting or changing a password increments it, so older tokens are refused; `PUT /auth/password` returns a new one for the caller.
 - The API refuses to start when `JWT_SECRET` is missing, shorter than 32 characters or the public example, unless `SEED_DEMO_DATA=true`.
 - Wrong passwords are limited over 15 minutes: 10 per account from one address and 100 per address (an IPv6 /64 counts as one). Successful logins do not count. The counters live in API memory. The address is the one Nginx sees, so another proxy or CDN in front makes all visitors share one address until Nginx is configured to restore it.
-- World node write endpoints (battles, shops, guild scan, quest accept / claim, equipment, stage, shop preview, station clear) accept `STAFF` or `ADMIN` only, via the `@StaffOnly()` decorator; `USER` gets `403`, a missing token `401`.
+- World node write endpoints (battles, shops, guild scan, quest accept / claim / confirm / abandon, equipment, stage, shop preview, station clear) accept `STAFF` or `ADMIN` only, via the `@StaffOnly()` decorator; `USER` gets `403`, a missing token `401`.
 - Frontend route hiding provides user experience separation, but is backed by server-side authorization.
 
 ---
@@ -348,6 +352,8 @@ The platform implements a lightweight token-based authentication mechanism desig
 | `POST` | `/api/v1/player-quests` | **STAFF / ADMIN** | Accept a quest by `credentialValue` or `playerId` |
 | `GET` | `/api/v1/player-quests/player/:playerId` | Public (terminal) | Get the player's active quest |
 | `POST` | `/api/v1/player-quests/:id/claim` | **STAFF / ADMIN** | Claim a completed quest's reward |
+| `POST` | `/api/v1/player-quests/:id/confirm` | **STAFF / ADMIN** | Confirm a `staff_confirm` quest and pay its reward in one step |
+| `POST` | `/api/v1/player-quests/:id/abandon` | **STAFF / ADMIN** | Abandon an unfinished quest |
 | `POST` | `/api/v1/guild/scan` | **STAFF / ADMIN** | Guild terminal scan: player, active quest, available quests, inventory; publishes `guild.scanned` |
 | `GET` | `/api/v1/shops/:shopId` | Public | Shop catalog (items, price, required rank) |
 | `GET` | `/api/v1/admin/shops/:shopId/items` | **ADMIN only** | Every item in the shop, those off sale included, with `ownerCount` |
@@ -427,7 +433,7 @@ The platform implements a lightweight token-based authentication mechanism desig
 - App icon: guild crest logo (`public/favicon.svg`) with `any` (192 / 512) and `maskable` (512) manifest icons, plus `apple-touch-icon-180x180.png` for iOS home screens.
 
 ### Known Limitations & Scope Discipline
-- **Quest Workflow**: Acceptance, boss-defeat progress, and reward claiming are implemented through `PlayerQuest` at `/guild`. Admins manage quests at `/admin/quests`. `QuestCompletion` review is not implemented. `/user/quests` is a read-only quest list.
+- **Quest Workflow**: Acceptance, boss-defeat progress, staff confirmation, abandoning, and reward claiming are implemented through `PlayerQuest` at `/guild`. Admins manage quests at `/admin/quests`. `QuestCompletion` review is not implemented. `/user/quests` is a read-only quest list.
 - **Guild Merit Ledger**: Battle victories and quest claims write `MeritLedger` entries and increment the cached `AdventurerProfile.merit`.
 - **Levels vs Ranks**: Levels rise automatically with merit and unlock battle skills; ranks still require promotion review. Physical skill card handout is not tracked.
 - **Promotions**: Staff submit and admins or guild managers review promotions at `/guild`; admins also at `/admin/promotions`. **No automatic rank-up logic exists.** Winning the promotion exam only allows applying.

@@ -15,6 +15,7 @@ const ADMIN = 'e2e-quest-admin';
 const DRAFT = {
   title: TITLE,
   description: '測試用委託',
+  objectiveType: 'defeat_boss',
   targetId: 'boss-01',
   targetCount: 1,
   rewardGold: 70,
@@ -186,6 +187,147 @@ describe('Quest and reward admin (e2e)', () => {
     }
     await call(admin, 'put', '/quests/no-such-quest', DRAFT).expect(404);
     expect(await prisma.quest.count({ where: { title: TITLE } })).toBe(0);
+  });
+
+  describe('staff-confirmed quests', () => {
+    const NOTE = '通關密語：星星';
+    const CONFIRMED = {
+      ...DRAFT,
+      objectiveType: 'staff_confirm',
+      targetId: undefined,
+      targetCount: undefined,
+      staffNote: NOTE,
+      perPersonLimit: 1,
+    };
+    const confirm = (id: string, auth = staff) =>
+      call(auth, 'post', `/player-quests/${id}/confirm`);
+    const abandon = (id: string, auth = staff) =>
+      call(auth, 'post', `/player-quests/${id}/abandon`);
+    const scan = async () =>
+      (
+        await call(staff, 'post', '/guild/scan', {
+          credentialValue: ARIA,
+        }).expect(201)
+      ).body;
+
+    it('pays on confirmation, once, and then reaches the limit', async () => {
+      const quest = await create(CONFIRMED);
+      expect(quest).toMatchObject({
+        objectiveType: 'staff_confirm',
+        targetId: null,
+        targetCount: 1,
+        perPersonLimit: 1,
+      });
+      const held = (await accept(quest.id).expect(201)).body;
+      expect(held.staffNote).toBe(NOTE);
+
+      // Beating a boss does not finish it, and it cannot skip confirmation
+      await winBattle();
+      await call(staff, 'post', `/player-quests/${held.id}/claim`).expect(400);
+
+      const before = await prisma.adventurerProfile.findUniqueOrThrow({
+        where: { id: ariaId },
+      });
+      const results = await Promise.all(
+        Array.from({ length: 4 }, () => confirm(held.id)),
+      );
+      expect(results.map((res) => res.status).sort((a, b) => a - b)).toEqual([
+        201, 400, 400, 400,
+      ]);
+      expect(
+        results.find((res) => res.status === 201)?.body,
+      ).toMatchObject({
+        reward: { gold: 70, merit: 7 },
+        playerQuest: { status: 'claimed', progress: 1 },
+      });
+      expect(
+        await prisma.adventurerProfile.findUniqueOrThrow({
+          where: { id: ariaId },
+        }),
+      ).toMatchObject({ gold: before.gold + 70, merit: before.merit + 7 });
+      const saved = await prisma.playerQuest.findUniqueOrThrow({
+        where: { id: held.id },
+        include: { confirmer: true },
+      });
+      expect(saved.confirmer?.username).toBe('staff');
+
+      const offer = (await scan()).availableQuests.find(
+        (entry: { id: string }) => entry.id === quest.id,
+      );
+      expect(offer.limitReached).toBe(true);
+      expect((await accept(quest.id).expect(409)).body.code).toBe(
+        'QUEST_LIMIT_REACHED',
+      );
+    });
+
+    it('shows the staff note to staff and admins only', async () => {
+      const quest = await create(CONFIRMED);
+      await accept(quest.id).expect(201);
+      const emit = vi.spyOn(events, 'emitGuildScanned');
+
+      expect((await scan()).staffNote).toBe(NOTE);
+      expect(JSON.stringify(emit.mock.calls)).not.toContain(NOTE);
+      for (const path of [
+        '/quests',
+        `/quests/${quest.id}`,
+        `/player-quests/player/${ariaId}`,
+      ]) {
+        const res = await call({}, 'get', path).expect(200);
+        expect(res.text).toContain(TITLE);
+        expect(res.text).not.toContain(NOTE);
+      }
+      const list = await call(admin, 'get', '/admin/quests').expect(200);
+      expect(list.text).toContain(NOTE);
+    });
+
+    it('lets staff abandon an unfinished quest, which does not count', async () => {
+      const quest = await create(CONFIRMED);
+      const first = (await accept(quest.id).expect(201)).body;
+      const emit = vi.spyOn(events, 'emitQuestAbandoned');
+
+      await abandon(first.id).expect(201);
+      await abandon(first.id).expect(409);
+      await confirm(first.id).expect(400);
+      expect(emit).toHaveBeenCalledTimes(1);
+
+      const second = (await accept(quest.id).expect(201)).body;
+      await confirm(second.id).expect(201);
+      await abandon(second.id).expect(409);
+      await abandon('missing').expect(404);
+    });
+
+    it('keeps an achieved boss quest and never confirms one by hand', async () => {
+      const quest = await create();
+      const held = (await accept(quest.id).expect(201)).body;
+      expect(held.staffNote).toBeNull();
+      await confirm(held.id).expect(400);
+      await winBattle();
+      await abandon(held.id).expect(409);
+      await call(staff, 'post', `/player-quests/${held.id}/claim`).expect(201);
+      await accept(quest.id).expect(201); // no limit set
+    });
+
+    it('gives one quest when two counters accept at once', async () => {
+      const quest = await create(CONFIRMED);
+      const results = await Promise.all([accept(quest.id), accept(quest.id)]);
+      expect(results.map((res) => res.status).sort((a, b) => a - b)).toEqual([201, 400]);
+    });
+
+    it('is limited to staff and validates its settings', async () => {
+      await confirm('any', {}).expect(401);
+      await abandon('any', {}).expect(401);
+      for (const changes of [
+        { objectiveType: 'scripted' },
+        { objectiveType: undefined },
+        { perPersonLimit: 0 },
+        { staffNote: 'x'.repeat(301) },
+      ]) {
+        await call(admin, 'post', '/quests', {
+          ...CONFIRMED,
+          ...changes,
+        }).expect(400);
+      }
+    });
   });
 
   it('sets and clears the required rank', async () => {

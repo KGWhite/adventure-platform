@@ -659,6 +659,35 @@
   font-size: 1.3rem;
 }
 
+.quest-abandon-link {
+  align-self: center;
+  min-height: 44px;
+  padding: 0 1rem;
+  background: none;
+  border: none;
+  color: #cbd5e0;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.quest-abandon-confirm {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
+  text-align: center;
+}
+
+.quest-abandon-confirm p {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+.danger-btn {
+  background: #c53030;
+  color: #fff;
+}
+
 /* Available Quests */
 .available-quests-list {
   display: flex;
@@ -713,6 +742,26 @@
   border-radius: 4px;
   font-size: 0.75rem;
   color: #cbd5e0;
+}
+
+@media (max-width: 600px) {
+  .quest-entry-card,
+  .quest-entry-header {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .quest-entry-card {
+    gap: 1rem;
+  }
+
+  .quest-target-tag {
+    align-self: flex-start;
+  }
+
+  .quest-entry-action .action-btn {
+    width: 100%;
+  }
 }
 
 .quest-entry-desc {

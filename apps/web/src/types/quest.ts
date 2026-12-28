@@ -9,13 +9,21 @@ export interface Quest {
   name: string;
   title: string;
   description: string;
-  objectiveType: 'defeat_boss';
-  targetId: string;
+  /** staff_confirm: a staff member checks the goal at the guild counter */
+  objectiveType: 'defeat_boss' | 'staff_confirm';
+  targetId: string | null;
   targetCount: number;
   rewardGold: number;
   rewardMerit: number;
   enabled: boolean;
   requiredRank: RankSummary | null;
+  /** Times one adventurer may finish the quest; null means no limit */
+  perPersonLimit: number | null;
+}
+
+export interface QuestOffer extends Quest {
+  /** This adventurer already finished it as often as allowed */
+  limitReached: boolean;
 }
 
 export interface PlayerQuest {
@@ -32,6 +40,11 @@ export interface PlayerQuest {
   claimedAt: string | null;
 }
 
+/** Answer to accepting a quest; the note is for staff only */
+export interface AcceptedQuest extends PlayerQuest {
+  staffNote: string | null;
+}
+
 export interface GuildScanResponse {
   player: {
     id: string;
@@ -45,7 +58,9 @@ export interface GuildScanResponse {
     credentialValue?: string;
   };
   activeQuest: PlayerQuest | null;
-  availableQuests: Quest[];
+  /** How to check the active quest; never sent to displays */
+  staffNote?: string | null;
+  availableQuests: QuestOffer[];
   inventory: Inventory | null;
   promotion: PromotionStatus | null;
   rankUp: RankUp | null;
@@ -74,6 +89,12 @@ export interface QuestAcceptedData {
   playerName?: string;
   questTitle?: string;
   targetCount: number;
+}
+
+export interface QuestAbandonedData {
+  playerQuestId: string;
+  questId: string;
+  playerId: string;
 }
 
 export interface QuestRewardClaimedData {

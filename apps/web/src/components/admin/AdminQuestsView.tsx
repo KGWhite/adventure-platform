@@ -26,24 +26,30 @@ import { MAX_PAYOUT, isWholeNumber } from './payout.js';
 
 const COLUMNS = ['委託', '目標', '報酬', '階級限制', '進行中', '開放接取', ''];
 
-type AdminQuest = Quest & { activeCount: number };
+type AdminQuest = Quest & { activeCount: number; staffNote: string | null };
 
 interface QuestForm {
   title: string;
   description: string;
+  objectiveType: Quest['objectiveType'];
   targetId: string;
   targetCount: string;
+  staffNote: string;
+  perPersonLimit: string;
   rewardGold: string;
   rewardMerit: string;
   requiredRankCode: string;
   enabled: boolean;
 }
 
-const toForm = (quest: Quest): QuestForm => ({
+const toForm = (quest: AdminQuest): QuestForm => ({
   title: quest.title,
   description: quest.description,
-  targetId: quest.targetId,
+  objectiveType: quest.objectiveType,
+  targetId: quest.targetId ?? '',
   targetCount: String(quest.targetCount),
+  staffNote: quest.staffNote ?? '',
+  perPersonLimit: quest.perPersonLimit === null ? '' : String(quest.perPersonLimit),
   rewardGold: String(quest.rewardGold),
   rewardMerit: String(quest.rewardMerit),
   requiredRankCode: quest.requiredRank?.code ?? '',
@@ -55,6 +61,8 @@ const toBody = (form: QuestForm) => ({
   title: form.title.trim(),
   description: form.description.trim(),
   targetCount: Number(form.targetCount),
+  staffNote: form.staffNote.trim() || null,
+  perPersonLimit: form.perPersonLimit.trim() ? Number(form.perPersonLimit) : null,
   rewardGold: Number(form.rewardGold),
   rewardMerit: Number(form.rewardMerit),
   requiredRankCode: form.requiredRankCode || null,
@@ -63,8 +71,13 @@ const toBody = (form: QuestForm) => ({
 function validate(form: QuestForm): string | null {
   if (!form.title.trim()) return '請輸入委託名稱';
   if (!form.description.trim()) return '請輸入委託說明';
-  if (!form.targetId) return '請選擇要擊敗的 Boss';
-  if (!isWholeNumber(form.targetCount, 1, 99)) return '擊敗次數需為 1 到 99 的整數';
+  if (form.objectiveType === 'defeat_boss') {
+    if (!form.targetId) return '請選擇要擊敗的 Boss';
+    if (!isWholeNumber(form.targetCount, 1, 99)) return '擊敗次數需為 1 到 99 的整數';
+  }
+  if (form.perPersonLimit.trim() && !isWholeNumber(form.perPersonLimit, 1, 99)) {
+    return '每人完成次數需為 1 到 99 的整數，或留空表示不限';
+  }
   if (!isWholeNumber(form.rewardGold, 0, MAX_PAYOUT) || !isWholeNumber(form.rewardMerit, 0, MAX_PAYOUT)) {
     return `金幣與功績需為 0 到 ${MAX_PAYOUT} 的整數`;
   }
@@ -129,8 +142,11 @@ export function AdminQuestsView({ apiUrl, token, ranks }: AdminQuestsViewProps) 
         : {
             title: '',
             description: '',
+            objectiveType: 'staff_confirm',
             targetId: bosses[0]?.id ?? '',
             targetCount: '1',
+            staffNote: '',
+            perPersonLimit: '1',
             rewardGold: '100',
             rewardMerit: '10',
             requiredRankCode: '',
@@ -230,7 +246,11 @@ export function AdminQuestsView({ apiUrl, token, ranks }: AdminQuestsViewProps) 
                 <TableRow key={quest.id} hover sx={{ '&:last-child td': { border: 0 } }}>
                   <TableCell sx={{ fontWeight: 700 }}>{quest.title}</TableCell>
                   <TableCell>
-                    {bossName(quest.targetId)} × {quest.targetCount}
+                    {quest.objectiveType === 'staff_confirm'
+                      ? '工作人員現場確認'
+                      : `擊敗 ${bossName(quest.targetId ?? '')} × ${quest.targetCount}`}
+                    <br />
+                    {quest.perPersonLimit === null ? '不限次數' : `每人 ${quest.perPersonLimit} 次`}
                   </TableCell>
                   <TableCell>
                     {quest.rewardGold} 金幣
@@ -278,16 +298,35 @@ export function AdminQuestsView({ apiUrl, token, ranks }: AdminQuestsViewProps) 
                 minRows={2}
                 slotProps={{ htmlInput: { maxLength: 500 } }}
               />
-              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
-                <TextField {...field('targetId', '擊敗的 Boss')} select>
-                  {bosses.map((boss) => (
-                    <MenuItem key={boss.id} value={boss.id}>
-                      {boss.name}
-                    </MenuItem>
-                  ))}
-                </TextField>
-                <TextField {...field('targetCount', '擊敗次數')} slotProps={numberInput} />
-              </Stack>
+              <TextField {...field('objectiveType', '完成方式')} select>
+                <MenuItem value="staff_confirm">工作人員現場確認</MenuItem>
+                <MenuItem value="defeat_boss">擊敗 Boss（系統自動判斷）</MenuItem>
+              </TextField>
+              {form?.objectiveType === 'staff_confirm' ? (
+                <TextField
+                  {...field('staffNote', '確認方式')}
+                  multiline
+                  minRows={2}
+                  helperText="例如正確的通關密語。只有工作人員看得到，不會出現在大螢幕。"
+                  slotProps={{ htmlInput: { maxLength: 300 } }}
+                />
+              ) : (
+                <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+                  <TextField {...field('targetId', '擊敗的 Boss')} select>
+                    {bosses.map((boss) => (
+                      <MenuItem key={boss.id} value={boss.id}>
+                        {boss.name}
+                      </MenuItem>
+                    ))}
+                  </TextField>
+                  <TextField {...field('targetCount', '擊敗次數')} slotProps={numberInput} />
+                </Stack>
+              )}
+              <TextField
+                {...field('perPersonLimit', '每人可完成次數')}
+                helperText="留空表示不限次數。"
+                slotProps={numberInput}
+              />
               <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
                 <TextField {...field('rewardGold', '金幣報酬')} slotProps={numberInput} />
                 <TextField {...field('rewardMerit', '功績報酬')} slotProps={numberInput} />
