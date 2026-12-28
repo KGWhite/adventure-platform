@@ -154,7 +154,7 @@ Accounts, profiles, credentials and example prizes need `SEED_DEMO_DATA=true` an
 - **Demo Adventurers**: `username: aria` and `username: leon`, both with `password: adventurer123` (Role: `USER`)
 - **Sample Credentials**: `ADV-DEV-001-QR` (QRCODE) and `ADV-DEV-001-NFC` (NFC) for Rookie Adventurer; `cred-demo-001` (Aria) and `cred-demo-002` (Leon), both QRCODE
 - **World Boss**: `boss-01` Black Knight (HP 150)
-- **Quests**: `First Steps in the Guild` (`quest-starter-001`, 50 merit) and `Defeat the Black Knight` (`quest-defeat-black-knight`, target `boss-01`, 200 gold / 20 merit)
+- **Quests**: `公會新手報到 (First Steps in the Guild)` (`quest-starter-001`, confirmed by staff, once per adventurer, 50 merit) and `Defeat the Black Knight` (`quest-defeat-black-knight`, target `boss-01`, 200 gold / 20 merit)
 - **Reward Skeleton**: `Guild Welcome Badge` (type: `virtual_item`)
 
 ### 4. Run Development Servers

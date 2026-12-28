@@ -181,10 +181,11 @@ describe('Staff Console (e2e)', () => {
         .send({ credentialValue: 'cred-demo-002' })
         .expect(201);
 
+      const { staffNote: _note, ...publicBody } = res.body;
       const { credentialValue, ...player } = res.body.player;
       expect(credentialValue).toBeTruthy();
       expect(typed(emit, 'guild.scanned')).toEqual([
-        ['guild.scanned', 'guild-01', { ...res.body, player }],
+        ['guild.scanned', 'guild-01', { ...publicBody, player }],
       ]);
       expect(JSON.stringify(emit.mock.calls)).not.toContain(credentialValue);
       expect(res.body).toHaveProperty('availableQuests');

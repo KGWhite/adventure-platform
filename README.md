@@ -69,6 +69,12 @@ Adventure Platform (`adventure-platform`) 是一個**實體 RPG 遊戲平台／�
   - **任務管理 `/admin/quests`**：新增、編輯與開關公會委託（目標 Boss、擊敗次數、金幣與功績報酬、階級限制）；儲存後公會大螢幕的告示板立即更新。關閉接取後，已接取的冒險者仍可完成並領獎。
   - **獎勵設定 `/admin/rewards`**：設定每次擊敗 Boss 發放的金幣與功績，從下一場戰鬥開始生效。
   - **Seed 不覆蓋任務**：既有任務不再於 API 啟動時被重設。
+- **已完成：自訂任務（現場確認）**：
+  - **完成方式**：任務可設為「擊敗 Boss」（系統自動判斷）或「工作人員現場確認」，適合尋寶、解謎、拍照等活動。冒險者回公會刷卡後，工作人員按「確認完成並發放報酬」，一步完成並記錄確認人。
+  - **確認方式**：管理員可寫下如何確認（例如通關密語），只有工作人員手機與後台看得到，不會出現在公開 API 或大螢幕。
+  - **完成次數上限**：每項任務可設定每人可完成次數，留空表示不限；達到上限時回傳 `409 QUEST_LIMIT_REACHED`。
+  - **放棄任務**：工作人員可替冒險者放棄尚未完成的任務，放棄不計入完成次數。
+  - **大螢幕換頁**：委託較多時，公會大螢幕每 8 秒自動換頁。
 - **已完成：卡片網址格式**：
   - NFC 與 QR Code 內容改為一般網址：冒險者卡 `https://<網域>/c/player/<憑證>`、行動卡 `https://<網域>/c/action/<卡片值>`。iPhone 與 Android 都能開啟；手機直接開啟時只顯示卡片說明，遊戲中的掃描仍在各崗位進行。
   - 卡片只在自己的網站有效，正式與測試環境的卡片不會混用。舊的 `adventure://` 卡片仍可掃描。
@@ -187,7 +193,7 @@ Adventure Platform (`adventure-platform`) 是一個**實體 RPG 遊戲平台／�
 - **任務與獎勵設定端點**：`GET /api/v1/admin/quests`、`POST /api/v1/quests`、`PUT /api/v1/quests/:id`、`PATCH /api/v1/bosses/:id/reward` 與 `/api/v1/admin/shops/:shopId/items`（`GET`、`POST`、`PUT /:itemId`）僅限 `ADMIN`。
 - **獎品與兌換紀錄端點**：`/api/v1/admin/prizes` 與 `/api/v1/admin/prize-redemptions` 僅限 `ADMIN`；`GET /api/v1/prizes/redemptions/mine` 需登入，只回傳自己的紀錄。
 - **晉升審核端點**：`POST /api/v1/promotions` 送出申請僅限 `STAFF` 或 `ADMIN`；核准與退回（`/:id/approve`、`/:id/reject`）僅限 `ADMIN` 或 `isGuildManager` 的 `STAFF`，其他工作人員回傳 `403 GUILD_MANAGER_REQUIRED`；`GET /api/v1/promotions` 僅限 `ADMIN`，`GET /api/v1/promotions/mine` 需登入，只回傳自己的晉升進度。需要考核而未通過時回傳 `409 EXAM_REQUIRED`；免考核（`examWaiverReason`）需有審核權限。考核難度 `PATCH /api/v1/ranks/:id/exam` 僅限 `ADMIN`。
-- **世界節點寫入端點**：會改變遊戲狀態的端點僅限 `STAFF` 或 `ADMIN`（`@StaffOnly()`；未帶 Token 回傳 `401`，`USER` 回傳 `403`）：`POST /battles/scan`、`POST /battles`、`POST /battles/exam`、`POST /battles/:id/attack`、`POST /battles/:id/cards`、`POST /battles/:id/reward`、`POST /shops/:shopId/scan`、`POST /shops/:shopId/purchases`、`POST /guild/scan`、`POST /player-quests`、`POST /player-quests/:id/claim`、`POST /players/:playerId/equipment`、`DELETE /players/:playerId/equipment/:slot`、`POST /shops/:shopId/preview`、`POST /prizes/scan`、`POST /prizes/preview`、`POST /prizes/redemptions`、`PUT /stage`、`POST /stage/clear`。`POST /status/scan`、所有 `GET` 查詢端點與即時事件維持公開。
+- **世界節點寫入端點**：會改變遊戲狀態的端點僅限 `STAFF` 或 `ADMIN`（`@StaffOnly()`；未帶 Token 回傳 `401`，`USER` 回傳 `403`）：`POST /battles/scan`、`POST /battles`、`POST /battles/exam`、`POST /battles/:id/attack`、`POST /battles/:id/cards`、`POST /battles/:id/reward`、`POST /shops/:shopId/scan`、`POST /shops/:shopId/purchases`、`POST /guild/scan`、`POST /player-quests`、`POST /player-quests/:id/claim`、`POST /player-quests/:id/confirm`、`POST /player-quests/:id/abandon`、`POST /players/:playerId/equipment`、`DELETE /players/:playerId/equipment/:slot`、`POST /shops/:shopId/preview`、`POST /prizes/scan`、`POST /prizes/preview`、`POST /prizes/redemptions`、`PUT /stage`、`POST /stage/clear`。`POST /status/scan`、所有 `GET` 查詢端點與即時事件維持公開。
 - **請求驗證**：API 啟用全域 `ValidationPipe`（`whitelist` + `forbidNonWhitelisted` + `transform`），所有 Request Body DTO 以 `class-validator` 宣告規則；缺漏必填欄位或夾帶未宣告欄位一律回傳 `400 Bad Request`。
 - **前端路由守衛**：
   - 未登入使用者訪問 `/user`、`/admin`、`/staff`、`/guild` 或 `/actor/*` 自動跳轉至 `/login`；工作人員頁面會帶上 `?next=`，登入後回到原頁。
@@ -315,7 +321,7 @@ Phase 4 完成了核心遊戲領域模型的資料庫與領域骨架。其後的
 
 | 實體模型 | 欄位與概念 | 設計原則與 MVP 約束 |
 | :--- | :--- | :--- |
-| **`Quest`** | `id`, `title`, `description`, `objectiveType`, `targetId`, `targetCount`, `rewardGold`, `rewardMerit`, `requiredRankId`, `meritReward`（舊欄位）, `enabled` | 宣告式任務定義（目前僅 `defeat_boss`）。不建立複雜任務類型、遞迴、前置依賴、計時器、地圖或多人協同行為。 |
+| **`Quest`** | `id`, `title`, `description`, `objectiveType`, `targetId`, `targetCount`, `staffNote`, `perPersonLimit`, `rewardGold`, `rewardMerit`, `requiredRankId`, `meritReward`（舊欄位）, `enabled` | 宣告式任務定義（`defeat_boss` 或 `staff_confirm`）。不建立複雜任務類型、遞迴、前置依賴、計時器、地圖或多人協同行為。 |
 | **`QuestCompletion`** | `id`, `questId`, `adventurerId`, `status`, `completedAt`, `approvedAt`, `approvedBy` | 任務完成紀錄與審核狀態（`PENDING` / `APPROVED` / `REJECTED`），為管理員審核流程預留；目前的 Guild 任務流程改用 `PlayerQuest`，未寫入此表。 |
 | **`MeritLedger`** | `id`, `adventurerId`, `amount`, `reason`, `sourceType`, `sourceId`, `createdAt` | **功績帳本模式**：每筆功績變動都寫入不可變帳本以供追溯與稽核；`AdventurerProfile.merit` 是同一交易內同步遞增的餘額快取，不是唯一資料來源。目前寫入來源為 `BATTLE_VICTORY` 與 `QUEST_REWARD`。 |
 | **`PromotionRequest`** | `id`, `adventurerId`, `fromRankId`, `toRankId`, `status`, `requestedBy`, `reviewedBy`, `reviewedAt`, `reviewNote`, `celebratedAt`, `examWaiverReason` | **嚴格禁止自動升階**：功績累積達標僅代表「具備晉升資格」，必須經由申請並由公會管理員審查核准後方能升階。 |
@@ -567,6 +573,7 @@ Host Network (Debian 13)
 | **Quests API** | [https://localhost/api/v1/quests](https://localhost/api/v1/quests) | 查詢公會可用任務清單；`POST /quests`、`PUT /quests/:id` 新增與編輯、`GET /admin/quests` 查詢全部任務（僅限 ADMIN） |
 | **PlayerQuests API** | `POST https://localhost/api/v1/player-quests` | 接取任務（綁定冒險者憑證與任務）。本列起至 Battles API 的寫入端點僅限 STAFF、ADMIN |
 | **Claim Reward API** | `POST https://localhost/api/v1/player-quests/:id/claim` | 領取任務達成報酬（原子寫入 Gold / Merit） |
+| **Confirm / Abandon Quest API** | `POST https://localhost/api/v1/player-quests/:id/confirm`、`/abandon` | 現場確認完成並發放報酬；放棄尚未完成的任務 |
 | **Guild Scan API** | `POST https://localhost/api/v1/guild/scan` | 公會終端掃描冒險者憑證，回傳角色狀態、任務與晉升進度 |
 | **Shops API** | `POST https://localhost/api/v1/shops/:shopId/scan`、`/purchases`、`/preview` | 商店掃卡（可購清單與鎖定原因）、購買交易與同步選中商品到大螢幕；`GET /shops/:shopId` 取得商品目錄；`/admin/shops/:shopId/items` 查詢全部商品、新增與編輯（僅限 ADMIN） |
 | **Inventory API** | `GET https://localhost/api/v1/players/:playerId/inventory` | 冒險者背包與裝備；`POST /players/:playerId/equipment` 裝備、`DELETE /players/:playerId/equipment/:slot` 卸下 |
@@ -609,7 +616,7 @@ PWA 功能（Web App Manifest 安裝、Service Worker 快取）嚴格要求在�
 - **（測試）憑證**：`ADV-DEV-001-QR` (`QRCODE`) 與 `ADV-DEV-001-NFC` (`NFC`) 屬於 Rookie Adventurer；`cred-demo-001` 屬於 Aria、`cred-demo-002` 屬於 Leon（皆為 `QRCODE`）。
 - **（測試）獎品**：冒險貼紙（150 金幣）、公會徽章（400 金幣）、小龍玩偶（900 金幣）。
 - **世界 Boss**：`boss-01` Black Knight（HP 150，勝利獎勵 120 Gold / 10 功績）。
-- **任務**：`First Steps in the Guild`（`quest-starter-001`，50 功績）與 `討伐黑騎士 (Defeat the Black Knight)`（`quest-defeat-black-knight`，目標 `boss-01`，報酬 200 Gold / 20 功績）。
+- **任務**：`公會新手報到 (First Steps in the Guild)`（`quest-starter-001`，現場確認，每人 1 次，50 功績）與 `討伐黑騎士 (Defeat the Black Knight)`（`quest-defeat-black-knight`，目標 `boss-01`，報酬 200 Gold / 20 功績）。
 - **初始獎勵骨架**：`Guild Welcome Badge`（`virtual_item` 類型，演示擴充點）。
 
 > ⚠️ 上述帳號與憑證僅供本地開發與測試使用。

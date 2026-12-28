@@ -71,8 +71,11 @@ async function main() {
     update: {},
     create: {
       id: 'quest-starter-001',
-      title: 'First Steps in the Guild',
-      description: 'Register at the guild counter and verify your adventurer credential.',
+      title: '公會新手報到 (First Steps in the Guild)',
+      description: '到公會櫃檯出示冒險者卡，完成報到。',
+      objectiveType: 'staff_confirm',
+      staffNote: '冒險者已拿到自己的冒險者卡，並能說出自己的稱號。',
+      perPersonLimit: 1,
       requiredRankId: rankF.id,
       meritReward: 50,
       rewardMerit: 50,

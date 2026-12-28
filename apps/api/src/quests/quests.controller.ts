@@ -8,6 +8,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { Role } from '@prisma/client';
+import { CurrentUser, type RequestUser } from '../auth/decorators/current-user.decorator.js';
 import { Roles } from '../auth/decorators/roles.decorator.js';
 import { StaffOnly } from '../auth/decorators/staff-only.decorator.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
@@ -53,6 +54,20 @@ export class QuestsController {
   @Post('player-quests/:id/claim')
   async claimReward(@Param('id') id: string) {
     return this.questsService.claimReward(id);
+  }
+
+  /** Confirms a staff_confirm quest on site and pays its reward. */
+  @StaffOnly()
+  @Post('player-quests/:id/confirm')
+  async confirmQuest(@Param('id') id: string, @CurrentUser() operator: RequestUser) {
+    return this.questsService.confirmQuest(id, operator.id);
+  }
+
+  /** Drops an unfinished quest, so the adventurer can accept another one. */
+  @StaffOnly()
+  @Post('player-quests/:id/abandon')
+  async abandonQuest(@Param('id') id: string) {
+    return this.questsService.abandonQuest(id);
   }
 
   // 6. Guild Terminal Scan (Card scan -> Player + Active Quest + Available Quests)

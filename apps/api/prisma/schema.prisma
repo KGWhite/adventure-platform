@@ -35,6 +35,7 @@ enum PlayerQuestStatus {
   ACCEPTED
   COMPLETED
   CLAIMED
+  ABANDONED
 }
 
 enum ItemType {
@@ -60,6 +61,7 @@ model User {
   updatedAt         DateTime           @updatedAt
   adventurerProfile AdventurerProfile?
   questApprovals    QuestCompletion[]  @relation("QuestApprover")
+  questConfirms     PlayerQuest[]      @relation("QuestConfirmer")
   promotionReviews  PromotionRequest[] @relation("PromotionReviewer")
   promotionSubmits  PromotionRequest[] @relation("PromotionRequester")
   prizeHandovers    PrizeRedemption[]  @relation("PrizeRedeemer")
@@ -137,9 +139,14 @@ model Quest {
   id             String            @id @default(cuid())
   title          String
   description    String
+  // defeat_boss, or staff_confirm for a goal a staff member checks on site
   objectiveType  String            @default("defeat_boss")
   targetId       String?
   targetCount    Int               @default(1)
+  // How staff check a staff_confirm quest; never sent to public endpoints
+  staffNote      String?
+  // Times one adventurer may finish the quest; null means no limit
+  perPersonLimit Int?
   rewardGold     Int               @default(0)
   rewardMerit    Int               @default(0)
   requiredRankId String?
@@ -164,10 +171,12 @@ model PlayerQuest {
   acceptedAt  DateTime          @default(now())
   completedAt DateTime?
   claimedAt   DateTime?
+  confirmedBy String?
   createdAt   DateTime          @default(now())
   updatedAt   DateTime          @updatedAt
   player      AdventurerProfile @relation(fields: [playerId], references: [id], onDelete: Cascade)
   quest       Quest             @relation(fields: [questId], references: [id], onDelete: Cascade)
+  confirmer   User?             @relation("QuestConfirmer", fields: [confirmedBy], references: [id], onDelete: SetNull)
 
   @@map("player_quests")
 }

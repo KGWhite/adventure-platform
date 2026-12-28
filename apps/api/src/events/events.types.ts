@@ -13,6 +13,7 @@ export type GameEventType =
   | 'quest.progress_updated'
   | 'quest.completed'
   | 'quest.reward_claimed'
+  | 'quest.abandoned'
   | 'quests.changed'
   | 'shops.changed'
   | 'leaderboard.changed'
@@ -151,6 +152,12 @@ export interface QuestRewardClaimedData {
   playerId: string;
   rewardGold: number;
   rewardMerit: number;
+}
+
+export interface QuestAbandonedData {
+  playerQuestId: string;
+  questId: string;
+  playerId: string;
 }
 
 export interface ShopPurchaseCompletedData {

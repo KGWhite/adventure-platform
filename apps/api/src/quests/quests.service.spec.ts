@@ -29,6 +29,7 @@ describe('QuestsService (Guild + Quest Vertical Slice)', () => {
       create: vi.fn(async ({ data }: any) => {
         rows.set(data.id, { completedAt: null, claimedAt: null, ...data });
       }),
+      groupBy: vi.fn().mockResolvedValue([]),
       update: vi.fn(async ({ where, data }: any) => {
         rows.set(where.id, { ...rows.get(where.id), ...data });
       }),
@@ -53,12 +54,15 @@ describe('QuestsService (Guild + Quest Vertical Slice)', () => {
         },
         {
           provide: InventoryService,
-          useValue: { getInventory: vi.fn().mockRejectedValue(new Error('no inventory')) },
+          useValue: {
+            getInventory: vi.fn().mockRejectedValue(new Error('no inventory')),
+            lockPlayer: vi.fn(),
+          },
         },
         {
           provide: PrismaService,
           useValue: {
-            $transaction: vi.fn().mockImplementation(async (cb: any) => cb({})),
+            $transaction: vi.fn().mockImplementation(async (cb: any) => cb(prisma)),
             quest: {
               findMany: vi.fn().mockRejectedValue(new Error('offline')),
               findUnique: vi.fn().mockRejectedValue(new Error('offline')),

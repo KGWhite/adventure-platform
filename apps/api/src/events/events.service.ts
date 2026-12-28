@@ -14,6 +14,7 @@ import type {
   GameEventType,
   PlayerScannedData,
   PrizePreviewedData,
+  QuestAbandonedData,
   QuestAcceptedData,
   QuestCompletedData,
   QuestProgressUpdatedData,
@@ -129,6 +130,10 @@ export class EventsService {
 
   emitQuestRewardClaimed(displayId: string, data: QuestRewardClaimedData) {
     return this.emit('quest.reward_claimed', displayId, data);
+  }
+
+  emitQuestAbandoned(displayId: string, data: QuestAbandonedData) {
+    return this.emit('quest.abandoned', displayId, data);
   }
 
   emitShopPurchaseCompleted(displayId: string, data: ShopPurchaseCompletedData) {

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useGameEvents } from '../../hooks/useGameEvents.js';
+import { useRotatingPage } from '../../hooks/useRotatingPage.js';
 import type { GameEvent } from '../../types/battle.js';
 import type { AdventurerLevelUpData } from '../../types/progression.js';
 import type { AdventurerRankUpData } from '../../types/promotion.js';
@@ -7,6 +8,7 @@ import type {
   GuildScanResponse,
   PlayerQuest,
   Quest,
+  QuestAbandonedData,
   QuestAcceptedData,
   QuestRewardClaimedData,
 } from '../../types/quest.js';
@@ -14,6 +16,7 @@ import type { EquipmentChangedData, EquipmentSlot } from '../../types/shop.js';
 import { sfx } from '../../utils/audioEffects.js';
 import { promotionStep } from '../../utils/promotionStep.js';
 import { SLOT_LABELS, itemIcon, itemStatText } from '../../utils/itemIcons.js';
+import { questTarget } from '../../utils/questTarget.js';
 import { rankLabel, requiredRankLabel } from '../../utils/rankLabel.js';
 import { drawCastle, drawHero } from '../pixel/art.js';
 import { PixelBar } from '../pixel/PixelBar.js';
@@ -25,6 +28,9 @@ type DisplayState = 'IDLE' | 'COUNTER' | 'ACCEPTED' | 'REWARD' | 'LEVEL_UP' | 'R
 
 const IDLE_AFTER_MS = 60_000;
 const SHOWCASE_MS = 6_000;
+// What fits on a 16:9 screen
+const BOARD_PAGE_SIZE = 6;
+const OFFERS_PAGE_SIZE = 4;
 const SLOTS: EquipmentSlot[] = ['WEAPON', 'ARMOR'];
 
 interface QuestProgressData {
@@ -32,10 +38,6 @@ interface QuestProgressData {
   playerId: string;
   progress: number;
   targetCount: number;
-}
-
-function questTarget(quest: Quest) {
-  return `擊敗 ${quest.targetId === 'boss-01' ? '黑騎士' : quest.targetId} × ${quest.targetCount}`;
 }
 
 function Rewards({
@@ -225,6 +227,15 @@ export function GuildDisplayView({ nodeId }: { nodeId?: string } = {}) {
         break;
       }
 
+      case 'quest.abandoned': {
+        const data = event.data as QuestAbandonedData;
+        updateView(data.playerId, (current) =>
+          current.activeQuest?.id === data.playerQuestId ? { ...current, activeQuest: null } : current,
+        );
+        scheduleIdle();
+        break;
+      }
+
       case 'quest.reward_claimed': {
         const data = event.data as QuestRewardClaimedData;
         updateView(data.playerId, (current) => ({
@@ -308,6 +319,12 @@ export function GuildDisplayView({ nodeId }: { nodeId?: string } = {}) {
 
   const adventurer = view?.player;
   const activeQuest = view?.activeQuest ?? null;
+  const board = useRotatingPage(quests, BOARD_PAGE_SIZE);
+  // Finished quests go last
+  const offers = useRotatingPage(
+    [...(view?.availableQuests ?? [])].sort((a, b) => Number(a.limitReached) - Number(b.limitReached)),
+    OFFERS_PAGE_SIZE,
+  );
   const nextRank = view?.promotion?.nextRank ?? null;
   const step = view?.promotion && adventurer ? promotionStep(view.promotion, adventurer.merit) : null;
 
@@ -317,7 +334,11 @@ export function GuildDisplayView({ nodeId }: { nodeId?: string } = {}) {
   return (
     <PixelScreen
       title={TITLES[displayState]}
-      hint={displayState === 'IDLE' ? '想接委託，請把冒險者卡交給公會櫃檯。' : null}
+      hint={
+        displayState === 'IDLE'
+          ? `想接委託，請把冒險者卡交給公會櫃檯。${board.pageLabel ?? ''}`
+          : null
+      }
       connected={connected}
       audio={{ enabled: audioEnabled, onToggle: () => setAudioEnabled(!audioEnabled) }}
       draw={(g, { width, ground }) => {
@@ -328,7 +349,7 @@ export function GuildDisplayView({ nodeId }: { nodeId?: string } = {}) {
       {displayState === 'IDLE' && (
         <div className="guild-board">
           {quests.length === 0 && <p className="pixel-window">目前沒有招募中的委託</p>}
-          {quests.map((quest) => (
+          {board.pageItems.map((quest) => (
             <section key={quest.id} className="pixel-window px-stack">
               <h2 className="px-gold">{quest.title}</h2>
               <p className="px-6">{quest.description}</p>
@@ -407,15 +428,19 @@ export function GuildDisplayView({ nodeId }: { nodeId?: string } = {}) {
               {activeQuest.status !== 'claimed' && (
                 <>
                   {activeQuest.quest && <p>目標：{questTarget(activeQuest.quest)}</p>}
-                  <div>
-                    <div className="px-row apart">
-                      <span>進度</span>
-                      <span>
-                        {activeQuest.progress} / {activeQuest.targetCount}
-                      </span>
+                  {activeQuest.quest?.objectiveType === 'staff_confirm' ? (
+                    <p>{activeQuest.quest.description}</p>
+                  ) : (
+                    <div>
+                      <div className="px-row apart">
+                        <span>進度</span>
+                        <span>
+                          {activeQuest.progress} / {activeQuest.targetCount}
+                        </span>
+                      </div>
+                      <PixelBar value={activeQuest.progress} max={activeQuest.targetCount} />
                     </div>
-                    <PixelBar value={activeQuest.progress} max={activeQuest.targetCount} />
-                  </div>
+                  )}
                   <Rewards
                     gold={activeQuest.quest?.rewardGold ?? 0}
                     merit={activeQuest.quest?.rewardMerit ?? 0}
@@ -426,13 +451,16 @@ export function GuildDisplayView({ nodeId }: { nodeId?: string } = {}) {
             </section>
           ) : (
             <section className="pixel-window px-stack">
-              <h2 className="px-gold">可以接的委託</h2>
+              <div className="px-row apart">
+                <h2 className="px-gold">可以接的委託</h2>
+                {offers.pageLabel && <span className="px-6 px-soft">{offers.pageLabel}</span>}
+              </div>
               {view.availableQuests.length === 0 && <p>目前沒有招募中的委託</p>}
-              {view.availableQuests.map((quest) => (
+              {offers.pageItems.map((quest) => (
                 <div key={quest.id} className="guild-quest">
                   <p>{quest.title}</p>
                   <p className="px-6 px-soft">
-                    目標：{questTarget(quest)}
+                    {quest.limitReached ? '你已經完成了' : `目標：${questTarget(quest)}`}
                     {quest.requiredRank &&
                       quest.requiredRank.order > (view.promotion?.rank.order ?? 0) &&
                       `，${requiredRankLabel(quest.requiredRank)}`}

@@ -3,10 +3,17 @@ import { useGameEvents } from '../../hooks/useGameEvents.js';
 import { useNfcScanner } from '../../hooks/useNfcScanner.js';
 import { useQrScanner } from '../../hooks/useQrScanner.js';
 import type { GameEvent } from '../../types/battle.js';
-import type { ClaimRewardResponse, GuildScanResponse, PlayerQuest, Quest } from '../../types/quest.js';
+import type {
+  AcceptedQuest,
+  ClaimRewardResponse,
+  GuildScanResponse,
+  PlayerQuest,
+  QuestOffer,
+} from '../../types/quest.js';
 import type { PromotionResult, PromotionStatus } from '../../types/promotion.js';
 import type { Inventory } from '../../types/shop.js';
 import { apiFetch } from '../../utils/apiFetch.js';
+import { questTarget } from '../../utils/questTarget.js';
 import { playScanFeedback } from '../../utils/scanFeedback.js';
 import { identityCardProblem, parseScanPayload } from '../../utils/scanPayload.js';
 import { stationErrorMessage } from '../../utils/stationError.js';
@@ -33,7 +40,9 @@ export function GuildCounter({ active = true }: { active?: boolean } = {}) {
 
   const [playerData, setPlayerData] = useState<GuildScanResponse['player'] | null>(null);
   const [activeQuest, setActiveQuest] = useState<PlayerQuest | null>(null);
-  const [availableQuests, setAvailableQuests] = useState<Quest[]>([]);
+  const [staffNote, setStaffNote] = useState<string | null>(null);
+  const [confirmingAbandon, setConfirmingAbandon] = useState<boolean>(false);
+  const [availableQuests, setAvailableQuests] = useState<QuestOffer[]>([]);
   const [inventory, setInventory] = useState<Inventory | null>(null);
   const [promotion, setPromotion] = useState<PromotionStatus | null>(null);
   const [claimCelebration, setClaimCelebration] = useState<boolean>(false);
@@ -65,6 +74,8 @@ export function GuildCounter({ active = true }: { active?: boolean } = {}) {
       const data: GuildScanResponse = await res.json();
       setPlayerData(data.player);
       setActiveQuest(data.activeQuest);
+      setStaffNote(data.staffNote ?? null);
+      setConfirmingAbandon(false);
       setAvailableQuests(data.availableQuests);
       setInventory(data.inventory);
       setPromotion(data.promotion);
@@ -148,9 +159,15 @@ export function GuildCounter({ active = true }: { active?: boolean } = {}) {
         throw new Error(errData.message || `接取任務失敗 (${res.status})`);
       }
 
-      const acceptedPq: PlayerQuest = await res.json();
+      const acceptedPq: AcceptedQuest = await res.json();
       setActiveQuest(acceptedPq);
-      setSuccessNotice(`✅ 成功接取任務「${acceptedPq.quest?.title || '討伐任務'}」！請前往 Boss 房間進行挑戰。`);
+      setStaffNote(acceptedPq.staffNote);
+      setConfirmingAbandon(false);
+      const nextStep =
+        acceptedPq.quest?.objectiveType === 'staff_confirm'
+          ? '完成後請回公會櫃檯確認。'
+          : '請前往 Boss 房間進行挑戰。';
+      setSuccessNotice(`✅ 成功接取任務「${acceptedPq.quest?.title || '討伐任務'}」！${nextStep}`);
     } catch (err: any) {
       setErrorMsg(err.message || '接取任務時發生錯誤。');
     } finally {
@@ -158,14 +175,35 @@ export function GuildCounter({ active = true }: { active?: boolean } = {}) {
     }
   };
 
-  // Claim Reward
-  const handleClaimReward = async (playerQuestId: string) => {
+  // Drop an unfinished quest, then show what else can be accepted
+  const handleAbandonQuest = async (playerQuestId: string) => {
     setIsLoading(true);
     setErrorMsg(null);
     setSuccessNotice(null);
 
     try {
-      const res = await apiFetch(`/api/v1/player-quests/${playerQuestId}/claim`, {
+      const res = await apiFetch(`/api/v1/player-quests/${playerQuestId}/abandon`, { method: 'POST' });
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.message || `放棄任務失敗 (${res.status})`);
+      }
+      await scanGuildTerminal(playerData?.credentialValue);
+      setSuccessNotice('已放棄這項委託，可以改接其他委託。');
+    } catch (err: any) {
+      setErrorMsg(err.message || '放棄任務時發生錯誤。');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  // Pay the reward: claim an achieved quest, or confirm one checked on site
+  const handleClaimReward = async (playerQuestId: string, action: 'claim' | 'confirm' = 'claim') => {
+    setIsLoading(true);
+    setErrorMsg(null);
+    setSuccessNotice(null);
+
+    try {
+      const res = await apiFetch(`/api/v1/player-quests/${playerQuestId}/${action}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
       });
@@ -218,6 +256,8 @@ export function GuildCounter({ active = true }: { active?: boolean } = {}) {
     }).catch(() => {});
     setPlayerData(null);
     setActiveQuest(null);
+    setStaffNote(null);
+    setConfirmingAbandon(false);
     setInventory(null);
     setPromotion(null);
     setErrorMsg(null);
@@ -225,6 +265,8 @@ export function GuildCounter({ active = true }: { active?: boolean } = {}) {
     setClaimCelebration(false);
     stopCamera();
   };
+
+  const needsConfirm = activeQuest?.quest?.objectiveType === 'staff_confirm';
 
   return (
     <>
@@ -501,22 +543,24 @@ export function GuildCounter({ active = true }: { active?: boolean } = {}) {
                       '前往 Boss 之間，擊敗作惡多端的黑騎士，證明冒險者的實力。'}
                   </p>
 
-                  <div className="progress-meter">
-                    <div className="meter-label">
-                      <span>討伐進度 (Defeat Count)</span>
-                      <span>
-                        {activeQuest.progress} / {activeQuest.targetCount}
-                      </span>
+                  {!needsConfirm && (
+                    <div className="progress-meter">
+                      <div className="meter-label">
+                        <span>討伐進度 (Defeat Count)</span>
+                        <span>
+                          {activeQuest.progress} / {activeQuest.targetCount}
+                        </span>
+                      </div>
+                      <div className="meter-bar-bg">
+                        <div
+                          className="meter-bar-fill"
+                          style={{
+                            width: `${Math.min(100, (activeQuest.progress / activeQuest.targetCount) * 100)}%`,
+                          }}
+                        />
+                      </div>
                     </div>
-                    <div className="meter-bar-bg">
-                      <div
-                        className="meter-bar-fill"
-                        style={{
-                          width: `${Math.min(100, (activeQuest.progress / activeQuest.targetCount) * 100)}%`,
-                        }}
-                      />
-                    </div>
-                  </div>
+                  )}
 
                   <div className="reward-preview-card">
                     <span className="preview-label">達成預計獎勵：</span>
@@ -531,22 +575,66 @@ export function GuildCounter({ active = true }: { active?: boolean } = {}) {
                   </div>
 
                   <div className="quest-guidance-callout">
-                    <div className="callout-icon">📍</div>
+                    <div className="callout-icon">{needsConfirm ? '🔎' : '📍'}</div>
                     <div>
-                      <strong>下一步行動：</strong>
+                      <strong>{needsConfirm ? '確認方式（只有工作人員看得到）：' : '下一步行動：'}</strong>
                       <p>
-                        持卡前往 Boss 戰鬥區域。Boss 操偶師（/actor/boss）掃描卡片進入戰鬥並擊敗黑騎士後，伺服器將自動認證討伐進度！
+                        {needsConfirm
+                          ? staffNote || '請依委託說明，當面確認冒險者已經完成。'
+                          : '持卡前往 Boss 戰鬥區域。Boss 操偶師（/actor/boss）掃描卡片進入戰鬥並擊敗黑騎士後，伺服器將自動認證討伐進度！'}
                       </p>
                     </div>
                   </div>
 
-                  <button
-                    type="button"
-                    className="action-btn outline-btn"
-                    onClick={() => scanGuildTerminal(playerData.credentialValue)}
-                  >
-                    🔄 檢查最新討伐進度
-                  </button>
+                  {needsConfirm ? (
+                    <button
+                      type="button"
+                      className="action-btn claim-btn"
+                      disabled={isLoading}
+                      onClick={() => handleClaimReward(activeQuest.id, 'confirm')}
+                    >
+                      {isLoading ? '處理中...' : '✅ 確認完成並發放報酬'}
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="action-btn outline-btn"
+                      onClick={() => scanGuildTerminal(playerData.credentialValue)}
+                    >
+                      🔄 檢查最新討伐進度
+                    </button>
+                  )}
+
+                  {confirmingAbandon ? (
+                    <div className="quest-abandon-confirm">
+                      <p>確定放棄這項委託？目前的進度會歸零。</p>
+                      <button
+                        type="button"
+                        className="action-btn outline-btn"
+                        disabled={isLoading}
+                        onClick={() => setConfirmingAbandon(false)}
+                      >
+                        繼續委託
+                      </button>
+                      <button
+                        type="button"
+                        className="action-btn danger-btn"
+                        disabled={isLoading}
+                        onClick={() => handleAbandonQuest(activeQuest.id)}
+                      >
+                        確定放棄
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      className="quest-abandon-link"
+                      disabled={isLoading}
+                      onClick={() => setConfirmingAbandon(true)}
+                    >
+                      放棄這項委託
+                    </button>
+                  )}
                 </div>
               )}
 
@@ -593,7 +681,7 @@ export function GuildCounter({ active = true }: { active?: boolean } = {}) {
                             <div className="quest-entry-header">
                               <h4 className="quest-entry-title">{quest.title}</h4>
                               <span className="quest-target-tag">
-                                目標：擊敗 {quest.targetId === 'boss-01' ? '黑騎士' : quest.targetId} × {quest.targetCount}
+                                目標：{questTarget(quest)}
                               </span>
                             </div>
                             <p className="quest-entry-desc">{quest.description}</p>
@@ -606,10 +694,14 @@ export function GuildCounter({ active = true }: { active?: boolean } = {}) {
                             <button
                               type="button"
                               className="action-btn gold-btn"
-                              disabled={isLoading || rankLocked}
+                              disabled={isLoading || rankLocked || quest.limitReached}
                               onClick={() => handleAcceptQuest(quest.id)}
                             >
-                              {rankLocked ? `🔒 需要 ${quest.requiredRank?.name}` : '接取任務 ➔'}
+                              {quest.limitReached
+                                ? '✅ 已完成'
+                                : rankLocked
+                                  ? `🔒 需要 ${quest.requiredRank?.name}`
+                                  : '接取任務 ➔'}
                             </button>
                           </div>
                         </div>

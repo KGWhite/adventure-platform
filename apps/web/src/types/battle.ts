@@ -141,6 +141,7 @@ export type GameEventType =
   | 'quest.progress_updated'
   | 'quest.completed'
   | 'quest.reward_claimed'
+  | 'quest.abandoned'
   | 'quests.changed'
   | 'shops.changed'
   | 'leaderboard.changed'
