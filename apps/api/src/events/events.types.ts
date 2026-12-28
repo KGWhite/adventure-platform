@@ -1,3 +1,4 @@
+import type { BattleExam } from '../battles/battles.types.js';
 import type { PromotionStatus, RankUpData } from '../promotions/promotions.types.js';
 
 export type GameEventType =
@@ -71,6 +72,7 @@ export interface BattleStartedData {
     hp: number;
     maxHp: number;
   };
+  exam: BattleExam | null;
 }
 
 export interface BattleAttackData {
@@ -87,6 +89,7 @@ export interface BattleDamageData {
   playerMaxHp: number;
   bossHp: number;
   bossMaxHp: number;
+  exam: BattleExam | null;
 }
 
 export interface BattleVictoryData {
@@ -95,6 +98,7 @@ export interface BattleVictoryData {
   playerName: string;
   bossId: string;
   bossName: string;
+  exam: BattleExam | null;
 }
 
 export interface BattleDefeatData {
@@ -103,6 +107,7 @@ export interface BattleDefeatData {
   playerName: string;
   bossId: string;
   bossName: string;
+  exam: BattleExam | null;
 }
 
 export interface RewardReceivedData {

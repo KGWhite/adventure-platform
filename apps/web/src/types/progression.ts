@@ -1,3 +1,4 @@
+import type { PromotionStatus } from './promotion.js';
 import type { Equipment } from './shop.js';
 
 export type SkillCardHint = 'STRIKE' | 'FIRE' | 'WATER' | 'WIND' | 'ELEMENT';
@@ -39,6 +40,7 @@ export interface StatusScanResponse {
   level: LevelProgress;
   skills: StatusSkill[];
   equipment: Equipment;
+  promotion: PromotionStatus | null;
   leveledUpSinceLastSeen: boolean;
 }
 

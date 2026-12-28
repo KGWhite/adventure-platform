@@ -74,12 +74,17 @@ model Rank {
   name               String
   order              Int                 @unique
   promotionThreshold Int
+  // Battle to win before applying for this rank
+  examRequired       Boolean             @default(true)
+  examHp             Int                 @default(300)
+  examTurnLimit      Int                 @default(8)
   createdAt          DateTime            @default(now())
   updatedAt          DateTime            @updatedAt
   adventurerProfiles AdventurerProfile[]
   quests             Quest[]
   promotionsFrom     PromotionRequest[]  @relation("PromotionFrom")
   promotionsTo       PromotionRequest[]  @relation("PromotionTo")
+  examPasses         PromotionExamPass[]
   shopItems          ShopItem[]
   prizes             Prize[]
 
@@ -87,24 +92,25 @@ model Rank {
 }
 
 model AdventurerProfile {
-  id                 String             @id @default(cuid())
-  userId             String             @unique
+  id                 String              @id @default(cuid())
+  userId             String              @unique
   displayName        String
   currentRankId      String
-  level              Int                @default(1)
-  lastSeenLevel      Int                @default(1)
-  hp                 Int                @default(100)
-  maxHp              Int                @default(100)
-  gold               Int                @default(0)
-  merit              Int                @default(0)
-  createdAt          DateTime           @default(now())
-  updatedAt          DateTime           @updatedAt
-  user               User               @relation(fields: [userId], references: [id], onDelete: Cascade)
-  currentRank        Rank               @relation(fields: [currentRankId], references: [id])
+  level              Int                 @default(1)
+  lastSeenLevel      Int                 @default(1)
+  hp                 Int                 @default(100)
+  maxHp              Int                 @default(100)
+  gold               Int                 @default(0)
+  merit              Int                 @default(0)
+  createdAt          DateTime            @default(now())
+  updatedAt          DateTime            @updatedAt
+  user               User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  currentRank        Rank                @relation(fields: [currentRankId], references: [id])
   credentials        Credential[]
   questCompletions   QuestCompletion[]
   meritLedgerEntries MeritLedger[]
   promotionRequests  PromotionRequest[]
+  examPasses         PromotionExamPass[]
   battles            Battle[]
   playerQuests       PlayerQuest[]
   playerItems        PlayerItem[]
@@ -195,24 +201,39 @@ model MeritLedger {
 }
 
 model PromotionRequest {
-  id           String                 @id @default(cuid())
-  adventurerId String
-  fromRankId   String
-  toRankId     String
-  status       PromotionRequestStatus @default(PENDING)
-  requestedBy  String?
-  reviewedBy   String?
-  reviewedAt   DateTime?
-  reviewNote   String?
-  celebratedAt DateTime?
-  createdAt    DateTime               @default(now())
-  adventurer   AdventurerProfile      @relation(fields: [adventurerId], references: [id], onDelete: Cascade)
-  fromRank     Rank                   @relation("PromotionFrom", fields: [fromRankId], references: [id])
-  toRank       Rank                   @relation("PromotionTo", fields: [toRankId], references: [id])
-  requester    User?                  @relation("PromotionRequester", fields: [requestedBy], references: [id])
-  reviewer     User?                  @relation("PromotionReviewer", fields: [reviewedBy], references: [id])
+  id               String                 @id @default(cuid())
+  adventurerId     String
+  fromRankId       String
+  toRankId         String
+  status           PromotionRequestStatus @default(PENDING)
+  requestedBy      String?
+  reviewedBy       String?
+  reviewedAt       DateTime?
+  reviewNote       String?
+  celebratedAt     DateTime?
+  // Set when a guild manager let the adventurer skip the exam
+  examWaiverReason String?
+  createdAt        DateTime               @default(now())
+  adventurer       AdventurerProfile      @relation(fields: [adventurerId], references: [id], onDelete: Cascade)
+  fromRank         Rank                   @relation("PromotionFrom", fields: [fromRankId], references: [id])
+  toRank           Rank                   @relation("PromotionTo", fields: [toRankId], references: [id])
+  requester        User?                  @relation("PromotionRequester", fields: [requestedBy], references: [id])
+  reviewer         User?                  @relation("PromotionReviewer", fields: [reviewedBy], references: [id])
 
   @@map("promotion_requests")
+}
+
+model PromotionExamPass {
+  id           String            @id @default(cuid())
+  adventurerId String
+  rankId       String
+  turnsUsed    Int
+  passedAt     DateTime          @default(now())
+  adventurer   AdventurerProfile @relation(fields: [adventurerId], references: [id], onDelete: Cascade)
+  rank         Rank              @relation(fields: [rankId], references: [id])
+
+  @@unique([adventurerId, rankId])
+  @@map("promotion_exam_passes")
 }
 
 model Reward {

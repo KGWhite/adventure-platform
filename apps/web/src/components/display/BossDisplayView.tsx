@@ -3,6 +3,7 @@ import { useGameEvents } from '../../hooks/useGameEvents.js';
 import { useLevelGuide } from '../../hooks/useLevelGuide.js';
 import type {
   ActionCardKind,
+  BattleExam,
   BattleReward,
   CardScannedData,
   GameEvent,
@@ -13,7 +14,7 @@ import type { AdventurerLevelUpData } from '../../types/progression.js';
 import { sfx } from '../../utils/audioEffects.js';
 import { SKILL_CARD_ICONS } from '../../utils/skillCards.js';
 import { rankLabel } from '../../utils/rankLabel.js';
-import { drawHero, drawKnight } from '../pixel/art.js';
+import { drawExaminer, drawHero, drawKnight } from '../pixel/art.js';
 import { PixelBar } from '../pixel/PixelBar.js';
 import { PixelIcon } from '../pixel/PixelIcon.js';
 import { PixelScreen } from '../pixel/PixelScreen.js';
@@ -64,6 +65,8 @@ interface BattleDisplayData {
   lastPlayerDamage: number | null;
   lastBossDamage: number | null;
   turnCount: number;
+  /** Set when this is a promotion exam */
+  exam: BattleExam | null;
 }
 
 // nodeId is set when the follow-mode /display shows this screen
@@ -102,8 +105,14 @@ export function BossDisplayView({ nodeId }: { nodeId?: string } = {}) {
     setTimeout(() => setIsShaking(false), 500);
   };
 
-  const startResetTimer = (seconds = 8) => {
+  // Also when a new challenger or a rematch comes before the countdown ends
+  const stopResetTimer = () => {
     if (resetTimerRef.current) clearInterval(resetTimerRef.current);
+    setResetCountdown(null);
+  };
+
+  const startResetTimer = (seconds = 8) => {
+    stopResetTimer();
     setResetCountdown(seconds);
 
     let remaining = seconds;
@@ -147,20 +156,27 @@ export function BossDisplayView({ nodeId }: { nodeId?: string } = {}) {
 
   const resetToIdle = () => {
     clearCards();
-    if (resetTimerRef.current) clearInterval(resetTimerRef.current);
+    stopResetTimer();
     setDisplayState('IDLE');
     setChallenger(null);
     setBattleData(null);
     setRewards(null);
     setLevelUp(null);
-    setResetCountdown(null);
     setFeedMessages([]);
   };
+
+  const exam = battleData?.exam ?? null;
+  const examRank = exam && rankLabel(exam.rank.name);
+  const bossName = NAMES[battleData?.bossName ?? ''] ?? battleData?.bossName ?? '黑騎士';
 
   const handleGameEvent = (event: GameEvent) => {
     switch (event.type) {
       case 'player.scanned': {
         const p = event.data.player;
+        stopResetTimer();
+        setBattleData(null);
+        setRewards(null);
+        setLevelUp(null);
         setChallenger(p);
         setDisplayState('SCANNED');
         addFeed(`${p.name} 走進了 Boss 之間`);
@@ -170,6 +186,7 @@ export function BossDisplayView({ nodeId }: { nodeId?: string } = {}) {
 
       case 'battle.started': {
         const d = event.data;
+        stopResetTimer();
         setBattleData({
           battleId: d.battleId,
           playerName: d.player.name,
@@ -181,6 +198,7 @@ export function BossDisplayView({ nodeId }: { nodeId?: string } = {}) {
           lastPlayerDamage: null,
           lastBossDamage: null,
           turnCount: 0,
+          exam: d.exam,
         });
         setDisplayState('BATTLE');
         addFeed(`${NAMES[d.boss.name] ?? d.boss.name}出現了！`);
@@ -208,6 +226,7 @@ export function BossDisplayView({ nodeId }: { nodeId?: string } = {}) {
             lastPlayerDamage: dmg.playerDamageDealt,
             lastBossDamage: dmg.bossDamageDealt,
             turnCount: prev.turnCount + 1,
+            exam: dmg.exam,
           };
         });
 
@@ -215,7 +234,7 @@ export function BossDisplayView({ nodeId }: { nodeId?: string } = {}) {
           addFeed(`${battleData?.playerName || '冒險者'}的攻擊！造成 ${dmg.playerDamageDealt} 點傷害`);
         }
         if (dmg.bossDamageDealt > 0) {
-          addFeed(`黑騎士反擊！造成 ${dmg.bossDamageDealt} 點傷害`);
+          addFeed(`${bossName}反擊！造成 ${dmg.bossDamageDealt} 點傷害`);
         }
         break;
       }
@@ -253,7 +272,7 @@ export function BossDisplayView({ nodeId }: { nodeId?: string } = {}) {
       case 'battle.victory': {
         clearCards();
         setDisplayState('VICTORY');
-        addFeed('黑騎士被打倒了！');
+        addFeed(`${bossName}被打倒了！`);
         if (audioEnabled) sfx.playVictory();
         startResetTimer(9);
         break;
@@ -305,6 +324,17 @@ export function BossDisplayView({ nodeId }: { nodeId?: string } = {}) {
   const isBattle = displayState === 'BATTLE' && battleData !== null;
   const outcome = displayState === 'VICTORY' || displayState === 'DEFEAT';
 
+  const outOfTurns = exam?.turnsLeft === 0 && (battleData?.playerHp ?? 0) > 0;
+  const title = !exam
+    ? TITLES[displayState]
+    : displayState === 'VICTORY'
+      ? '考核通過！'
+      : displayState === 'DEFEAT'
+        ? '再挑戰一次！'
+        : displayState === 'BATTLE'
+          ? `${examRank}考核`
+          : TITLES[displayState];
+
   const hint =
     outcome && resetCountdown !== null
       ? `${resetCountdown} 秒後開放下一位挑戰者`
@@ -316,7 +346,7 @@ export function BossDisplayView({ nodeId }: { nodeId?: string } = {}) {
 
   return (
     <PixelScreen
-      title={TITLES[displayState]}
+      title={title}
       hint={<span aria-live="polite">{hint}</span>}
       connected={connected}
       audio={{ enabled: audioEnabled, onToggle: () => setAudioEnabled(!audioEnabled) }}
@@ -329,10 +359,14 @@ export function BossDisplayView({ nodeId }: { nodeId?: string } = {}) {
         if (displayState === 'SCANNED') drawHero(g, side, ground, heroRank, 0, 4);
         if (isBattle) {
           drawHero(g, left, ground, heroRank, 0, 5);
-          drawKnight(g, width - left, ground, 5);
+          if (exam) drawExaminer(g, width - left, ground, exam.rank.code, 5);
+          else drawKnight(g, width - left, ground, 5);
         }
         if (displayState === 'VICTORY') drawHero(g, side, ground, heroRank, 0, 4);
-        if (displayState === 'DEFEAT') drawKnight(g, side, ground, 4);
+        if (displayState === 'DEFEAT') {
+          if (exam) drawExaminer(g, side, ground, exam.rank.code, 4);
+          else drawKnight(g, side, ground, 4);
+        }
       }}
     >
       {displayState === 'IDLE' && (
@@ -396,7 +430,7 @@ export function BossDisplayView({ nodeId }: { nodeId?: string } = {}) {
               </p>
             </section>
             <section className="pixel-window">
-              <p>{NAMES[battleData.bossName] ?? battleData.bossName}</p>
+              <p>{bossName}</p>
               <PixelBar value={battleData.bossHp} max={battleData.bossMaxHp} tone="life" />
               <p>
                 HP {Math.max(0, battleData.bossHp)} / {battleData.bossMaxHp}
@@ -416,7 +450,7 @@ export function BossDisplayView({ nodeId }: { nodeId?: string } = {}) {
           )}
 
           <div className="boss-cards">
-            <p>第 {battleData.turnCount} 回合</p>
+            <p>{exam ? `剩下 ${exam.turnsLeft} 回合` : `第 ${battleData.turnCount} 回合`}</p>
             <div className="px-value">
               {[0, 1].map((index) => {
                 const card = cardSlot[index];
@@ -473,7 +507,15 @@ export function BossDisplayView({ nodeId }: { nodeId?: string } = {}) {
         </div>
       )}
 
-      {displayState === 'VICTORY' && (
+      {displayState === 'VICTORY' && exam && battleData && (
+        <div className="pixel-window px-moment">
+          <p className="px-12">{battleData.playerName}</p>
+          <p className="px-12 px-gold">通過 {examRank}晉升考核！</p>
+          <p>請到公會櫃檯申請晉升。</p>
+        </div>
+      )}
+
+      {displayState === 'VICTORY' && !exam && (
         <div className="pixel-window px-moment">
           <p className="px-12">黑騎士被打倒了！</p>
           {rewards ? (
@@ -498,8 +540,12 @@ export function BossDisplayView({ nodeId }: { nodeId?: string } = {}) {
 
       {displayState === 'DEFEAT' && (
         <div className="pixel-window px-moment">
-          <p className="px-12">黑騎士還站著</p>
-          <p>你很勇敢！先去治療或換好裝備，再來挑戰一次。</p>
+          <p className="px-12">{outOfTurns ? '回合用完了' : `${bossName}還站著`}</p>
+          <p>
+            {exam
+              ? '你很勇敢！可以馬上再挑戰，也可以先買裝備、練習組合技。'
+              : '你很勇敢！先去治療或換好裝備，再來挑戰一次。'}
+          </p>
         </div>
       )}
     </PixelScreen>

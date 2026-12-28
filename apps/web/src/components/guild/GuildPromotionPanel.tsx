@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useAuth } from '../../context/AuthContext.js';
 import type { PromotionResult, PromotionStatus } from '../../types/promotion.js';
+import { promotionStep } from '../../utils/promotionStep.js';
 import { apiFetch } from '../../utils/apiFetch.js';
 
 interface GuildPromotionPanelProps {
@@ -24,9 +25,12 @@ export function GuildPromotionPanel({
   const [isBusy, setIsBusy] = useState(false);
   const [rejecting, setRejecting] = useState(false);
   const [note, setNote] = useState('');
+  const [waiving, setWaiving] = useState(false);
+  const [waiverReason, setWaiverReason] = useState('');
 
   const canApprove = user?.role === 'ADMIN' || (user?.role === 'STAFF' && user.isGuildManager === true);
-  const { nextRank, pendingRequest } = promotion;
+  const { nextRank, pendingRequest, exam } = promotion;
+  const step = promotionStep(promotion, merit);
 
   const send = async (path: string, body: object, notice: (result: PromotionResult) => string) => {
     setIsBusy(true);
@@ -44,6 +48,8 @@ export function GuildPromotionPanel({
       const result: PromotionResult = await res.json();
       setRejecting(false);
       setNote('');
+      setWaiving(false);
+      setWaiverReason('');
       onResult(result, notice(result));
     } catch (err) {
       onError(err instanceof Error ? err.message : '晉升處理失敗，請重試。');
@@ -56,6 +62,12 @@ export function GuildPromotionPanel({
   const submit = () => send('', { adventurerId }, () => '📨 已送出晉升申請，等待公會管理員審核。');
   const promoteNow = () =>
     send('', { adventurerId, approve: true, displayId: 'guild-01' }, promotedNotice);
+  const promoteWithoutExam = () =>
+    send(
+      '',
+      { adventurerId, approve: true, displayId: 'guild-01', examWaiverReason: waiverReason.trim() },
+      promotedNotice,
+    );
   const approve = (id: string) => send(`/${id}/approve`, { displayId: 'guild-01' }, promotedNotice);
   const reject = (id: string) => send(`/${id}/reject`, { note }, () => '已退回晉升申請，階級維持不變。');
 
@@ -137,6 +149,48 @@ export function GuildPromotionPanel({
                   className="action-btn outline-btn"
                   disabled={isBusy}
                   onClick={() => setRejecting(false)}
+                >
+                  取消
+                </button>
+              </div>
+            </>
+          )}
+        </>
+      ) : step === 'TAKE_EXAM' ? (
+        <>
+          <p className="promotion-hint">
+            功績已達標。請先到 Boss 站挑戰晉升考核，{exam?.turnLimit} 回合內擊敗考核官，通過後再回來刷卡。
+          </p>
+          {canApprove && !waiving && (
+            <button type="button" className="action-btn outline-btn" onClick={() => setWaiving(true)}>
+              免考核晉升
+            </button>
+          )}
+          {canApprove && waiving && (
+            <>
+              <input
+                type="text"
+                className="guild-text-input"
+                aria-label="免考核原因"
+                placeholder="免考核原因（必填）"
+                maxLength={200}
+                value={waiverReason}
+                onChange={(e) => setWaiverReason(e.target.value)}
+              />
+              <div className="promotion-actions">
+                <button
+                  type="button"
+                  className="action-btn gold-btn"
+                  disabled={isBusy || !waiverReason.trim()}
+                  onClick={promoteWithoutExam}
+                >
+                  確認晉升 {nextRank.name}
+                </button>
+                <button
+                  type="button"
+                  className="action-btn outline-btn"
+                  disabled={isBusy}
+                  onClick={() => setWaiving(false)}
                 >
                   取消
                 </button>

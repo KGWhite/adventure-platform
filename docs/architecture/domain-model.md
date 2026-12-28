@@ -70,6 +70,7 @@ Represents adventurer rank progression.
 - `name`: Display name (e.g., "Rank F", "Rank S")
 - `order`: Numeric sort order (1 for F, 7 for S)
 - `promotionThreshold`: Merit threshold required for promotion eligibility
+- `examRequired`, `examHp`, `examTurnLimit`: Promotion exam to win before applying for this rank (default: required, 8 turns); edited at `/admin/ranks` and never reset by the seed
 - **Design Principle**: Rank behavior and progression rules are strictly **database-driven** rather than hard-coded in application logic. This ensures future game templates can configure custom rank tiers without code modifications.
 
 ### AdventurerProfile (`adventurer_profiles` table)
@@ -167,8 +168,15 @@ Explicit record capturing an adventurer's request to advance to a higher rank.
 - `reviewNote`: Optional reason given on rejection
 - `celebratedAt`: When the ceremony played on the guild screen; `null` on an approved request means it plays at the adventurer's next guild scan
 - `createdAt`: Submission timestamp
+- `examWaiverReason`: Why a guild manager let the adventurer skip the exam (optional)
 - **Design Principle (No Automatic Rank-Up)**: Reaching a merit threshold does **not** automatically mutate the adventurer's rank. It establishes *eligibility*, which leads to a `PromotionRequest` subject to review.
 - **Rules**: One rank at a time; merit is not deducted; at most one `PENDING` request per adventurer (partial unique index, defined only in the migration SQL). Approval checks in one transaction that the request is still pending and that the rank and merit still qualify.
+
+### PromotionExamPass (`promotion_exam_passes` table)
+- `id`: CUID primary key
+- `adventurerId`, `rankId`: Unique together; the rank the pass allows applying for
+- `turnsUsed`, `passedAt`
+- **Promotion Exam**: A battle against the guild examiner with the normal combat rules, plus a turn limit: every attack or cast skill is a turn, a fizzled combo is not. It is lost at 0 HP or when the turns run out, can be retried at once and pays no gold, merit or quest progress. Only the pass is stored; a running exam lives in API memory, like any battle. Requests already pending are reviewed without an exam.
 
 ### Reward (`rewards` table)
 Extensible reward catalog skeleton.
@@ -323,6 +331,7 @@ The platform implements a lightweight token-based authentication mechanism desig
 | `GET` | `/api/v1/users/:id` | **ADMIN only** | Get a sanitized user by ID |
 | `GET` | `/api/v1/ranks` | Public | List all ranks sorted by order |
 | `GET` | `/api/v1/ranks/:id` | Public | Get rank details |
+| `PATCH` | `/api/v1/ranks/:id/exam` | **ADMIN only** | Set the promotion exam (`examRequired`, `examHp`, `examTurnLimit`) from the next exam on |
 | `GET` | `/api/v1/adventurers` | **STAFF / ADMIN** | List adventurers (with rank, sanitized user, credentials) |
 | `POST` | `/api/v1/adventurers` | **ADMIN only** | Create an adventurer profile for an existing user |
 | `POST` | `/api/v1/adventurers/register` | **ADMIN only** | Create the user, the profile and the first card from a `displayName` (optional `rankId`) |
@@ -354,9 +363,10 @@ The platform implements a lightweight token-based authentication mechanism desig
 | `GET` | `/api/v1/bosses/:id` | Public | Get boss details |
 | `POST` | `/api/v1/battles/scan` | **STAFF / ADMIN** | Resolve a player and announce the scan to a display |
 | `POST` | `/api/v1/battles` | **STAFF / ADMIN** | Start a battle |
+| `POST` | `/api/v1/battles/exam` | **STAFF / ADMIN** | Start the exam for the adventurer's next rank (`409` `MERIT_TOO_LOW`, `EXAM_NOT_REQUIRED`, `EXAM_PASSED`, `PROMOTION_PENDING`, `MAX_RANK`) |
 | `POST` | `/api/v1/battles/:id/attack` | **STAFF / ADMIN** | Resolve one attack turn |
 | `POST` | `/api/v1/battles/:id/cards` | **STAFF / ADMIN** | Play an action card (`charged` / `cast` / `fizzled` / `cooldown`) |
-| `POST` | `/api/v1/battles/:id/reward` | **STAFF / ADMIN** | Retry a victory payout that could not be saved (`503` while it still fails) |
+| `POST` | `/api/v1/battles/:id/reward` | **STAFF / ADMIN** | Retry a victory payout or exam pass that could not be saved (`503` while it still fails) |
 | `GET` | `/api/v1/action-cards` | Public | List enabled action cards |
 | `GET` | `/api/v1/status/levels` | Public | Level merit thresholds and skills with their unlock level (idle status and boss screens) |
 | `POST` | `/api/v1/status/scan` | Public (terminal) | `/status` kiosk and status station scan: level progress, learned / locked skills, NEW flags; marks the level as seen and publishes `status.viewed` |
@@ -376,6 +386,7 @@ The platform implements a lightweight token-based authentication mechanism desig
 | `PUT` | `/api/v1/stage` | **STAFF / ADMIN** | Switch station (`guild-01`, `shop-01`, `boss-01`, `status-01`, `leaderboard-01`, `prize-01` or `null`); broadcasts `stage.changed` |
 | `POST` | `/api/v1/stage/clear` | **STAFF / ADMIN** | Return one station's big screen to idle (`station.cleared`); does not change the current station |
 | `GET` | `/api/v1/battles/:id` | Public (terminal) | Get battle state |
+| `GET` | `/api/v1/promotions/mine` | Authenticated | The caller's own promotion and exam status |
 | `GET` | `/api/v1/events/stream` | Public | SSE event stream (WebSocket at `/ws`) |
 | `GET` | `/api/v1/events/status` | Public | Realtime gateway status |
 
@@ -419,7 +430,7 @@ The platform implements a lightweight token-based authentication mechanism desig
 - **Quest Workflow**: Acceptance, boss-defeat progress, and reward claiming are implemented through `PlayerQuest` at `/guild`. Admins manage quests at `/admin/quests`. `QuestCompletion` review is not implemented. `/user/quests` is a read-only quest list.
 - **Guild Merit Ledger**: Battle victories and quest claims write `MeritLedger` entries and increment the cached `AdventurerProfile.merit`.
 - **Levels vs Ranks**: Levels rise automatically with merit and unlock battle skills; ranks still require promotion review. Physical skill card handout is not tracked.
-- **Promotions**: Staff submit and admins or guild managers review promotions at `/guild`; admins also at `/admin/promotions`. **No automatic rank-up logic exists.** There is no promotion boss battle yet.
+- **Promotions**: Staff submit and admins or guild managers review promotions at `/guild`; admins also at `/admin/promotions`. **No automatic rank-up logic exists.** Winning the promotion exam only allows applying.
 - **Rewards**: `Reward` model exists as an extensible schema skeleton; reward fulfillment, physical dispenser triggers, and animation playback are deliberately not implemented in this phase.
 - **Shop & Equipment**: One shop (`shop-01`) sells weapons and armor; equipping happens at purchase time or at `/guild`. Selling back, consumables, stock limits, quest-unlocked items and admin item management are not implemented. Battle reward items (e.g. `Black Knight Medal`) are not added to the inventory.
 - **Hardware Integration**: QR Codes are scanned with the device camera in the browser (`/guild`, `/actor/boss`, `/actor/shop/:shopId`) or entered manually. `/actor/boss` card mode can also read NFC tags through Web NFC (Chrome on Android only). No RFID readers, USB / Bluetooth NFC readers or native drivers exist yet.

@@ -104,6 +104,13 @@ export function drawKnight(g: Draw, centerX: number, y: number, scale = HERO_SCA
   drawFigure(g, KNIGHT, colors, centerX, y, scale);
 }
 
+/** The guild examiner standing on y, in silver armour and the colour of the rank. */
+export function drawExaminer(g: Draw, centerX: number, y: number, rankCode: string, scale = HERO_SCALE) {
+  const outfit = OUTFITS[rankCode] ?? OUTFITS.F;
+  const colors = { k: '#c3c8d6', g: outfit, r: outfit, y: '#2a1c1c', m: '#ffd23e' };
+  drawFigure(g, KNIGHT, colors, centerX, y, scale);
+}
+
 /** A 66 x 70 castle standing on y. */
 export function drawCastle(g: Draw, x: number, y: number) {
   const part = (color: string, a: number, b: number, w: number, h: number) =>

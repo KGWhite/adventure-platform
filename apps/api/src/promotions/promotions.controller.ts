@@ -37,6 +37,13 @@ export class PromotionsController {
     return this.promotionsService.list(query.status);
   }
 
+  /** The signed-in adventurer's own progress */
+  @Get('mine')
+  @UseGuards(JwtAuthGuard)
+  async mine(@CurrentUser() user: RequestUser) {
+    return this.promotionsService.getOwnStatus(user.id);
+  }
+
   @StaffOnly()
   @Post()
   async submit(

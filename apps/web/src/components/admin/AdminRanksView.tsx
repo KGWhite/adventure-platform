@@ -1,4 +1,6 @@
+import { useState } from 'react';
 import Box from '@mui/material/Box';
+import Button from '@mui/material/Button';
 import Paper from '@mui/material/Paper';
 import Table from '@mui/material/Table';
 import TableBody from '@mui/material/TableBody';
@@ -11,12 +13,17 @@ import Alert from '@mui/material/Alert';
 import type { Rank } from '../../types/auth.js';
 import { RankBadge } from '../adventurer/RankBadge.js';
 import { PageHeader, EmptyState } from '../common/index.js';
+import { RankExamDialog } from './RankExamDialog.js';
 
 export interface AdminRanksViewProps {
   ranks: Rank[];
+  apiUrl: string;
+  token: string | null;
+  onChanged: () => void;
 }
 
-export function AdminRanksView({ ranks }: AdminRanksViewProps) {
+export function AdminRanksView({ ranks, apiUrl, token, onChanged }: AdminRanksViewProps) {
+  const [editing, setEditing] = useState<Rank | null>(null);
   const sortedRanks = [...ranks].sort((a, b) => a.order - b.order);
 
   return (
@@ -27,7 +34,7 @@ export function AdminRanksView({ ranks }: AdminRanksViewProps) {
       />
 
       <Alert severity="info" sx={{ mb: 3, borderRadius: 2 }}>
-        公會階級定義由系統資料庫統一維護。階級順位 (Order) 與晉升所需功績門檻直接決定冒險者在儀表板所見之晉升進度。
+        公會階級定義由系統資料庫統一維護。階級順位 (Order) 與晉升所需功績門檻直接決定冒險者在儀表板所見之晉升進度。晉升考核的難度可在這裡調整。
       </Alert>
 
       {sortedRanks.length === 0 ? (
@@ -53,7 +60,7 @@ export function AdminRanksView({ ranks }: AdminRanksViewProps) {
                 <TableCell sx={{ fontWeight: 700, color: 'text.secondary', fontSize: '0.95rem' }}>階級代碼</TableCell>
                 <TableCell sx={{ fontWeight: 700, color: 'text.secondary', fontSize: '0.95rem' }}>階級名稱</TableCell>
                 <TableCell sx={{ fontWeight: 700, color: 'text.secondary', fontSize: '0.95rem' }}>晉升所需功績門檻 (Merit Threshold)</TableCell>
-                <TableCell sx={{ fontWeight: 700, color: 'text.secondary', fontSize: '0.95rem' }}>建立時間</TableCell>
+                <TableCell sx={{ fontWeight: 700, color: 'text.secondary', fontSize: '0.95rem' }}>晉升考核</TableCell>
               </TableRow>
             </TableHead>
             <TableBody>
@@ -92,16 +99,35 @@ export function AdminRanksView({ ranks }: AdminRanksViewProps) {
                   </TableCell>
 
                   <TableCell>
-                    <Typography variant="body2" sx={{ color: 'text.secondary', fontSize: '0.9rem' }}>
-                      {/* Read only from DB */}
-                      系統內建
-                    </Typography>
+                    {r === sortedRanks[0] ? (
+                      '—'
+                    ) : (
+                      <>
+                        {r.examRequired ? `HP ${r.examHp}，${r.examTurnLimit} 回合` : '不需要考核'}
+                        <Button size="small" sx={{ ml: 1 }} onClick={() => setEditing(r)}>
+                          調整
+                        </Button>
+                      </>
+                    )}
                   </TableCell>
                 </TableRow>
               ))}
             </TableBody>
           </Table>
         </TableContainer>
+      )}
+
+      {editing && (
+        <RankExamDialog
+          rank={editing}
+          apiUrl={apiUrl}
+          token={token}
+          onClose={() => setEditing(null)}
+          onSaved={() => {
+            setEditing(null);
+            onChanged();
+          }}
+        />
       )}
     </Box>
   );

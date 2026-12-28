@@ -9,6 +9,7 @@ import { EventsService } from '../events/events.service.js';
 import { InventoryService } from '../inventory/inventory.service.js';
 import { requireDatabase } from '../prisma/database-errors.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { PromotionsService } from '../promotions/promotions.service.js';
 import {
   LEVEL_MERIT_THRESHOLDS,
   type LevelUp,
@@ -29,6 +30,7 @@ export class ProgressionService {
     private readonly prisma: PrismaService,
     private readonly inventoryService: InventoryService,
     private readonly eventsService: EventsService,
+    private readonly promotionsService: PromotionsService,
   ) {}
 
   /**
@@ -144,6 +146,7 @@ export class ProgressionService {
           isNew: skill.requiredLevel > lastSeenLevel && skill.requiredLevel <= level,
         })),
         equipment: inventory.equipment,
+        promotion: await this.promotionsService.getStatus(player.id),
         leveledUpSinceLastSeen: level > lastSeenLevel,
       };
 

@@ -12,6 +12,7 @@ import type {
 } from '../../types/quest.js';
 import type { EquipmentChangedData, EquipmentSlot } from '../../types/shop.js';
 import { sfx } from '../../utils/audioEffects.js';
+import { promotionStep } from '../../utils/promotionStep.js';
 import { SLOT_LABELS, itemIcon, itemStatText } from '../../utils/itemIcons.js';
 import { rankLabel, requiredRankLabel } from '../../utils/rankLabel.js';
 import { drawCastle, drawHero } from '../pixel/art.js';
@@ -308,6 +309,7 @@ export function GuildDisplayView({ nodeId }: { nodeId?: string } = {}) {
   const adventurer = view?.player;
   const activeQuest = view?.activeQuest ?? null;
   const nextRank = view?.promotion?.nextRank ?? null;
+  const step = view?.promotion && adventurer ? promotionStep(view.promotion, adventurer.merit) : null;
 
   const rankCode = (view?.promotion?.rank.code ?? adventurer?.rank ?? 'F').replace(/^Rank /, '');
   const isMoment = !['IDLE', 'COUNTER'].includes(displayState);
@@ -360,9 +362,11 @@ export function GuildDisplayView({ nodeId }: { nodeId?: string } = {}) {
             <Rewards gold={adventurer.gold} merit={adventurer.merit} showNoGold />
             {nextRank && (
               <p>
-                {adventurer.merit >= nextRank.promotionThreshold
-                  ? `可以晉升 ${rankLabel(nextRank.name)}了！`
-                  : `再 ${nextRank.promotionThreshold - adventurer.merit} 功績升 ${rankLabel(nextRank.name)}`}
+                {step === 'EARN_MERIT'
+                  ? `再 ${nextRank.promotionThreshold - adventurer.merit} 功績升 ${rankLabel(nextRank.name)}`
+                  : step === 'TAKE_EXAM'
+                    ? `可以挑戰 ${rankLabel(nextRank.name)}晉升考核了！`
+                    : `可以晉升 ${rankLabel(nextRank.name)}了！`}
               </p>
             )}
             {view.inventory && (

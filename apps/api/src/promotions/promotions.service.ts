@@ -19,6 +19,7 @@ import {
 } from '../prisma/database-errors.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type {
+  PromotionExam,
   PromotionResult,
   PromotionStatus,
   RankSummary,
@@ -56,15 +57,28 @@ export class PromotionsService {
 
   /** null when the adventurer is not in the database. */
   async getStatus(adventurerId: string): Promise<PromotionStatus | null> {
+    return this.findStatus({ id: adventurerId });
+  }
+
+  async getOwnStatus(userId: string): Promise<PromotionStatus> {
+    const status = await this.findStatus({ userId });
+    if (!status) throw new NotFoundException('Adventurer not found');
+    return status;
+  }
+
+  private findStatus(
+    where: Prisma.AdventurerProfileWhereUniqueInput,
+  ): Promise<PromotionStatus | null> {
     return requireDatabase(async () => {
       const profile = await this.prisma.adventurerProfile.findUnique({
-        where: { id: adventurerId },
+        where,
         include: {
           currentRank: true,
           promotionRequests: {
             where: { status: 'PENDING' },
             include: { requester: { select: { username: true } } },
           },
+          examPasses: { select: { rankId: true } },
         },
       });
       if (!profile) return null;
@@ -80,6 +94,14 @@ export class PromotionsService {
           ...toRankSummary(nextRank),
           promotionThreshold: nextRank.promotionThreshold,
         },
+        exam: nextRank && {
+          required: nextRank.examRequired,
+          passed: profile.examPasses.some(
+            (pass) => pass.rankId === nextRank.id,
+          ),
+          hp: nextRank.examHp,
+          turnLimit: nextRank.examTurnLimit,
+        },
         pendingRequest: pending
           ? {
               id: pending.id,
@@ -89,6 +111,53 @@ export class PromotionsService {
           : null,
       };
     });
+  }
+
+  /** The exam the adventurer may take now; refuses when there is none. */
+  async findExam(adventurerId: string): Promise<PromotionExam> {
+    return requireDatabase(async () => {
+      const profile = await this.prisma.adventurerProfile.findUnique({
+        where: { id: adventurerId },
+        include: {
+          currentRank: true,
+          examPasses: true,
+          promotionRequests: { where: { status: 'PENDING' } },
+        },
+      });
+      if (!profile) throw new NotFoundException('Adventurer not found');
+
+      const rank = await this.findEligibleRank(this.prisma, profile);
+      if (!rank.examRequired) {
+        throw conflict('EXAM_NOT_REQUIRED', `晉升 ${rank.name} 不需要考核。`);
+      }
+      if (profile.promotionRequests.length > 0) {
+        throw conflict('PROMOTION_PENDING', '這位冒險者已有待審的晉升申請。');
+      }
+      if (profile.examPasses.some((pass) => pass.rankId === rank.id)) {
+        throw conflict('EXAM_PASSED', '已經通過考核，請到公會櫃台申請晉升。');
+      }
+      return {
+        rankId: rank.id,
+        rank: toRankSummary(rank),
+        hp: rank.examHp,
+        turnLimit: rank.examTurnLimit,
+      };
+    });
+  }
+
+  /** Safe to repeat; the first pass is kept. */
+  async recordExamPass(
+    adventurerId: string,
+    rankId: string,
+    turnsUsed: number,
+  ): Promise<void> {
+    await requireDatabase(() =>
+      this.prisma.promotionExamPass.upsert({
+        where: { adventurerId_rankId: { adventurerId, rankId } },
+        update: {},
+        create: { adventurerId, rankId, turnsUsed },
+      }),
+    );
   }
 
   async submit(
@@ -101,18 +170,23 @@ export class PromotionsService {
       this.prisma.$transaction(async (tx) => {
         const profile = await tx.adventurerProfile.findUnique({
           where: { id: dto.adventurerId },
-          include: { currentRank: true },
+          include: { currentRank: true, examPasses: true },
         });
         if (!profile) throw new NotFoundException('Adventurer not found');
 
-        const nextRank = await this.findNextRank(tx, profile.currentRank);
-        if (!nextRank) throw conflict('MAX_RANK', '已經是最高階級。');
-        if (profile.merit < nextRank.promotionThreshold) {
+        const nextRank = await this.findEligibleRank(tx, profile);
+        const needsExam =
+          nextRank.examRequired &&
+          !profile.examPasses.some((pass) => pass.rankId === nextRank.id);
+        const examWaiverReason =
+          (needsExam && dto.examWaiverReason?.trim()) || null;
+        if (needsExam && !examWaiverReason) {
           throw conflict(
-            'MERIT_TOO_LOW',
-            `晉升 ${nextRank.name} 需要 ${nextRank.promotionThreshold} 功績，目前為 ${profile.merit}。`,
+            'EXAM_REQUIRED',
+            `晉升 ${nextRank.name} 前，需要先通過晉升考核。`,
           );
         }
+        if (examWaiverReason) this.assertCanApprove(operator);
 
         const request = await tx.promotionRequest.create({
           data: {
@@ -120,6 +194,7 @@ export class PromotionsService {
             fromRankId: profile.currentRankId,
             toRankId: nextRank.id,
             requestedBy: operator.id,
+            examWaiverReason,
           },
         });
         return dto.approve
@@ -191,6 +266,7 @@ export class PromotionsService {
       requestedBy: request.requester?.username ?? null,
       reviewedBy: request.reviewer?.username ?? null,
       reviewNote: request.reviewNote,
+      examWaiverReason: request.examWaiverReason,
       createdAt: request.createdAt.toISOString(),
       reviewedAt: request.reviewedAt?.toISOString() ?? null,
     }));
@@ -251,6 +327,22 @@ export class PromotionsService {
       where: { order: { gt: rank.order } },
       orderBy: { order: 'asc' },
     });
+  }
+
+  /** The next rank, once the adventurer has enough merit for it. */
+  private async findEligibleRank(
+    client: Prisma.TransactionClient,
+    profile: { currentRank: Rank; merit: number },
+  ): Promise<Rank> {
+    const nextRank = await this.findNextRank(client, profile.currentRank);
+    if (!nextRank) throw conflict('MAX_RANK', '已經是最高階級。');
+    if (profile.merit < nextRank.promotionThreshold) {
+      throw conflict(
+        'MERIT_TOO_LOW',
+        `晉升 ${nextRank.name} 需要 ${nextRank.promotionThreshold} 功績，目前為 ${profile.merit}。`,
+      );
+    }
+    return nextRank;
   }
 
   /** Closes a pending request. Of several concurrent reviews only one succeeds. */

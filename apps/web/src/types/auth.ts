@@ -8,6 +8,9 @@ export interface Rank {
   name: string;
   order: number;
   promotionThreshold: number;
+  examRequired: boolean;
+  examHp: number;
+  examTurnLimit: number;
 }
 
 export interface Credential {

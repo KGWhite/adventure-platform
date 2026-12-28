@@ -2,7 +2,7 @@ import { Body, Controller, Get, HttpCode, Param, Post } from '@nestjs/common';
 import { IsNotEmpty, IsOptional, IsString } from 'class-validator';
 import { StaffOnly } from '../auth/decorators/staff-only.decorator.js';
 import { BattlesService } from './battles.service.js';
-import type { CreateBattleInput, ScanPlayerInput } from './battles.types.js';
+import type { CreateBattleInput, ScanPlayerInput, StartExamInput } from './battles.types.js';
 
 class CreateBattleDto implements CreateBattleInput {
   @IsString()
@@ -19,6 +19,16 @@ class CreateBattleDto implements CreateBattleInput {
 }
 
 class ScanPlayerDto implements ScanPlayerInput {
+  @IsString()
+  @IsNotEmpty()
+  credentialValue!: string;
+
+  @IsOptional()
+  @IsString()
+  displayId?: string;
+}
+
+class StartExamDto implements StartExamInput {
   @IsString()
   @IsNotEmpty()
   credentialValue!: string;
@@ -50,6 +60,13 @@ export class BattlesController {
     return this.battlesService.createBattle(dto);
   }
 
+  /** Starts the exam for the adventurer's next rank */
+  @StaffOnly()
+  @Post('exam')
+  async startExam(@Body() dto: StartExamDto) {
+    return this.battlesService.startExam(dto);
+  }
+
   @StaffOnly()
   @Post(':id/attack')
   async attack(@Param('id') id: string) {
@@ -63,7 +80,7 @@ export class BattlesController {
     return this.battlesService.playCard(id, dto.cardValue);
   }
 
-  // Retries a payout that could not be saved when the battle was won
+  // Retries a payout or exam pass that could not be saved when the battle was won
   @StaffOnly()
   @Post(':id/reward')
   @HttpCode(200)

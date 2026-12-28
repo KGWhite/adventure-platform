@@ -10,14 +10,15 @@ const seedDemoData = process.env.SEED_DEMO_DATA === 'true';
 async function main() {
   console.log('Seeding initial adventurer ranks (F through S)...');
 
+  // Exam settings are managed in the admin console: only set them on creation
   const defaultRanks = [
     { code: 'F', name: 'Rank F', order: 1, promotionThreshold: 0 },
-    { code: 'E', name: 'Rank E', order: 2, promotionThreshold: 100 },
-    { code: 'D', name: 'Rank D', order: 3, promotionThreshold: 300 },
-    { code: 'C', name: 'Rank C', order: 4, promotionThreshold: 600 },
-    { code: 'B', name: 'Rank B', order: 5, promotionThreshold: 1000 },
-    { code: 'A', name: 'Rank A', order: 6, promotionThreshold: 1500 },
-    { code: 'S', name: 'Rank S', order: 7, promotionThreshold: 2500 },
+    { code: 'E', name: 'Rank E', order: 2, promotionThreshold: 100, examHp: 150 },
+    { code: 'D', name: 'Rank D', order: 3, promotionThreshold: 300, examHp: 250 },
+    { code: 'C', name: 'Rank C', order: 4, promotionThreshold: 600, examHp: 300 },
+    { code: 'B', name: 'Rank B', order: 5, promotionThreshold: 1000, examHp: 350 },
+    { code: 'A', name: 'Rank A', order: 6, promotionThreshold: 1500, examHp: 400 },
+    { code: 'S', name: 'Rank S', order: 7, promotionThreshold: 2500, examHp: 500 },
   ];
 
   const createdRanks: Record<string, { id: string; code: string }> = {};

@@ -8,16 +8,19 @@ import {
 } from '@nestjs/common';
 import type { ActionCardType } from '@prisma/client';
 import { ActionCardsService } from '../action-cards/action-cards.service.js';
+import type { BossData } from '../bosses/bosses.types.js';
 import { BossesService } from '../bosses/bosses.service.js';
-import { CredentialsService } from '../credentials/credentials.service.js';
+import { CredentialsService, type ResolvedPlayer } from '../credentials/credentials.service.js';
 import { EventsService } from '../events/events.service.js';
 import { InventoryService } from '../inventory/inventory.service.js';
 import { SKILL_REQUIRED_LEVEL, isSkillUnlocked, levelForMerit } from '../progression/levels.js';
 import { ProgressionService } from '../progression/progression.service.js';
+import { PromotionsService } from '../promotions/promotions.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { QuestsService } from '../quests/quests.service.js';
 import type { LevelUp } from '../progression/levels.js';
 import type {
+  BattleExam,
   BattleState,
   CardPlayResult,
   CastSkillView,
@@ -25,6 +28,8 @@ import type {
   CreateBattleInput,
   PlayCardResponse,
   ScanPlayerInput,
+  ScanPlayerResult,
+  StartExamInput,
 } from './battles.types.js';
 import {
   CARD_COOLDOWN_MS,
@@ -35,6 +40,8 @@ import {
   SKILLS,
   resolveCard,
 } from './skills.js';
+
+const EXAMINER = { id: 'promotion-examiner', name: '公會考核官' };
 
 interface TurnAction {
   playerDamage: number;
@@ -67,9 +74,10 @@ export class BattlesService {
     private readonly inventoryService: InventoryService,
     private readonly actionCardsService: ActionCardsService,
     private readonly progressionService: ProgressionService,
+    private readonly promotionsService: PromotionsService,
   ) {}
 
-  async scanPlayer(input: ScanPlayerInput) {
+  async scanPlayer(input: ScanPlayerInput): Promise<ScanPlayerResult> {
     const displayId = input.displayId || 'boss-01';
     const player = await this.credentialsService.resolvePlayerByCredential(
       input.credentialValue,
@@ -89,10 +97,14 @@ export class BattlesService {
       },
     });
 
+    // Normal battles also work without the database
+    const promotion = await this.promotionsService.getStatus(player.id).catch(() => null);
+
     return {
       success: true,
       displayId,
       player,
+      promotion,
     };
   }
 
@@ -107,6 +119,28 @@ export class BattlesService {
     // 2. Validate boss
     const boss = await this.bossesService.findById(input.bossId);
 
+    return this.startBattle(player, boss, displayId, null);
+  }
+
+  /** Battle for the adventurer's next rank, limited in turns and without reward. */
+  async startExam(input: StartExamInput): Promise<BattleState> {
+    const player = await this.credentialsService.resolvePlayerByCredential(input.credentialValue);
+    const { hp, turnLimit, rankId, rank } = await this.promotionsService.findExam(player.id);
+
+    return this.startBattle(
+      player,
+      { ...EXAMINER, hp, maxHp: hp, rewardGold: 0, rewardMerit: 0 },
+      input.displayId || 'boss-01',
+      { rankId, rank, turnLimit, turnsLeft: turnLimit, passSaved: false },
+    );
+  }
+
+  private async startBattle(
+    player: ResolvedPlayer,
+    boss: Omit<BossData, 'attackPower'>,
+    displayId: string,
+    exam: BattleExam | null,
+  ): Promise<BattleState> {
     // 3. Snapshot equipment stats; in-memory demo players have no inventory
     const equipmentStats = await this.inventoryService
       .getEquipmentStats(player.id)
@@ -135,6 +169,7 @@ export class BattlesService {
       displayId,
       lastTurn: null,
       reward: null,
+      exam,
       castSlot: [],
       comboDeadline: null,
     };
@@ -142,9 +177,9 @@ export class BattlesService {
     this.battles.set(battleId, battle);
     this.turnCounters.set(battleId, 0);
 
-    // Persist to DB if connected
+    // Persist to DB if connected; of an exam only the pass is kept
     try {
-      await (this.prisma as any).battle?.create?.({
+      if (!exam) await (this.prisma as any).battle?.create?.({
         data: {
           id: battle.id,
           playerId: battle.playerId,
@@ -178,6 +213,7 @@ export class BattlesService {
         hp: battle.bossHp,
         maxHp: battle.bossMaxHp,
       },
+      exam,
     });
 
     this.logger.log(`Battle ${battleId} created between ${player.name} and ${boss.name}`);
@@ -329,6 +365,7 @@ export class BattlesService {
   private applyTurn(battle: BattleState, action: TurnAction): TurnOutcome {
     const turnNumber = (this.turnCounters.get(battle.id) ?? 0) + 1;
     this.turnCounters.set(battle.id, turnNumber);
+    if (battle.exam) battle.exam.turnsLeft = battle.exam.turnLimit - turnNumber;
 
     const healed = Math.min(action.heal, battle.playerMaxHp - battle.playerHp);
     battle.playerHp += healed;
@@ -338,12 +375,14 @@ export class BattlesService {
     if (battle.bossHp <= 0) {
       battle.status = 'victory';
       battle.endedAt = new Date().toISOString();
-      battle.reward = {
-        gold: battle.bossRewardGold,
-        merit: battle.bossRewardMerit,
-        item: 'Black Knight Medal',
-        status: 'pending',
-      };
+      if (!battle.exam) {
+        battle.reward = {
+          gold: battle.bossRewardGold,
+          merit: battle.bossRewardMerit,
+          item: 'Black Knight Medal',
+          status: 'pending',
+        };
+      }
     } else if (action.bossCounters) {
       // Boss counter-attacks (12 to 20 damage), reduced by armor defense (min 1)
       bossDamage = Math.max(1, Math.floor(Math.random() * 9) + 12 - battle.playerDefense);
@@ -352,6 +391,10 @@ export class BattlesService {
         battle.status = 'defeat';
         battle.endedAt = new Date().toISOString();
       }
+    }
+    if (battle.status === 'active' && battle.exam?.turnsLeft === 0) {
+      battle.status = 'defeat';
+      battle.endedAt = new Date().toISOString();
     }
 
     battle.lastTurn = {
@@ -389,17 +432,19 @@ export class BattlesService {
       playerMaxHp: battle.playerMaxHp,
       bossHp: battle.bossHp,
       bossMaxHp: battle.bossMaxHp,
+      exam: battle.exam,
     });
 
-    if (battle.status === 'victory' && battle.reward) {
+    if (battle.status === 'victory') {
       this.eventsService.emitBattleVictory(battle.displayId, {
         battleId,
         playerId: battle.playerId,
         playerName: battle.playerName,
         bossId: battle.bossId,
         bossName: battle.bossName,
+        exam: battle.exam,
       });
-      if (battle.reward.status === 'granted') this.announceReward(battle);
+      if (battle.reward?.status === 'granted') this.announceReward(battle);
     } else if (battle.status === 'defeat') {
       this.eventsService.emitBattleDefeat(battle.displayId, {
         battleId,
@@ -407,13 +452,14 @@ export class BattlesService {
         playerName: battle.playerName,
         bossId: battle.bossId,
         bossName: battle.bossName,
+        exam: battle.exam,
       });
     }
 
     await this.saveBattle(battle);
   }
 
-  /** Pays a victory whose reward could not be saved when the battle ended. */
+  /** Pays a victory whose reward, or exam pass, could not be saved when the battle ended. */
   async grantPendingReward(battleId: string): Promise<BattleState> {
     return this.runExclusive(battleId, async () => {
       const battle = this.battles.get(battleId);
@@ -423,7 +469,7 @@ export class BattlesService {
       if (battle.status !== 'victory') {
         throw new BadRequestException('Only a won battle has a reward');
       }
-      if (battle.reward?.status === 'pending') {
+      if (battle.exam ? !battle.exam.passSaved : battle.reward?.status === 'pending') {
         try {
           await this.settleVictory(battle);
         } catch (err) {
@@ -431,10 +477,10 @@ export class BattlesService {
           throw new ServiceUnavailableException({
             statusCode: 503,
             code: 'REWARD_PENDING',
-            message: 'The reward could not be saved. Please try again.',
+            message: 'The result could not be saved. Please try again.',
           });
         }
-        this.announceReward(battle);
+        if (!battle.exam) this.announceReward(battle);
         await this.saveBattle(battle);
       }
       return { ...battle };
@@ -446,6 +492,12 @@ export class BattlesService {
    * pending, unless both are saved; calling it again never pays twice.
    */
   private async settleVictory(battle: BattleState) {
+    if (battle.exam) {
+      const { rankId, turnLimit, turnsLeft } = battle.exam;
+      await this.promotionsService.recordExamPass(battle.playerId, rankId, turnLimit - turnsLeft);
+      battle.exam.passSaved = true;
+      return;
+    }
     const reward = battle.reward!;
     const levelUp = await this.payVictoryReward(battle);
     reward.levelUp = levelUp ?? reward.levelUp ?? null;
@@ -475,6 +527,7 @@ export class BattlesService {
 
   /** Keeps the battle record up to date; it is history, not a payout. */
   private async saveBattle(battle: BattleState) {
+    if (battle.exam) return;
     const paid = battle.reward?.status === 'granted' ? battle.reward : null;
     try {
       await this.prisma.battle.update({

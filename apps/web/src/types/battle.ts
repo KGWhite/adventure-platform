@@ -1,4 +1,5 @@
 import type { LevelUp } from './progression.js';
+import type { RankSummary } from './promotion.js';
 
 export type BattleStatus = 'active' | 'victory' | 'defeat';
 
@@ -36,6 +37,15 @@ export interface BattleReward {
   levelUp?: LevelUp | null;
 }
 
+/** Set when the battle is a promotion exam; it pays no reward. */
+export interface BattleExam {
+  rank: RankSummary;
+  turnLimit: number;
+  turnsLeft: number;
+  /** false while a won exam is not saved yet */
+  passSaved: boolean;
+}
+
 export interface BattleTurn {
   playerDamage: number;
   bossDamage: number;
@@ -64,6 +74,7 @@ export interface BattleState {
   displayId: string;
   lastTurn: BattleTurn | null;
   reward: BattleReward | null;
+  exam: BattleExam | null;
   castSlot: { type: ActionCardKind; cardValue: string; scannedAt: string }[];
   comboDeadline: string | null;
 }

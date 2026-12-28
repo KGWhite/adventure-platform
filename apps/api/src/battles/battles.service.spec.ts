@@ -11,6 +11,7 @@ import { EventsService } from '../events/events.service.js';
 import { ActionCardsService } from '../action-cards/action-cards.service.js';
 import { InventoryService } from '../inventory/inventory.service.js';
 import { ProgressionService } from '../progression/progression.service.js';
+import { PromotionsService } from '../promotions/promotions.service.js';
 import { QuestsService } from '../quests/quests.service.js';
 
 describe('BattlesService (Vertical Slice MVP)', () => {
@@ -41,6 +42,7 @@ describe('BattlesService (Vertical Slice MVP)', () => {
         { provide: InventoryService, useValue: inventoryService },
         { provide: ActionCardsService, useValue: actionCardsService },
         { provide: ProgressionService, useValue: progressionService },
+        { provide: PromotionsService, useValue: { getStatus: vi.fn().mockResolvedValue(null) } },
         {
           provide: QuestsService,
           useValue: {

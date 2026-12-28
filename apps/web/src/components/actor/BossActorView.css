@@ -448,6 +448,12 @@
   box-shadow: 0 6px 20px rgba(239, 68, 68, 0.5);
 }
 
+.exam-status {
+  margin: 0;
+  text-align: center;
+  font-weight: 700;
+}
+
 .attack-hint {
   font-size: 0.75rem;
   color: #94a3b8;
