@@ -15,6 +15,7 @@ export interface Quest {
   targetCount: number;
   rewardGold: number;
   rewardMerit: number;
+  rewardChest: boolean;
   enabled: boolean;
   requiredRank: RankSummary | null;
   /** Times one adventurer may finish the quest; null means no limit */
@@ -62,6 +63,8 @@ export interface GuildScanResponse {
   staffNote?: string | null;
   availableQuests: QuestOffer[];
   inventory: Inventory | null;
+  /** Chests waiting to be opened, oldest first */
+  chestIds: string[];
   promotion: PromotionStatus | null;
   rankUp: RankUp | null;
 }
@@ -74,6 +77,7 @@ export interface ClaimRewardResponse {
   reward: {
     gold: number;
     merit: number;
+    chestId: string | null;
   };
   levelUp: LevelUp | null;
   player: {
@@ -105,4 +109,5 @@ export interface QuestRewardClaimedData {
   playerId: string;
   rewardGold: number;
   rewardMerit: number;
+  rewardChest: boolean;
 }

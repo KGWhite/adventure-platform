@@ -10,9 +10,11 @@ import type {
   PlayerQuest,
   QuestOffer,
 } from '../../types/quest.js';
+import type { OpenedChest } from '../../types/chest.js';
 import type { PromotionResult, PromotionStatus } from '../../types/promotion.js';
 import type { Inventory } from '../../types/shop.js';
 import { apiFetch } from '../../utils/apiFetch.js';
+import { chestText } from '../../utils/chestText.js';
 import { questTarget } from '../../utils/questTarget.js';
 import { playScanFeedback } from '../../utils/scanFeedback.js';
 import { identityCardProblem, parseScanPayload } from '../../utils/scanPayload.js';
@@ -45,6 +47,7 @@ export function GuildCounter({ active = true }: { active?: boolean } = {}) {
   const [availableQuests, setAvailableQuests] = useState<QuestOffer[]>([]);
   const [inventory, setInventory] = useState<Inventory | null>(null);
   const [promotion, setPromotion] = useState<PromotionStatus | null>(null);
+  const [chestIds, setChestIds] = useState<string[]>([]);
   const [claimCelebration, setClaimCelebration] = useState<boolean>(false);
 
   // Fetch / Scan Guild Terminal
@@ -79,6 +82,7 @@ export function GuildCounter({ active = true }: { active?: boolean } = {}) {
       setAvailableQuests(data.availableQuests);
       setInventory(data.inventory);
       setPromotion(data.promotion);
+      setChestIds(data.chestIds);
       setSuccessNotice(
         data.rankUp
           ? `🎖️ 恭喜 ${data.player.name} 晉升 ${data.rankUp.toRank.name}！`
@@ -230,6 +234,8 @@ export function GuildCounter({ active = true }: { active?: boolean } = {}) {
         return;
       }
 
+      const { chestId } = result.reward;
+      if (chestId) setChestIds((current) => [...current, chestId]);
       setClaimCelebration(true);
       const levelUpNotice = result.levelUp
         ? ` ⭐ 升到 Lv${result.levelUp.to}！學會 ${result.levelUp.unlockedSkills
@@ -237,11 +243,31 @@ export function GuildCounter({ active = true }: { active?: boolean } = {}) {
             .join('、')}，請發給冒險者新的技能卡。`
         : '';
       setSuccessNotice(
-        `🏆 獎勵已發放！獲得 ${result.reward.gold} Gold 與 ${result.reward.merit} Merit！${levelUpNotice}`,
+        `🏆 獎勵已發放！獲得 ${result.reward.gold} Gold 與 ${result.reward.merit} Merit！${chestId ? '還有一個寶箱！' : ''}${levelUpNotice}`,
       );
       setTimeout(() => setClaimCelebration(false), 5000);
     } catch (err: any) {
       setErrorMsg(err.message || '領取報酬時發生錯誤。');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  // The oldest chest first; opening it twice gives the same answer
+  const handleOpenChest = async () => {
+    setIsLoading(true);
+    setErrorMsg(null);
+    setSuccessNotice(null);
+
+    try {
+      const res = await apiFetch(`/api/v1/chests/${chestIds[0]}/open?displayId=guild-01`, { method: 'POST' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(stationErrorMessage(data, `打開寶箱失敗 (${res.status})`));
+      // Gold and equipment changed
+      await scanGuildTerminal(playerData?.credentialValue);
+      setSuccessNotice(`🎁 打開寶箱：${chestText(data as OpenedChest)}！`);
+    } catch (err: any) {
+      setErrorMsg(err.message || '打開寶箱時發生錯誤。');
     } finally {
       setIsLoading(false);
     }
@@ -267,6 +293,7 @@ export function GuildCounter({ active = true }: { active?: boolean } = {}) {
     setConfirmingAbandon(false);
     setInventory(null);
     setPromotion(null);
+    setChestIds([]);
     setErrorMsg(null);
     setSuccessNotice(null);
     setClaimCelebration(false);
@@ -491,6 +518,20 @@ export function GuildCounter({ active = true }: { active?: boolean } = {}) {
               {successNotice && <div className="guild-alert success-alert">{successNotice}</div>}
               {errorMsg && <div className="guild-alert error-alert">{errorMsg}</div>}
 
+              {chestIds.length > 0 && (
+                <div className="guild-chest">
+                  <p>🎁 有 {chestIds.length} 個寶箱還沒打開</p>
+                  <button
+                    type="button"
+                    className="action-btn gold-btn"
+                    disabled={isLoading}
+                    onClick={handleOpenChest}
+                  >
+                    {isLoading ? '處理中...' : '打開寶箱'}
+                  </button>
+                </div>
+              )}
+
               {/* Status 1: Completed Quest waiting to be claimed! */}
               {activeQuest && activeQuest.status === 'completed' && (
                 <div className="quest-state-box completed-box">
@@ -524,6 +565,7 @@ export function GuildCounter({ active = true }: { active?: boolean } = {}) {
                       <span className="reward-chip merit-chip">
                         🎖️ +{activeQuest.quest?.rewardMerit ?? 20} Merit
                       </span>
+                      {activeQuest.quest?.rewardChest && <span className="reward-chip">🎁 寶箱</span>}
                     </div>
                   </div>
 
@@ -578,6 +620,7 @@ export function GuildCounter({ active = true }: { active?: boolean } = {}) {
                       <span className="reward-chip merit-chip">
                         🎖️ {activeQuest.quest?.rewardMerit ?? 20} Merit
                       </span>
+                      {activeQuest.quest?.rewardChest && <span className="reward-chip">🎁 寶箱</span>}
                     </div>
                   </div>
 
@@ -695,6 +738,7 @@ export function GuildCounter({ active = true }: { active?: boolean } = {}) {
                             <div className="quest-entry-rewards">
                               <span className="reward-tag">🪙 {quest.rewardGold} Gold</span>
                               <span className="reward-tag">🎖️ {quest.rewardMerit} Merit</span>
+                              {quest.rewardChest && <span className="reward-tag">🎁 寶箱</span>}
                             </div>
                           </div>
                           <div className="quest-entry-action">

@@ -71,6 +71,33 @@ const DUMMY = [
   '......dd......',
   '...dddddddd...',
 ];
+const CHEST_CLOSED = [
+  '..kkkkkkkkkk..',
+  '.kddddddddddk.',
+  'kddwddddddwddk',
+  'kddwddddddwddk',
+  'kddwddddddwddk',
+  'kkkkkkyykkkkkk',
+  'kddwddyyddwddk',
+  'kddwddddddwddk',
+  'kddwddddddwddk',
+  'kddwddddddwddk',
+  'kkkkkkkkkkkkkk',
+];
+const CHEST_OPEN = [
+  '..kkkkkkkkkk..',
+  '.kddddddddddk.',
+  'kddwddddddwddk',
+  'kkkkkkkkkkkkkk',
+  'kyyyyyyyyyyyyk',
+  'kywyyyywyyyywk',
+  'kkkkkkyykkkkkk',
+  'kddwddyyddwddk',
+  'kddwddddddwddk',
+  'kddwddddddwddk',
+  'kddwddddddwddk',
+  'kkkkkkkkkkkkkk',
+];
 export const HERO_SCALE = 3;
 export const HERO_HEIGHT = HERO.length * HERO_SCALE;
 
@@ -135,6 +162,12 @@ export function drawExaminer(g: Draw, centerX: number, y: number, rankCode: stri
 export function drawDummy(g: Draw, centerX: number, y: number, scale = HERO_SCALE) {
   const colors = { w: '#e7c68a', k: '#5a3a22', d: '#8a5a2e', r: '#d8392b' };
   drawFigure(g, DUMMY, colors, centerX, y, scale);
+}
+
+/** A treasure chest standing on y. */
+export function drawChest(g: Draw, centerX: number, y: number, open: boolean, scale = HERO_SCALE) {
+  const colors = { k: '#4a2c14', d: '#a5642c', w: '#dfe8f0', y: '#ffd23e' };
+  drawFigure(g, open ? CHEST_OPEN : CHEST_CLOSED, colors, centerX, y, scale);
 }
 
 /** A 66 x 70 castle standing on y. */

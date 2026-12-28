@@ -10,6 +10,7 @@ export type GameEventType =
   | 'battle.defeat'
   | 'training.completed'
   | 'reward.received'
+  | 'chest.opened'
   | 'quest.accepted'
   | 'quest.progress_updated'
   | 'quest.completed'
@@ -130,6 +131,8 @@ export interface RewardReceivedData {
   merit: number;
   /** null for training */
   item: string | null;
+  /** The boss dropped a chest */
+  chest: boolean;
 }
 
 export interface QuestAcceptedData {
@@ -164,6 +167,7 @@ export interface QuestRewardClaimedData {
   playerId: string;
   rewardGold: number;
   rewardMerit: number;
+  rewardChest: boolean;
 }
 
 export interface QuestAbandonedData {

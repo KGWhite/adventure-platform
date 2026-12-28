@@ -10,11 +10,12 @@ import type { ActionCardType, Battle, BattleActionType, Prisma } from '@prisma/c
 import { ActionCardsService } from '../action-cards/action-cards.service.js';
 import type { BossData } from '../bosses/bosses.types.js';
 import { BossesService } from '../bosses/bosses.service.js';
+import { ChestsService } from '../chests/chests.service.js';
 import { CredentialsService, type ResolvedPlayer } from '../credentials/credentials.service.js';
 import { EventsService } from '../events/events.service.js';
 import { GoldService } from '../gold/gold.service.js';
 import { InventoryService } from '../inventory/inventory.service.js';
-import { SKILL_REQUIRED_LEVEL, isSkillUnlocked, levelForMerit } from '../progression/levels.js';
+import { isSkillUnlocked, levelForMerit, requiredLevel } from '../progression/levels.js';
 import { ProgressionService } from '../progression/progression.service.js';
 import { PromotionsService } from '../promotions/promotions.service.js';
 import { isUniqueViolation, requireDatabase } from '../prisma/database-errors.js';
@@ -54,7 +55,7 @@ const DUMMY = { id: 'training-dummy', name: '木人' };
 interface TurnAction {
   playerDamage: number;
   heal: number;
-  bossCounters: boolean;
+  counterRate: number;
   skillId: SkillId | null;
 }
 
@@ -83,8 +84,14 @@ function toSavedState(battle: BattleState): Prisma.InputJsonObject {
 
 function fromSavedState(state: Prisma.JsonValue): BattleState {
   const saved = state as unknown as SavedBattleState;
-  // Battles saved before training existed do not have the field
-  return { ...saved, training: saved.training ?? null, castSlot: [], comboDeadline: null };
+  return {
+    ...saved,
+    // Battles saved before training and chests existed do not have these
+    training: saved.training ?? null,
+    learnedSecrets: saved.learnedSecrets ?? [],
+    castSlot: [],
+    comboDeadline: null,
+  };
 }
 
 /**
@@ -114,6 +121,7 @@ export class BattlesService {
     private readonly promotionsService: PromotionsService,
     private readonly goldService: GoldService,
     private readonly trainingService: TrainingService,
+    private readonly chestsService: ChestsService,
   ) {}
 
   async scanPlayer(input: ScanPlayerInput): Promise<ScanPlayerResult> {
@@ -242,8 +250,11 @@ export class BattlesService {
     requestId: string,
     operatorId?: string,
   ): Promise<BattleState> {
-    // 3. Snapshot equipment stats
-    const equipmentStats = await this.inventoryService.getEquipmentStats(player.id);
+    // 3. Snapshot equipment stats and secret skills
+    const [equipmentStats, learnedSecrets] = await Promise.all([
+      this.inventoryService.getEquipmentStats(player.id),
+      this.chestsService.findLearnedSkills(player.id),
+    ]);
 
     // 4. Create battle instance
     const battleId = `battle-${randomUUID()}`;
@@ -258,6 +269,7 @@ export class BattlesService {
       playerAttack: equipmentStats.attack,
       playerDefense: equipmentStats.defense,
       playerLevel: levelForMerit(player.merit),
+      learnedSecrets,
       bossHp: boss.hp,
       bossMaxHp: boss.maxHp,
       bossRewardGold: boss.rewardGold,
@@ -381,7 +393,7 @@ export class BattlesService {
       const next = this.applyTurn(battle, {
         playerDamage: this.rollBaseDamage(battle),
         heal: 0,
-        bossCounters: true,
+        counterRate: 1,
         skillId: null,
       });
       const quest = await this.saveTurn(next, {
@@ -421,7 +433,7 @@ export class BattlesService {
       }
 
       const pending = (battle.castSlot[0]?.type as ElementCardType | undefined) ?? null;
-      const outcome = resolveCard(pending, card.type);
+      const outcome = resolveCard(pending, card.type, battle.learnedSecrets);
 
       if (outcome.kind === 'charge') {
         await this.saveCardResult(battleId, requestId, 'charged');
@@ -490,14 +502,14 @@ export class BattlesService {
     }: { cards: ActionCardType[]; replacedSkill?: SkillDefinition | null; requestId: string | null },
   ): Promise<{ battle: BattleState; skill: CastSkillView }> {
     const lockedSkill = replacedSkill
-      ? { id: replacedSkill.id, name: replacedSkill.name, requiredLevel: SKILL_REQUIRED_LEVEL[replacedSkill.id] }
+      ? { id: replacedSkill.id, name: replacedSkill.name, requiredLevel: requiredLevel(replacedSkill.id)! }
       : null;
     const playerDamage =
       skill.damageMultiplier > 0 ? Math.round(this.rollBaseDamage(battle) * skill.damageMultiplier) : 0;
     const next = this.applyTurn(battle, {
       playerDamage,
       heal: skill.heal,
-      bossCounters: skill.bossCounters,
+      counterRate: skill.counterRate,
       skillId: skill.id,
     });
     const turn = next.lastTurn!;
@@ -568,9 +580,10 @@ export class BattlesService {
           item: 'Black Knight Medal',
         };
       }
-    } else if (action.bossCounters) {
+    } else if (action.counterRate > 0) {
       // Boss counter-attacks (12 to 20 damage), reduced by armor defense (min 1)
-      bossDamage = Math.max(1, Math.floor(Math.random() * 9) + 12 - battle.playerDefense);
+      const counter = Math.max(1, Math.floor(Math.random() * 9) + 12 - battle.playerDefense);
+      bossDamage = Math.ceil(counter * action.counterRate);
       battle.playerHp = Math.max(0, battle.playerHp - bossDamage);
       if (battle.playerHp <= 0) {
         battle.status = 'defeat';
@@ -666,6 +679,7 @@ export class BattlesService {
       'BATTLE_VICTORY',
       `討伐勝利：黑騎士 (Battle ${battle.id})`,
     );
+    battle.reward!.chestId = await this.chestsService.dropFromVictory(tx, battle);
     return this.questsService.onBossDefeated(tx, battle.playerId, battle.bossId);
   }
 
@@ -716,7 +730,7 @@ export class BattlesService {
   }
 
   private announceReward(battle: BattleState) {
-    const { gold, merit, item, levelUp } = battle.reward!;
+    const { gold, merit, item, levelUp, chestId } = battle.reward!;
     this.eventsService.emitLeaderboardChanged();
     this.eventsService.emitRewardReceived(battle.displayId, {
       battleId: battle.id,
@@ -725,6 +739,7 @@ export class BattlesService {
       gold,
       merit,
       item,
+      chest: Boolean(chestId),
     });
     if (levelUp) {
       this.progressionService.emitLevelUp(

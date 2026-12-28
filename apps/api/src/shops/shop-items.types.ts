@@ -69,11 +69,17 @@ export class SaveShopItemDto {
   /** On sale; owners keep the item when it is taken off sale */
   @IsBoolean()
   enabled!: boolean;
+
+  /** Can be found in chests, also while off sale; omitted keeps the setting (new items: yes) */
+  @IsOptional()
+  @IsBoolean()
+  inChests?: boolean;
 }
 
 export interface AdminShopItemView extends ShopItemView {
   sortOrder: number;
   enabled: boolean;
+  inChests: boolean;
   /** Adventurers who own the item */
   ownerCount: number;
 }

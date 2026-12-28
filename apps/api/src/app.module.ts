@@ -7,6 +7,7 @@ import { AppService } from './app.service.js';
 import { AuthModule } from './auth/auth.module.js';
 import { BattlesModule } from './battles/battles.module.js';
 import { BossesModule } from './bosses/bosses.module.js';
+import { ChestsModule } from './chests/chests.module.js';
 import { CredentialsModule } from './credentials/credentials.module.js';
 import { EventsModule } from './events/events.module.js';
 import { GoldModule } from './gold/gold.module.js';
@@ -50,6 +51,7 @@ import { UsersModule } from './users/users.module.js';
     PrizesModule,
     GoldModule,
     TrainingModule,
+    ChestsModule,
   ],
   controllers: [AppController],
   providers: [AppService],

@@ -17,4 +17,12 @@ describe('resolveCard', () => {
     expect(resolveCard('WATER', 'STRIKE')).toEqual({ kind: 'cast', skill: SKILLS['element-slash'] });
     expect(resolveCard('FIRE', 'FIRE')).toEqual({ kind: 'fizzle' });
   });
+
+  it('casts a secret skill for a same-element pair only when that one was learned', () => {
+    expect(resolveCard('FIRE', 'FIRE', ['flame-burst'])).toEqual({
+      kind: 'cast',
+      skill: SKILLS['flame-burst'],
+    });
+    expect(resolveCard('WIND', 'WIND', ['flame-burst'])).toEqual({ kind: 'fizzle' });
+  });
 });

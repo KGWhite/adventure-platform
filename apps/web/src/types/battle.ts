@@ -35,6 +35,8 @@ export interface BattleReward {
   /** null for training */
   item: string | null;
   levelUp?: LevelUp | null;
+  /** A chest the boss dropped, still to be opened */
+  chestId?: string | null;
 }
 
 /** Set when the battle is a promotion exam; it pays no reward. */
@@ -172,6 +174,7 @@ export type GameEventType =
   | 'battle.defeat'
   | 'training.completed'
   | 'reward.received'
+  | 'chest.opened'
   | 'screen.snapshot'
   | 'quest.accepted'
   | 'quest.progress_updated'

@@ -112,6 +112,7 @@ Represents a task or mission available to adventurers in the game world.
 - `perPersonLimit`: Times one adventurer may finish the quest (claimed quests count, abandoned ones do not); `null` means no limit. Accepting beyond it returns `409 QUEST_LIMIT_REACHED`
 - `rewardGold`: Gold granted upon claiming quest reward (default: `0`)
 - `rewardMerit`: Merit points granted upon claiming quest reward (default: `0`)
+- `rewardChest`: Whether claiming also gives a chest (default: `false`)
 - `meritReward`: Legacy Phase 4 merit field kept for compatibility; read only as a fallback when `rewardMerit` is missing
 - `requiredRankId`: Optional foreign key to `Rank`; accepting the quest below this rank returns `409 RANK_REQUIRED` (compared by `Rank.order`)
 - `enabled`: Whether the quest can be accepted; adventurers who already hold a disabled quest can still finish and claim it
@@ -164,7 +165,7 @@ Every change to an adventurer's gold.
 - `id`: Increasing number; entries of one adventurer are in balance order
 - `adventurerId`: Foreign key to `AdventurerProfile` (cascade delete)
 - `amount`, `balanceAfter`: Signed change and the balance after it
-- `sourceType`, `sourceId`: What caused it, unique together, so a source is paid or charged once: `BATTLE_VICTORY` and `TRAINING` (battle ID), `QUEST_REWARD` (`PlayerQuest` ID), `SHOP_PURCHASE` (`Purchase` ID), `PRIZE_REDEMPTION` / `PRIZE_CANCELLATION` (`PrizeRedemption` ID), `ADMIN_ADJUSTMENT` (`requestId`), `OPENING_BALANCE` (gold from before the ledger, or of a demo adventurer)
+- `sourceType`, `sourceId`: What caused it, unique together, so a source is paid or charged once: `BATTLE_VICTORY` and `TRAINING` (battle ID), `QUEST_REWARD` (`PlayerQuest` ID), `CHEST` (`Chest` ID), `SHOP_PURCHASE` (`Purchase` ID), `PRIZE_REDEMPTION` / `PRIZE_CANCELLATION` (`PrizeRedemption` ID), `ADMIN_ADJUSTMENT` (`requestId`), `OPENING_BALANCE` (gold from before the ledger, or of a demo adventurer)
 - `note`: Boss, quest, item or prize name at the time, or the admin's reason
 - `operatorId`: Staff member or admin who did it; for a battle, the one who started it. Empty when that account is deleted
 - **Rules**: `GoldService.change` is the only code that changes `AdventurerProfile.gold`. Entries are never edited or deleted; a mistake is corrected with an `ADMIN_ADJUSTMENT`. A change of `0` writes no entry.
@@ -234,7 +235,7 @@ Represents an authoritative combat session between an Adventurer (Player) and a 
 - **One Per Station**: At most one `active` battle per `displayId` (partial unique index, defined only in the migration SQL). Starting another returns `409` `BATTLE_IN_PROGRESS`. Abandoning an unfinished battle pays and costs nothing.
 - **Training**: A battle against a dummy that has no HP and never hits back, so it cannot be won or lost. It ends as `completed` after its turn limit; skills and levels work as in any battle. The state's `training` holds the turns left, total damage and best single hit. The last turn locks the adventurer, counts today's paid runs (a day in Taiwan, UTC+8) and pays if one is left. It advances no quest.
 - **Equipment Stats**: When a battle starts, the player's equipped weapon `attack` and armor `defense` are snapshotted into the battle state. Player damage is `32–45 + attack`; boss counter damage is `max(1, 12–20 − defense)`.
-- **Action Card Combos**: In card mode, each battle keeps an in-memory cast slot (at most one pending element card), a 6-second combo deadline with a server timer, and a 2-second cooldown per physical card. Skills scale the base damage (`element-slash` / `steam-burst` ×1.5, `fire-tornado` ×2) or heal 30 HP (`healing-rain`); `steam-burst` skips the boss counter and a same-element pair fizzles. Rules are code constants in `apps/api/src/battles/skills.ts`; each card's result is kept as a `BattleAction`.
+- **Action Card Combos**: In card mode, each battle keeps an in-memory cast slot (at most one pending element card), a 6-second combo deadline with a server timer, and a 2-second cooldown per physical card. Skills scale the base damage (`element-slash` / `steam-burst` ×1.5, `fire-tornado` ×2) or heal 30 HP (`healing-rain`); `steam-burst` skips the boss counter and a same-element pair fizzles, unless the adventurer learned its secret skill from a chest: `flame-burst` (fire, ×1.75), `water-shield` (water, half the counter) or `gale-step` (wind, no counter). Rules are code constants in `apps/api/src/battles/skills.ts`; each card's result is kept as a `BattleAction`.
 - **Skill Level Locks**: The adventurer's level is snapshotted at battle start (`playerLevel`). Each skill has a required level (`apps/api/src/progression/levels.ts`); a combo the adventurer has not learned is cast as `element-bolt` instead and reported as `lockedSkill`. Strike, element bolt and fizzles are always available.
 - **Server Authoritative Rule**: Damage, counterattacks, victory, and reward payouts are strictly calculated on the Game Server. Frontend displays and mobile actor terminals act purely as presentation and command triggers.
 
@@ -254,6 +255,25 @@ Rules for training, edited at `/admin/rewards`. A single row, created on the fir
 - `rewardGold`, `rewardMerit`: Paid for a finished run (defaults `10` / `5`). A run uses the turns and rewards from when it started.
 - `paidRunsPerDay`: Runs per adventurer and day that pay (default `3`); later ones are practice only
 
+### Chest (`chests` table)
+A chest an adventurer received, opened by staff at once or at a later guild scan.
+- `id`: CUID primary key
+- `adventurerId`: Foreign key to `AdventurerProfile` (cascade delete)
+- `sourceType`, `sourceId`: `BATTLE_VICTORY` (battle ID) or `QUEST_REWARD` (`PlayerQuest` ID), unique together, so a source gives one chest
+- `skillId`, `itemId`, `gold`: What it held, decided when it is opened; exactly one is set by then
+- `openedAt`, `openedById`: Null until opened; the staff member is set to null if the account is deleted
+- **Drops**: The first boss victory always drops one; later ones by chance, and surely after `maxDryWins` victories without. Saved in the same transaction as the victory or the quest reward. Training and exams drop nothing, and chests are never sold.
+- **Contents**: Only secret skills not learned and items not owned; gold when there is none left. Opening locks the adventurer row. Opening again returns the same contents and gives nothing more.
+- **Secret Skills**: Learned skills are the opened chests with a `skillId`, unique per adventurer. They work from the next battle on.
+
+### ChestSettings (`chest_settings` table)
+Edited at `/admin/rewards`. A single row, created on the first save; until then the defaults in `ChestsService` apply.
+- `id`: Always 1 (check constraint)
+- `dropPercent`: Chance per boss victory (default `30`); `0` turns boss drops off, the first one too
+- `maxDryWins`: Victories without a chest before a sure one (default `3`)
+- `skillPercent`, `itemPercent`: Chance of a secret skill or an item (defaults `30` / `30`, at most 100 together); the rest is gold
+- `gold`: Gold in a chest (default `50`)
+
 ### Stage (`stage` table)
 The station the staff phone is operating, so `/display` returns to it after a restart. A single row.
 - `id`: Always 1 (check constraint)
@@ -268,6 +288,7 @@ Catalog definition of an equippable item.
 - `attack`, `defense`: Stat bonuses while equipped
 - `iconKey`: Optional frontend icon key
 - `enabled`: Availability toggle
+- `inChests`: Whether chests can hold it (default: `true`); works for items the shop does not sell
 - `createdAt`, `updatedAt`: Timestamps
 
 ### Shop (`shops` table) & ShopItem (`shop_items` table)
@@ -393,7 +414,7 @@ The platform implements a lightweight token-based authentication mechanism desig
 | `POST` | `/api/v1/player-quests/:id/claim` | **STAFF / ADMIN** | Claim a completed quest's reward; claiming again pays nothing and returns `alreadyClaimed: true` |
 | `POST` | `/api/v1/player-quests/:id/confirm` | **STAFF / ADMIN** | Confirm a `staff_confirm` quest and pay its reward in one step |
 | `POST` | `/api/v1/player-quests/:id/abandon` | **STAFF / ADMIN** | Abandon an unfinished quest |
-| `POST` | `/api/v1/guild/scan` | **STAFF / ADMIN** | Guild terminal scan: player, active quest, available quests, inventory; publishes `guild.scanned` |
+| `POST` | `/api/v1/guild/scan` | **STAFF / ADMIN** | Guild terminal scan: player, active quest, available quests, unopened chests, inventory; publishes `guild.scanned` |
 | `GET` | `/api/v1/shops/:shopId` | Public | Shop catalog (items, price, required rank) |
 | `GET` | `/api/v1/admin/shops/:shopId/items` | **ADMIN only** | Every item in the shop, those off sale included, with `ownerCount` |
 | `POST` | `/api/v1/admin/shops/:shopId/items` | **ADMIN only** | Create an item; publishes `shops.changed` |
@@ -413,12 +434,15 @@ The platform implements a lightweight token-based authentication mechanism desig
 | `POST` | `/api/v1/battles/training` | **STAFF / ADMIN** | Start a training run at the dummy; needs a `requestId` |
 | `GET` | `/api/v1/training/settings` | Public | Training rules (`turnLimit`, `rewardGold`, `rewardMerit`, `paidRunsPerDay`) |
 | `PUT` | `/api/v1/training/settings` | **ADMIN only** | Change them; turns and rewards from the next run on, the daily limit at once |
+| `POST` | `/api/v1/chests/:id/open` | **STAFF / ADMIN** | Open a chest and publish `chest.opened` to `displayId` (query, default `guild-01`); opening again returns the same contents |
+| `GET` | `/api/v1/admin/chest-settings` | **ADMIN only** | Chest chances and gold |
+| `PUT` | `/api/v1/admin/chest-settings` | **ADMIN only** | Change them, effective at once |
 | `POST` | `/api/v1/battles/:id/attack` | **STAFF / ADMIN** | Resolve one attack turn; needs a `requestId` |
 | `POST` | `/api/v1/battles/:id/cards` | **STAFF / ADMIN** | Play an action card (`charged` / `cast` / `fizzled` / `cooldown`); needs a `requestId` |
 | `POST` | `/api/v1/battles/:id/abandon` | **STAFF / ADMIN** | Give up an unfinished battle without reward |
 | `GET` | `/api/v1/action-cards` | Public | List enabled action cards |
 | `GET` | `/api/v1/status/levels` | Public | Level merit thresholds and skills with their unlock level (idle status and boss screens) |
-| `POST` | `/api/v1/status/scan` | Public (terminal) | `/status` kiosk and status station scan: level progress, learned / locked skills, NEW flags; marks the level as seen and publishes `status.viewed` |
+| `POST` | `/api/v1/status/scan` | Public (terminal) | `/status` kiosk and status station scan: level progress, learned / locked skills, secret skills (hidden until learned), NEW flags; marks the level as seen and publishes `status.viewed` |
 | `GET` | `/api/v1/prizes` | Public | Prizes open for redemption, with price and stock |
 | `POST` | `/api/v1/prizes/scan` | **STAFF / ADMIN** | Resolve an adventurer and list prizes with the reason a prize is locked; publishes `prize.scanned` |
 | `POST` | `/api/v1/prizes/preview` | **STAFF / ADMIN** | Highlight a prize on the prize display (`prizeId` or `null`) |

@@ -126,6 +126,12 @@ Adventure Platform (`adventure-platform`) 是一個**實體 RPG 遊戲平台／�
   - **大螢幕 `/display/training-01`**：顯示剩餘回合、總傷害與最高一擊，結束時顯示成績與獎勵。
   - **獎勵**：完成一次得 10 金幣與 5 功績，每人每天（台灣時間）前 3 次有獎勵，之後仍可練習但沒有獎勵。練功不計入討伐任務。
   - **設定**：`/admin/rewards` 可調整回合數、獎勵與每天有獎勵的次數。
+- **已完成：寶箱**：
+  - **取得**：第一次打贏 Boss 必定掉寶箱，之後每次 30%，連續 3 次沒掉則下一次必掉；委託也可附贈寶箱。練功與晉升考核不掉寶箱，寶箱也不能用金幣購買。
+  - **開箱**：工作人員在勝利畫面按「打開寶箱」，大螢幕播放開箱；沒開的寶箱會保留，下次在公會刷卡時再開。
+  - **內容**：秘技 30%、裝備 30%、50 金幣 40%。只會開出還沒有的秘技與裝備，收集齊後改給金幣。
+  - **秘技**：烈焰爆（火＋火）、水之盾（水＋水）、疾風步（風＋風）只能從寶箱學會；`/status` 會顯示學會了哪些。
+  - **設定**：`/admin/rewards` 調整機率與金幣，`/admin/quests` 設定附贈寶箱，`/admin/shop` 設定哪些裝備會開出（下架的裝備可作為寶箱限定）。
 - **下一步候選**：
   - 實機測試與正式網域設定。
 
@@ -208,7 +214,7 @@ Adventure Platform (`adventure-platform`) 是一個**實體 RPG 遊戲平台／�
 ### 3. 安全性與權限保護 (Authorization & Protection)
 - **後端防護**：管理員專用 API（如 `GET /api/v1/admin/summary`）受 `RolesGuard` 與 `@Roles(Role.ADMIN)` 保護；`USER` 請求將直接遭到拒絕並回傳 `403 Forbidden`。
 - **管理類寫入端點**：`POST /api/v1/users`、`POST /api/v1/adventurers`、`POST /api/v1/credentials` 與帳號查詢 `GET /api/v1/users/:id` 同樣僅限 `ADMIN`（未帶 Token 回傳 `401`，`USER` 回傳 `403`）。`POST /api/v1/users` 不接受用戶端指定 `role`，新建帳號一律為 `USER`；工作人員帳號由 `POST /api/v1/users/staff` 建立（一律為 `STAFF`，密碼至少 8 個字元），名單以 `GET /api/v1/users/staff` 查詢，「公會管理員」權限以 `PATCH /api/v1/users/staff/:id` 開關（`isGuildManager`，立即生效），三者同樣僅限 `ADMIN`。
-- **任務與獎勵設定端點**：`GET /api/v1/admin/quests`、`POST /api/v1/quests`、`PUT /api/v1/quests/:id`、`PATCH /api/v1/bosses/:id/reward` 、`PUT /api/v1/training/settings` 與 `/api/v1/admin/shops/:shopId/items`（`GET`、`POST`、`PUT /:itemId`）僅限 `ADMIN`。
+- **任務與獎勵設定端點**：`GET /api/v1/admin/quests`、`POST /api/v1/quests`、`PUT /api/v1/quests/:id`、`PATCH /api/v1/bosses/:id/reward` 、`PUT /api/v1/training/settings`、`/api/v1/admin/chest-settings`（`GET`、`PUT`）與 `/api/v1/admin/shops/:shopId/items`（`GET`、`POST`、`PUT /:itemId`）僅限 `ADMIN`。
 - **獎品與兌換紀錄端點**：`/api/v1/admin/prizes` 與 `/api/v1/admin/prize-redemptions` 僅限 `ADMIN`；`GET /api/v1/prizes/redemptions/mine` 需登入，只回傳自己的紀錄。
 - **金幣帳本端點**：`/api/v1/admin/adventurers/:id/gold` 與 `/api/v1/admin/gold-audit` 僅限 `ADMIN`。
 - **晉升審核端點**：`POST /api/v1/promotions` 送出申請僅限 `STAFF` 或 `ADMIN`；核准與退回（`/:id/approve`、`/:id/reject`）僅限 `ADMIN` 或 `isGuildManager` 的 `STAFF`，其他工作人員回傳 `403 GUILD_MANAGER_REQUIRED`；`GET /api/v1/promotions` 僅限 `ADMIN`，`GET /api/v1/promotions/mine` 需登入，只回傳自己的晉升進度。需要考核而未通過時回傳 `409 EXAM_REQUIRED`；免考核（`examWaiverReason`）需有審核權限。考核難度 `PATCH /api/v1/ranks/:id/exam` 僅限 `ADMIN`。
@@ -341,12 +347,13 @@ Phase 4 完成了核心遊戲領域模型的資料庫與領域骨架。其後的
 
 | 實體模型 | 欄位與概念 | 設計原則與 MVP 約束 |
 | :--- | :--- | :--- |
-| **`Quest`** | `id`, `title`, `description`, `objectiveType`, `targetId`, `targetCount`, `staffNote`, `perPersonLimit`, `rewardGold`, `rewardMerit`, `requiredRankId`, `meritReward`（舊欄位）, `enabled` | 宣告式任務定義（`defeat_boss` 或 `staff_confirm`）。不建立複雜任務類型、遞迴、前置依賴、計時器、地圖或多人協同行為。 |
+| **`Quest`** | `id`, `title`, `description`, `objectiveType`, `targetId`, `targetCount`, `staffNote`, `perPersonLimit`, `rewardGold`, `rewardMerit`, `rewardChest`, `requiredRankId`, `meritReward`（舊欄位）, `enabled` | 宣告式任務定義（`defeat_boss` 或 `staff_confirm`）。不建立複雜任務類型、遞迴、前置依賴、計時器、地圖或多人協同行為。 |
 | **`QuestCompletion`** | `id`, `questId`, `adventurerId`, `status`, `completedAt`, `approvedAt`, `approvedBy` | 任務完成紀錄與審核狀態（`PENDING` / `APPROVED` / `REJECTED`），為管理員審核流程預留；目前的 Guild 任務流程改用 `PlayerQuest`，未寫入此表。 |
 | **`MeritLedger`** | `id`, `adventurerId`, `amount`, `reason`, `sourceType`, `sourceId`, `createdAt` | **功績帳本模式**：每筆功績變動都寫入不可變帳本以供追溯與稽核；`AdventurerProfile.merit` 是同一交易內同步遞增的餘額快取，不是唯一資料來源。目前寫入來源為 `BATTLE_VICTORY`、`QUEST_REWARD` 與 `TRAINING`。 |
 | **`GoldLedger`** | `id`, `adventurerId`, `amount`, `balanceAfter`, `sourceType`, `sourceId`, `note`, `operatorId`, `createdAt` | **金幣帳本**：每筆金幣增減一筆紀錄，只由 `GoldService` 寫入；`sourceType` 加 `sourceId` 唯一，同一個來源不會重複入帳。 |
 | **`PromotionRequest`** | `id`, `adventurerId`, `fromRankId`, `toRankId`, `status`, `requestedBy`, `reviewedBy`, `reviewedAt`, `reviewNote`, `celebratedAt`, `examWaiverReason` | **嚴格禁止自動升階**：功績累積達標僅代表「具備晉升資格」，必須經由申請並由公會管理員審查核准後方能升階。 |
 | **`Item` / `Shop` / `ShopItem`** | `Item`: `id`, `name`, `type` (`WEAPON` / `ARMOR`), `attack`, `defense`, `iconKey`；`ShopItem`: `shopId`, `itemId`, `price`, `requiredRankId`, `sortOrder` | 物品定義與商店上架分離：同一物品可在不同商店以不同價格與階級限制販售。目前僅有裝備類物品，無消耗品。 |
+| **`Chest`** | `adventurerId`, `sourceType`, `sourceId`, `skillId`, `itemId`, `gold`, `openedAt`, `openedById` | 打開時才決定內容；`sourceType` 加 `sourceId` 唯一，同一次勝利或委託只給一個寶箱。學會的秘技就是開出秘技的寶箱紀錄。 |
 | **`PlayerItem` / `Purchase`** | `PlayerItem`: `playerId`, `itemId`, `equipped`；`Purchase`: `price`, `goldBefore`, `goldAfter`, `requestId` | 背包與裝備狀態合一（每種裝備最多持有一件，每個欄位最多一件 `equipped`）。`Purchase` 為金幣消費稽核紀錄，`requestId` 唯一以保證重送不重複扣款。 |
 | **`ActionCard`** | `id`, `value`, `type` (`STRIKE` / `FIRE` / `WATER` / `WIND`), `label`, `enabled` | 場地共用的實體行動卡（回答「我要做什麼」），與身分用的 `Credential`（回答「我是誰」）分開。技能組合規則以程式常數定義，不建資料表。 |
 | **`Reward`** | `id`, `name`, `description`, `type`, `config`, `enabled` | **可擴充獎勵骨架**：保留未來擴充各類型獎勵（`virtual_item`, `physical_reward`, `animation`, `device_action`, `custom`）之進入點。**本階段僅保留架構擴充點，未實作獎勵派發或動畫播放邏輯**。 |
@@ -603,6 +610,7 @@ Host Network (Debian 13)
 | **Bosses API** | [https://localhost/api/v1/bosses](https://localhost/api/v1/bosses) | 查詢世界 Boss 列表、數值與勝利獎勵；`PATCH /bosses/:id/reward` 設定獎勵（僅限 ADMIN） |
 | **Battles API** | `POST https://localhost/api/v1/battles` | 發起 Boss 戰鬥與攻擊結算 (`/attack`)；行動卡刷入 `POST /battles/:id/cards`；`GET /battles/active` 查詢崗位上沒打完的戰鬥，`POST /battles/:id/abandon` 放棄。開戰、攻擊與刷卡需帶 `requestId`，重複送出只算一次；存檔失敗回 `503`，這一步不算 |
 | **Training API** | `POST https://localhost/api/v1/battles/training`、`GET /training/settings` | 開始練功（僅限 STAFF、ADMIN），之後的攻擊、刷卡與放棄沿用 Battles API；查詢練功規則（公開），`PUT /training/settings` 修改（僅限 ADMIN） |
+| **Chests API** | `POST https://localhost/api/v1/chests/:id/open`、`GET`／`PUT /admin/chest-settings` | 打開寶箱並在 `displayId` 的大螢幕播放（僅限 STAFF、ADMIN），重複打開回傳相同內容、不會多給；查詢與修改寶箱機率（僅限 ADMIN） |
 | **Action Cards API** | [https://localhost/api/v1/action-cards](https://localhost/api/v1/action-cards) | 查詢啟用中的行動卡（手動模式與列印 QR 使用） |
 | **Level Guide API** | [https://localhost/api/v1/status/levels](https://localhost/api/v1/status/levels) | 各等級功績門檻與技能解鎖等級（公開；供狀態查詢與 Boss 待機畫面） |
 | **Status Scan API** | `POST https://localhost/api/v1/status/scan` | `/status` 終端與狀態查詢崗位刷卡：等級進度、已學會與未解鎖技能、NEW 標記（公開；同時推送 `status.viewed`） |
@@ -610,7 +618,7 @@ Host Network (Debian 13)
 | **Gold API** | `GET`／`POST https://localhost/api/v1/admin/adventurers/:id/gold`、`GET /admin/gold-audit` | 金幣紀錄、手動調整與對帳（僅限 ADMIN） |
 | **Prizes API** | [https://localhost/api/v1/prizes](https://localhost/api/v1/prizes) | 開放兌換的獎品（公開）；`POST /prizes/scan`、`/preview`、`/redemptions` 供兌換所刷卡、同步大螢幕與兌換（僅限 STAFF、ADMIN）；`/admin/prizes`、`/admin/prize-redemptions` 管理獎品、庫存與兌換紀錄（僅限 ADMIN） |
 | **Stage API** | [https://localhost/api/v1/stage](https://localhost/api/v1/stage) | 查詢工作人員目前崗位（公開）；`PUT /stage` 切換崗位並推送 `stage.changed`、`POST /stage/clear` 讓崗位大螢幕回到待機（僅限 STAFF、ADMIN） |
-| **Events WebSocket**| `wss://localhost/ws` | 即時事件閘道，以 `?displayId=` 訂閱崗位；每次連上先送 `screen.snapshot`，之後推送事件（`player.*`, `battle.*`, `training.completed`, `quest.*`, `quests.changed`, `shops.changed`, `leaderboard.changed`, `prizes.changed`, `prize.*`, `shop.*`, `equipment.*`, `card.*`, `skill.*`, `adventurer.level_up`, `adventurer.rank_up`, `stage.changed`, `status.viewed`, `guild.scanned`, `station.cleared`） |
+| **Events WebSocket**| `wss://localhost/ws` | 即時事件閘道，以 `?displayId=` 訂閱崗位；每次連上先送 `screen.snapshot`，之後推送事件（`player.*`, `battle.*`, `training.completed`, `chest.opened`, `quest.*`, `quests.changed`, `shops.changed`, `leaderboard.changed`, `prizes.changed`, `prize.*`, `shop.*`, `equipment.*`, `card.*`, `skill.*`, `adventurer.level_up`, `adventurer.rank_up`, `stage.changed`, `status.viewed`, `guild.scanned`, `station.cleared`） |
 | **PostgreSQL** | 內部 `postgres:5432` | 資料庫連接埠（Docker 整合環境僅限內部存取；本機原始碼模式可按需暴露） |
 
 > **瀏覽器自簽憑證警告說明**：本地自簽憑證未經公認 CA 簽署，首次進入瀏覽器會顯示安全警告（如「您的連線不是私人連線」），請點選 **進階** ──► **繼續前往 localhost（不安全）** 即可正常使用。

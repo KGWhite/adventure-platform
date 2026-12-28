@@ -1,4 +1,5 @@
 import { IsNotEmpty, IsOptional, IsString } from 'class-validator';
+import type { SecretSkillSummary } from '../battles/skills.js';
 import type { EquipmentView } from '../inventory/inventory.types.js';
 import type { PromotionStatus } from '../promotions/promotions.types.js';
 import type { SkillSummary, levelProgress } from './levels.js';
@@ -23,6 +24,9 @@ export interface StatusSkillView extends SkillSummary {
   isNew: boolean;
 }
 
+/** A skill only chests hold; its name and cards stay hidden until learned. */
+export type SecretSkillView = { learned: false } | ({ learned: true } & SecretSkillSummary);
+
 export interface StatusScanResult {
   player: {
     id: string;
@@ -33,6 +37,7 @@ export interface StatusScanResult {
   };
   level: ReturnType<typeof levelProgress>;
   skills: StatusSkillView[];
+  secretSkills: SecretSkillView[];
   equipment: EquipmentView;
   promotion: PromotionStatus | null;
   leveledUpSinceLastSeen: boolean;

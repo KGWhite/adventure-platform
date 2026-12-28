@@ -9,6 +9,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { EventsService } from '../events/events.service.js';
 import { ActionCardsService } from '../action-cards/action-cards.service.js';
 import { GoldService } from '../gold/gold.service.js';
+import { ChestsService } from '../chests/chests.service.js';
 import { InventoryService } from '../inventory/inventory.service.js';
 import { ProgressionService } from '../progression/progression.service.js';
 import { PromotionsService } from '../promotions/promotions.service.js';
@@ -45,6 +46,10 @@ describe('BattlesService (Vertical Slice MVP)', () => {
   let battlesService: BattlesService;
   let eventsService: EventsService;
   let questsService: QuestsService;
+  let chestsService: {
+    findLearnedSkills: ReturnType<typeof vi.fn>;
+    dropFromVictory: ReturnType<typeof vi.fn>;
+  };
   let inventoryService: { getEquipmentStats: ReturnType<typeof vi.fn> };
   let actionCardsService: { resolve: ReturnType<typeof vi.fn> };
   let progressionService: { syncLevel: ReturnType<typeof vi.fn>; emitLevelUp: ReturnType<typeof vi.fn> };
@@ -61,6 +66,10 @@ describe('BattlesService (Vertical Slice MVP)', () => {
     inventoryService = {
       getEquipmentStats: vi.fn().mockResolvedValue({ attack: 0, defense: 0 }),
     };
+    chestsService = {
+      findLearnedSkills: vi.fn().mockResolvedValue([]),
+      dropFromVictory: vi.fn().mockResolvedValue(null),
+    };
     credentials = demoCredentialTable();
     prisma = {
       $transaction: vi.fn(async (run) => run(prisma)),
@@ -75,6 +84,7 @@ describe('BattlesService (Vertical Slice MVP)', () => {
       providers: [
         BattlesService,
         { provide: GoldService, useValue: { change: vi.fn() } },
+        { provide: ChestsService, useValue: chestsService },
         { provide: InventoryService, useValue: inventoryService },
         { provide: ActionCardsService, useValue: actionCardsService },
         { provide: ProgressionService, useValue: progressionService },
@@ -281,6 +291,21 @@ describe('BattlesService (Vertical Slice MVP)', () => {
       expect(res.skill).toMatchObject({ id: 'steam-burst', damage: 48, bossCountered: false });
       expect(res.battle.lastTurn).toMatchObject({ bossDamage: 0 });
       expect(res.battle.playerHp).toBe(100);
+    });
+
+    it('secret skills change the damage or the counter-attack', async () => {
+      const battles = (battlesService as any).battles;
+      const cast = async (element: string, skillId: string) => {
+        battles.get(battleId).learnedSecrets = [skillId];
+        await play(`card-${element}-001`);
+        const { skill, battle } = await play(`card-${element}-002`);
+        expect(skill!.id).toBe(skillId);
+        return { damage: battle.lastTurn!.playerDamage, counter: battle.lastTurn!.bossDamage };
+      };
+
+      expect(await cast('fire', 'flame-burst')).toEqual({ damage: 56, counter: 12 });
+      expect(await cast('water', 'water-shield')).toEqual({ damage: 32, counter: 6 });
+      expect(await cast('wind', 'gale-step')).toEqual({ damage: 32, counter: 0 });
     });
 
     it('healing rain restores HP up to maxHp', async () => {
