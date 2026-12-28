@@ -1,7 +1,8 @@
-import { Injectable, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
+import type { User } from '@prisma/client';
 import bcryptjs from 'bcryptjs';
-import { IsNotEmpty, IsString } from 'class-validator';
+import { IsNotEmpty, IsString, MinLength } from 'class-validator';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { sanitizeUser } from '../users/users.service.js';
 
@@ -13,6 +14,16 @@ export class LoginDto {
   @IsString()
   @IsNotEmpty()
   password!: string;
+}
+
+export class ChangePasswordDto {
+  @IsString()
+  @IsNotEmpty()
+  currentPassword!: string;
+
+  @IsString()
+  @MinLength(8)
+  newPassword!: string;
 }
 
 
@@ -42,14 +53,41 @@ export class AuthService {
   async login(loginDto: LoginDto) {
     const user = await this.validateUser(loginDto.username, loginDto.password);
 
-    const payload = {
+    return this.createSession(user);
+  }
+
+  /** Signs the account out everywhere else and returns a new session for the caller. */
+  async changePassword(userId: string, dto: ChangePasswordDto) {
+    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!user) {
+      throw new UnauthorizedException('User not found');
+    }
+    // Not 401: the caller's own session is still valid
+    if (!(await bcryptjs.compare(dto.currentPassword, user.passwordHash))) {
+      throw new BadRequestException({
+        statusCode: 400,
+        code: 'WRONG_PASSWORD',
+        message: 'Current password is incorrect',
+      });
+    }
+
+    const updated = await this.prisma.user.update({
+      where: { id: userId },
+      data: {
+        passwordHash: await bcryptjs.hash(dto.newPassword, 10),
+        tokenVersion: { increment: 1 },
+      },
+    });
+    return this.createSession(updated);
+  }
+
+  private createSession(user: User) {
+    const accessToken = this.jwtService.sign({
       sub: user.id,
       username: user.username,
       role: user.role,
       tokenVersion: user.tokenVersion,
-    };
-
-    const accessToken = this.jwtService.sign(payload);
+    });
 
     return {
       accessToken,

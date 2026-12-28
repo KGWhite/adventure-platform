@@ -60,7 +60,7 @@ Represents identity, credentials, and access control.
 - `passwordHash`: Bcrypt-hashed password (never stored in plain text and never exposed through API responses)
 - `role`: Enum `USER`, `STAFF` or `ADMIN`
 - `isGuildManager`: Lets a `STAFF` account review promotions (default: `false`; ignored for other roles, `ADMIN` can always review)
-- `tokenVersion`: Increments when the password is reset, which invalidates the access tokens issued before (default: `0`)
+- `tokenVersion`: Increments when the password is reset or changed, which invalidates the access tokens issued before (default: `0`)
 - `createdAt`, `updatedAt`: Audit timestamps
 
 ### Rank (`ranks` table)
@@ -290,7 +290,7 @@ The platform implements a lightweight token-based authentication mechanism desig
 - `USER` accounts cannot access protected `ADMIN` endpoints (e.g., `GET /api/v1/admin/summary` returns `403 Forbidden`).
 - Administrative write endpoints (`POST /api/v1/users`, `POST /api/v1/users/staff`, `POST /api/v1/adventurers`, `POST /api/v1/adventurers/register`, `POST /api/v1/credentials`) are also `ADMIN`-only. `POST /api/v1/users` never accepts a client-supplied `role`; new accounts are always `USER`, and `POST /api/v1/users/staff` always creates `STAFF`.
 - Card tokens act as the adventurer's password at every station, so reading adventurers or credentials requires `STAFF` or `ADMIN`, and the public events never include `credentialValue`.
-- Access tokens carry the user's `tokenVersion`. Resetting a password increments it, so tokens issued before the reset are refused.
+- Access tokens carry the user's `tokenVersion`. Resetting or changing a password increments it, so older tokens are refused; `PUT /auth/password` returns a new one for the caller.
 - World node write endpoints (battles, shops, guild scan, quest accept / claim, equipment, stage, shop preview, station clear) accept `STAFF` or `ADMIN` only, via the `@StaffOnly()` decorator; `USER` gets `403`, a missing token `401`.
 - Frontend route hiding provides user experience separation, but is backed by server-side authorization.
 
@@ -303,6 +303,7 @@ The platform implements a lightweight token-based authentication mechanism desig
 | `GET` | `/api/v1/health` | Public | Health check |
 | `POST` | `/api/v1/auth/login` | Public | Authenticate with username and password |
 | `GET` | `/api/v1/auth/me` | Authenticated | Retrieve current user profile, rank, and credentials |
+| `PUT` | `/api/v1/auth/password` | **ADMIN only** | Change the caller's own password (`currentPassword`, `newPassword`) and return a new access token; every other session is signed out |
 | `POST` | `/api/v1/auth/logout` | Public | Stateless logout acknowledgement (client discards the token) |
 | `GET` | `/api/v1/admin/summary` | **ADMIN only** | Retrieve administrative overview metrics |
 | `POST` | `/api/v1/users` | **ADMIN only** | Create a `USER` account (`role` is not accepted) |

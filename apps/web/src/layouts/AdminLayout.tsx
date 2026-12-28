@@ -24,9 +24,11 @@ import SupportAgentOutlinedIcon from '@mui/icons-material/SupportAgentOutlined';
 import AssignmentOutlinedIcon from '@mui/icons-material/AssignmentOutlined';
 import HowToRegOutlinedIcon from '@mui/icons-material/HowToRegOutlined';
 import CardGiftcardOutlinedIcon from '@mui/icons-material/CardGiftcardOutlined';
+import KeyOutlinedIcon from '@mui/icons-material/KeyOutlined';
 import LogoutOutlinedIcon from '@mui/icons-material/LogoutOutlined';
 import SecurityOutlinedIcon from '@mui/icons-material/SecurityOutlined';
 import { useAuth } from '../context/AuthContext.js';
+import { ChangePasswordDialog } from '../components/admin/ChangePasswordDialog.js';
 import { PageContainer } from '../components/common/index.js';
 
 
@@ -70,6 +72,7 @@ const ADMIN_NAV_ITEMS: NavItemConfig[] = [
 export function AdminLayout({ children, currentTab, onTabChange }: AdminLayoutProps) {
   const { user, logout } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [passwordOpen, setPasswordOpen] = useState(false);
 
   const handleDrawerToggle = () => {
     setMobileOpen((prev) => !prev);
@@ -195,6 +198,17 @@ export function AdminLayout({ children, currentTab, onTabChange }: AdminLayoutPr
               sx={{ fontWeight: 700, fontSize: '0.875rem', display: { xs: 'none', sm: 'inline-flex' } }}
             />
 
+            <Tooltip title="更改我的密碼">
+              <IconButton
+                onClick={() => setPasswordOpen(true)}
+                size="small"
+                aria-label="更改我的密碼"
+                sx={{ color: 'text.secondary' }}
+              >
+                <KeyOutlinedIcon fontSize="small" />
+              </IconButton>
+            </Tooltip>
+
             <Tooltip title="登出管理後台">
               <IconButton
                 onClick={logout}
@@ -211,6 +225,8 @@ export function AdminLayout({ children, currentTab, onTabChange }: AdminLayoutPr
           </Stack>
         </Toolbar>
       </AppBar>
+
+      {passwordOpen && <ChangePasswordDialog onClose={() => setPasswordOpen(false)} />}
 
       {/* Navigation Drawers: Mobile (Temporary) and Desktop (Permanent) */}
       <Box
