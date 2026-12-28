@@ -163,6 +163,11 @@ export class EventsService {
     return this.emit('quests.changed', 'all', {});
   }
 
+  /** The catalog was edited; shop displays and the shop station reload it. */
+  emitShopsChanged() {
+    return this.emit('shops.changed', 'all', {});
+  }
+
   emitStageChanged(data: StageChangedData) {
     return this.emit('stage.changed', 'all', data);
   }

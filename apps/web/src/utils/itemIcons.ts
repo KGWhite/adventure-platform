@@ -1,10 +1,23 @@
 import type { EquipmentSlot } from '../types/shop.js';
 
-const ICONS: Record<string, string> = {
-  'sword-wood': '🗡️',
-  'sword-iron': '⚔️',
-  'armor-leather': '🦺',
-  'armor-chain': '🛡️',
+/** Icons an admin can choose from, by equipment slot. */
+export const ITEM_ICONS: Record<EquipmentSlot, Record<string, string>> = {
+  WEAPON: {
+    'sword-wood': '🗡️',
+    'sword-iron': '⚔️',
+    bow: '🏹',
+    axe: '🪓',
+    hammer: '🔨',
+    wand: '🪄',
+  },
+  ARMOR: {
+    'armor-leather': '🦺',
+    'armor-chain': '🛡️',
+    helmet: '🪖',
+    robe: '🥋',
+    cloak: '🧥',
+    boots: '🥾',
+  },
 };
 
 const SLOT_ICONS: Record<EquipmentSlot, string> = {
@@ -18,7 +31,7 @@ export const SLOT_LABELS: Record<EquipmentSlot, string> = {
 };
 
 export function itemIcon(iconKey: string | null, type: EquipmentSlot): string {
-  return (iconKey && ICONS[iconKey]) || SLOT_ICONS[type];
+  return (iconKey && ITEM_ICONS[type][iconKey]) || SLOT_ICONS[type];
 }
 
 export function itemStatLabel(item: { attack: number; defense: number }): string {

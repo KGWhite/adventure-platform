@@ -117,7 +117,8 @@ async function main() {
     },
   });
 
-  // 9. Shop + Equipment Vertical Slice: shop-01 catalogue
+  // 9. Shop + Equipment Vertical Slice: shop-01 catalogue. Managed in the admin
+  // console like quests: only create it, never reset edits
   const rankE = createdRanks['E'];
   const shopItems = [
     {
@@ -180,7 +181,7 @@ async function main() {
 
   await prisma.shop.upsert({
     where: { id: 'shop-01' },
-    update: { name: '冒險者商店 (Adventurer Shop)', enabled: true },
+    update: {},
     create: { id: 'shop-01', name: '冒險者商店 (Adventurer Shop)', enabled: true },
   });
 
@@ -188,20 +189,21 @@ async function main() {
     const { id, ...itemData } = entry.item;
     await prisma.item.upsert({
       where: { id },
-      update: { ...itemData, enabled: true },
+      update: {},
       create: { id, ...itemData, enabled: true },
     });
 
-    const shopItemData = {
-      price: entry.price,
-      requiredRankId: entry.requiredRankId,
-      sortOrder: entry.sortOrder,
-      enabled: true,
-    };
     await prisma.shopItem.upsert({
       where: { shopId_itemId: { shopId: 'shop-01', itemId: id } },
-      update: shopItemData,
-      create: { shopId: 'shop-01', itemId: id, ...shopItemData },
+      update: {},
+      create: {
+        shopId: 'shop-01',
+        itemId: id,
+        price: entry.price,
+        requiredRankId: entry.requiredRankId,
+        sortOrder: entry.sortOrder,
+        enabled: true,
+      },
     });
   }
 

@@ -42,7 +42,7 @@ function toRankView(rank: Rank): RankView {
   return { code: rank.code, name: rank.name, order: rank.order };
 }
 
-function toShopItemView(shopItem: ShopItemWithDetails): ShopItemView {
+export function toShopItemView(shopItem: ShopItemWithDetails): ShopItemView {
   const { id, ...item } = toItemView(shopItem.item);
   return {
     itemId: id,
