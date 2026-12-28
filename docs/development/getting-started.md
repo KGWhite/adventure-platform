@@ -146,7 +146,7 @@ SEED_DEMO_DATA=true pnpm --filter @adventure-platform/api db:seed
 ```
 
 #### Development Seed Accounts & Skeleton Data (strictly for dev testing):
-Accounts, profiles and credentials need `SEED_DEMO_DATA=true` and are only created when missing, so reseeding or restarting never resets passwords or progress. Recreate the database to restore them.
+Accounts, profiles, credentials and example prizes need `SEED_DEMO_DATA=true` and are only created when missing, so reseeding or restarting never resets passwords, progress or stock. Recreate the database to restore them.
 - **Admin**: `username: admin`, `password: admin123` (Role: `ADMIN`)
 - **Staff**: `username: staff`, `password: staff123` (Role: `STAFF`, guild manager) — opens the `/staff` console; also needed for `/guild` and `/actor/*`
 - **Adventurer User**: `username: adventurer`, `password: adventurer123` (Role: `USER`)
@@ -181,7 +181,7 @@ You can run services individually using pnpm workspace filtering:
   # or
   pnpm --filter @adventure-platform/api test
   ```
-- **API Integration Tests** (Shop + Equipment, Action Card Battle, Adventurer Progression, Staff Console, Quest Claim, Staff Accounts, Boss Reward, Rank Up, Quest Admin, Adventurer Registration, Lost Cards, Shop Admin, Leaderboard; requires a migrated database seeded with `SEED_DEMO_DATA=true`, including the `staff` account the suites log in with):
+- **API Integration Tests** (Shop + Equipment, Action Card Battle, Adventurer Progression, Staff Console, Quest Claim, Staff Accounts, Boss Reward, Rank Up, Quest Admin, Adventurer Registration, Lost Cards, Shop Admin, Leaderboard, Prizes; requires a migrated database seeded with `SEED_DEMO_DATA=true`, including the `staff` account the suites log in with):
   ```bash
   DATABASE_URL=postgresql://adventure_user:adventure_password@localhost:5432/adventure_platform_test \
     pnpm --filter @adventure-platform/api test:e2e

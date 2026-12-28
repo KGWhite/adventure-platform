@@ -58,9 +58,9 @@
   top: 0;
   z-index: 20;
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 0.5rem;
-  padding: 0.75rem 1rem;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 0.35rem;
+  padding: 0.75rem;
   background: rgba(9, 13, 22, 0.96);
   border-bottom: 1px solid rgba(148, 163, 184, 0.15);
 }
@@ -70,12 +70,14 @@
   flex-direction: column;
   align-items: center;
   gap: 0.2rem;
+  justify-content: center;
   min-height: 3.5rem;
+  padding: 0;
   background: #111827;
   border: 1px solid rgba(148, 163, 184, 0.2);
   border-radius: 0.75rem;
   color: #cbd5e1;
-  font-size: 0.875rem;
+  font-size: 0.8125rem;
   font-weight: 700;
   cursor: pointer;
 }
@@ -140,6 +142,96 @@
 
 .staff-alert-top {
   margin: 0.75rem 1rem 0;
+}
+
+/* Prize station */
+
+.staff-prize-player {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.staff-prize-player > div {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.staff-prize-gold {
+  font-weight: 800;
+  color: #fbbf24;
+  white-space: nowrap;
+}
+
+.staff-prize-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.staff-prize {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  padding: 0.75rem;
+  background: #1e293b;
+  border: 2px solid rgba(148, 163, 184, 0.2);
+  border-radius: 0.75rem;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.staff-prize.selected {
+  border-color: #fbbf24;
+}
+
+.staff-prize:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.staff-prize-icon {
+  flex-shrink: 0;
+  font-size: 2rem;
+}
+
+.staff-prize-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.staff-prize-name {
+  overflow-wrap: anywhere;
+  font-weight: 800;
+}
+
+.staff-prize-side {
+  display: flex;
+  flex-shrink: 0;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.25rem;
+}
+
+.staff-prize-lock {
+  padding: 0.15rem 0.5rem;
+  border-radius: 999px;
+  background: rgba(239, 68, 68, 0.2);
+  color: #fecaca;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.staff-prize-math {
+  margin: 0 0 0.75rem;
+  font-size: 1.1rem;
+  text-align: center;
 }
 
 /* Leaderboard station */
