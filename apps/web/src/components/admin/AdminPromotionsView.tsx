@@ -173,6 +173,11 @@ export function AdminPromotionsView({ apiUrl, token, onReviewed }: AdminPromotio
                     </Typography>
                   </TableCell>
                   <TableCell>
+                    {request.examWaiverReason && (
+                      <Typography variant="body2" color="text.secondary">
+                        免考核：{request.examWaiverReason}
+                      </Typography>
+                    )}
                     {request.status === 'PENDING' ? (
                       <Stack direction="row" spacing={1}>
                         <Button

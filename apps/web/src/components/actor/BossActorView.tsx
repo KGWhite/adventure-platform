@@ -10,7 +10,10 @@ import type {
   PlayCardResponse,
   PlayerInfo,
 } from '../../types/battle.js';
+import type { PromotionStatus } from '../../types/promotion.js';
 import { apiFetch } from '../../utils/apiFetch.js';
+import { promotionStep } from '../../utils/promotionStep.js';
+import { rankLabel } from '../../utils/rankLabel.js';
 import { playScanFeedback } from '../../utils/scanFeedback.js';
 import {
   actionCardProblem,
@@ -64,6 +67,7 @@ export function BossActorView({ nodeId, embedded = false, active = true }: BossA
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const [scannedPlayer, setScannedPlayer] = useState<PlayerInfo | null>(null);
+  const [promotion, setPromotion] = useState<PromotionStatus | null>(null);
   const [activeBattle, setActiveBattle] = useState<BattleState | null>(null);
   const [actionLog, setActionLog] = useState<string[]>([]);
 
@@ -143,6 +147,7 @@ export function BossActorView({ nodeId, embedded = false, active = true }: BossA
 
       const data = await res.json();
       setScannedPlayer(data.player);
+      setPromotion(data.promotion);
       addLog(`Scanned player: ${data.player.name} (${data.player.id})`);
     } catch (err: any) {
       setErrorMsg(err.message || 'Failed to scan player.');
@@ -236,6 +241,10 @@ export function BossActorView({ nodeId, embedded = false, active = true }: BossA
   };
 
   const logVictory = (battle: BattleState) => {
+    if (battle.exam) {
+      addLog(battle.exam.passSaved ? '🎉 通過晉升考核！' : '⚠️ 通過晉升考核，但結果還沒儲存。');
+      return;
+    }
     addLog(
       battle.reward?.status === 'granted'
         ? `🎉 VICTORY! Granted +${battle.reward.gold} Gold, +${battle.reward.merit} Merit!`
@@ -243,19 +252,20 @@ export function BossActorView({ nodeId, embedded = false, active = true }: BossA
     );
   };
 
-  // Pays a reward that could not be saved when the battle was won
+  // Saves a reward or exam pass that could not be saved when the battle was won
   const handleRetryReward = async () => {
     if (!activeBattle) return;
+    const resultName = activeBattle.exam ? '考核結果' : '獎勵';
     setIsLoading(true);
     setErrorMsg(null);
     try {
       const res = await apiFetch(`/api/v1/battles/${activeBattle.id}/reward`, { method: 'POST' });
-      if (!res.ok) throw new Error('獎勵仍未發放成功，請稍後再試。');
+      if (!res.ok) throw new Error(`${resultName}仍未儲存成功，請稍後再試。`);
       const updated: BattleState = await res.json();
       applyBattle(updated);
       logVictory(updated);
     } catch (err: any) {
-      setErrorMsg(err.message || '獎勵仍未發放成功，請稍後再試。');
+      setErrorMsg(err.message || `${resultName}仍未儲存成功，請稍後再試。`);
     } finally {
       setIsLoading(false);
     }
@@ -318,20 +328,20 @@ export function BossActorView({ nodeId, embedded = false, active = true }: BossA
     addLog(`Combo window expired: ${event.data.skillName} dealt ${event.data.damage} dmg.`);
   });
 
-  // Start Battle Flow
-  const handleStartBattle = async () => {
+  // Start Battle Flow: the selected boss, or the exam for the next rank
+  const startBattle = async (isExam: boolean) => {
     if (!scannedPlayer) return;
 
     setIsLoading(true);
     setErrorMsg(null);
 
     try {
-      const res = await apiFetch('/api/v1/battles', {
+      const res = await apiFetch(isExam ? '/api/v1/battles/exam' : '/api/v1/battles', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           credentialValue: credentialInput.trim(),
-          bossId: selectedBossId,
+          ...(!isExam && { bossId: selectedBossId }),
           displayId: selectedBossId,
         }),
       });
@@ -394,6 +404,7 @@ export function BossActorView({ nodeId, embedded = false, active = true }: BossA
     stopCardReaders();
     setActiveBattle(null);
     setScannedPlayer(null);
+    setPromotion(null);
     setErrorMsg(null);
     setLastCardMessage(null);
     addLog('Terminal reset for next challenger.');
@@ -627,11 +638,28 @@ export function BossActorView({ nodeId, embedded = false, active = true }: BossA
                 <button
                   type="button"
                   className="actor-btn actor-btn-danger actor-btn-lg start-battle-btn"
-                  onClick={handleStartBattle}
+                  onClick={() => startBattle(false)}
                   disabled={isLoading}
                 >
                   ⚔️ START BATTLE WITH {selectedBoss?.name.toUpperCase()}
                 </button>
+                {promotion?.nextRank &&
+                  promotion.exam &&
+                  promotionStep(promotion, scannedPlayer.merit) === 'TAKE_EXAM' && (
+                    <>
+                      <button
+                        type="button"
+                        className="actor-btn actor-btn-primary actor-btn-lg start-battle-btn"
+                        onClick={() => startBattle(true)}
+                        disabled={isLoading}
+                      >
+                        🎖️ 挑戰 {rankLabel(promotion.nextRank.name)}晉升考核
+                      </button>
+                      <p className="attack-hint">
+                        考核官 HP {promotion.exam.hp}，要在 {promotion.exam.turnLimit} 回合內擊敗
+                      </p>
+                    </>
+                  )}
               </div>
             )}
           </section>
@@ -645,6 +673,12 @@ export function BossActorView({ nodeId, embedded = false, active = true }: BossA
               {activeBattle.status === 'victory' && '🎉 VICTORY ACHIEVED'}
               {activeBattle.status === 'defeat' && '💀 CHALLENGER DEFEATED'}
             </div>
+            {activeBattle.exam && (
+              <p className="exam-status">
+                🎖️ {rankLabel(activeBattle.exam.rank.name)}晉升考核
+                {activeBattle.status === 'active' && `，剩下 ${activeBattle.exam.turnsLeft} 回合`}
+              </p>
+            )}
 
             {/* Mini Health Meters */}
             <div className="combat-meters-grid">
@@ -786,9 +820,11 @@ export function BossActorView({ nodeId, embedded = false, active = true }: BossA
                 {activeBattle.status === 'victory' && (
                   <div className="outcome-alert victory-alert">
                     <div className="outcome-icon">🏆</div>
-                    <h3>VICTORY!</h3>
-                    <p>Boss has been defeated.</p>
-                    {activeBattle.reward?.status === 'granted' ? (
+                    <h3>{activeBattle.exam ? '考核通過！' : 'VICTORY!'}</h3>
+                    {!activeBattle.exam && <p>Boss has been defeated.</p>}
+                    {activeBattle.exam?.passSaved ? (
+                      <p>請到公會櫃檯刷卡，申請升 {rankLabel(activeBattle.exam.rank.name)}。</p>
+                    ) : activeBattle.reward?.status === 'granted' ? (
                       <div className="rewards-granted">
                         <span>+{activeBattle.reward?.gold} Gold</span>
                         <span>+{activeBattle.reward?.merit} Merit</span>
@@ -796,14 +832,14 @@ export function BossActorView({ nodeId, embedded = false, active = true }: BossA
                       </div>
                     ) : (
                       <>
-                        <p>⚠️ 獎勵還沒發放成功。請按下方按鈕重試，成功後再換下一位。</p>
+                        <p>⚠️ {activeBattle.exam ? '考核結果還沒儲存' : '獎勵還沒發放'}成功。請按下方按鈕重試，成功後再換下一位。</p>
                         <button
                           type="button"
                           className="actor-btn actor-btn-primary"
                           onClick={handleRetryReward}
                           disabled={isLoading}
                         >
-                          {isLoading ? '發放中...' : '🎁 重新發放獎勵'}
+                          {isLoading ? '處理中...' : activeBattle.exam ? '💾 重新儲存結果' : '🎁 重新發放獎勵'}
                         </button>
                       </>
                     )}
@@ -814,8 +850,23 @@ export function BossActorView({ nodeId, embedded = false, active = true }: BossA
                   <div className="outcome-alert defeat-alert">
                     <div className="outcome-icon">💀</div>
                     <h3>DEFEAT</h3>
-                    <p>Challenger HP dropped to 0.</p>
+                    {!activeBattle.exam ? (
+                      <p>Challenger HP dropped to 0.</p>
+                    ) : (
+                      <p>{activeBattle.playerHp > 0 ? '回合用完了' : 'HP 歸零了'}，可以馬上再挑戰一次。</p>
+                    )}
                   </div>
+                )}
+
+                {activeBattle.status === 'defeat' && activeBattle.exam && (
+                  <button
+                    type="button"
+                    className="actor-btn actor-btn-danger actor-btn-lg"
+                    onClick={() => startBattle(true)}
+                    disabled={isLoading}
+                  >
+                    🎖️ 再挑戰一次
+                  </button>
                 )}
 
                 <button

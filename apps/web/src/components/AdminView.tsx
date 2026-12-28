@@ -140,7 +140,7 @@ export function AdminView() {
           />
         );
       case 'ranks':
-        return <AdminRanksView ranks={ranks} />;
+        return <AdminRanksView ranks={ranks} apiUrl={apiUrl} token={token} onChanged={loadData} />;
       case 'credentials':
         return (
           <AdminCredentialsView

@@ -1,5 +1,7 @@
 import type { ActionCardType } from '@prisma/client';
+import type { PromotionStatus, RankSummary } from '../promotions/promotions.types.js';
 import type { LevelUp } from '../progression/levels.js';
+import type { ResolvedPlayer } from '../credentials/credentials.service.js';
 import type { SkillId } from './skills.js';
 
 export type BattleStatus = 'active' | 'victory' | 'defeat';
@@ -11,6 +13,16 @@ export interface BattleReward {
   /** pending: the battle is won but the payout is not saved yet */
   status: 'pending' | 'granted';
   levelUp?: LevelUp | null;
+}
+
+/** Set when the battle is a promotion exam; it pays no reward. */
+export interface BattleExam {
+  rankId: string;
+  rank: RankSummary;
+  turnLimit: number;
+  turnsLeft: number;
+  /** false while a won exam is not saved yet */
+  passSaved: boolean;
 }
 
 export interface BattleTurn {
@@ -45,6 +57,7 @@ export interface BattleState {
   displayId: string;
   lastTurn: BattleTurn | null;
   reward: BattleReward | null;
+  exam: BattleExam | null;
   castSlot: CastSlotEntry[];
   comboDeadline: string | null;
 }
@@ -79,6 +92,19 @@ export interface CreateBattleInput {
   credentialValue: string;
   bossId: string;
   displayId?: string;
+}
+
+export interface StartExamInput {
+  credentialValue: string;
+  displayId?: string;
+}
+
+export interface ScanPlayerResult {
+  success: boolean;
+  displayId: string;
+  player: ResolvedPlayer;
+  /** null when the game database does not know the adventurer */
+  promotion: PromotionStatus | null;
 }
 
 export interface ScanPlayerInput {

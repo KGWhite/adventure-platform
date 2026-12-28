@@ -118,6 +118,14 @@ export function GuildCounter({ active = true }: { active?: boolean } = {}) {
     }
   });
 
+  // Refresh when this adventurer passes a promotion exam at the boss station
+  useGameEvents('boss-01', (event: GameEvent) => {
+    if (event.type !== 'battle.victory' || !event.data?.exam) return;
+    if (playerData && event.data.playerId === playerData.id) {
+      scanGuildTerminal(playerData.credentialValue || credentialInput);
+    }
+  });
+
   // Accept Quest
   const handleAcceptQuest = async (questId: string) => {
     if (!playerData) return;

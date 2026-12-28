@@ -16,7 +16,8 @@ const CLERK = 'e2e-rank-clerk';
 const PLAYER = 'e2e-rank-player';
 const BOSS = 'e2e-rank-admin';
 
-// Requires a migrated and seeded database at DATABASE_URL. Resets Aria.
+// Requires a migrated and seeded database at DATABASE_URL. Resets Aria. Exams
+// are switched off here; promotion-exam.e2e-spec.ts covers them.
 describe('Rank Up (e2e)', () => {
   let app: INestApplication<App>;
   let prisma: PrismaService;
@@ -72,6 +73,7 @@ describe('Rank Up (e2e)', () => {
       where: { value: ARIA },
     });
     ariaId = credential.adventurerId;
+    await prisma.rank.updateMany({ data: { examRequired: false } });
 
     await prisma.user.deleteMany({ where: { username: usernames } });
     const users = app.get(UsersService);
@@ -117,6 +119,7 @@ describe('Rank Up (e2e)', () => {
       data: { requiredRankId: null },
     });
     await setAria('F', 20);
+    await prisma.rank.updateMany({ data: { examRequired: true } });
     await prisma.user.deleteMany({ where: { username: usernames } });
     await app.close();
   });

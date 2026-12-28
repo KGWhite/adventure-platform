@@ -4,6 +4,8 @@ import { useViewport } from '../hooks/useViewport.js';
 import { canAccess } from '../router/routeAccess.js';
 import { useNavigation } from '../router/Router.js';
 import type { Rank, User } from '../types/auth.js';
+import type { PromotionStatus } from '../types/promotion.js';
+import { promotionStep } from '../utils/promotionStep.js';
 import { CredentialList, InventoryCard } from './adventurer/index.js';
 import { drawCastle, drawHero, drawLand } from './pixel/art.js';
 import { PixelScene } from './pixel/PixelScene.js';
@@ -21,6 +23,7 @@ export function AdventurerView() {
   const viewport = useViewport();
   const [ranks, setRanks] = useState<Rank[]>([]);
   const [latest, setLatest] = useState<User | null>(null);
+  const [promotion, setPromotion] = useState<PromotionStatus | null>(null);
   const profile = (latest ?? user)?.adventurerProfile;
 
   useEffect(() => {
@@ -35,9 +38,14 @@ export function AdventurerView() {
   useEffect(() => {
     const refresh = () => {
       if (document.visibilityState !== 'visible') return;
-      fetch(`${apiUrl}/api/v1/auth/me`, { headers: { Authorization: `Bearer ${token}` } })
+      const headers = { Authorization: `Bearer ${token}` };
+      fetch(`${apiUrl}/api/v1/auth/me`, { headers })
         .then((res) => (res.ok ? res.json() : null))
         .then((data: User | null) => data && setLatest(data))
+        .catch(() => {});
+      fetch(`${apiUrl}/api/v1/promotions/mine`, { headers })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data: PromotionStatus | null) => data && setPromotion(data))
         .catch(() => {});
     };
     refresh();
@@ -52,6 +60,7 @@ export function AdventurerView() {
 
   const nextRank = rank ? ranks.find((r) => r.order === rank.order + 1) : undefined;
   const target = nextRank?.promotionThreshold;
+  const step = promotion && promotionStep(promotion, merit);
   const isMaxRank = Boolean(rank && ranks.length > 0 && !nextRank);
 
   const sceneWidth = Math.ceil(viewport.width / SCALE);
@@ -96,9 +105,11 @@ export function AdventurerView() {
                 <div style={{ width: `${Math.min(100, (merit / target) * 100)}%` }} />
               </div>
               <p>
-                {merit < target
-                  ? `再 ${target - merit} 功績就能升 ${nextRank?.code} 階`
-                  : `功績夠了！到公會櫃檯申請升 ${nextRank?.code} 階`}
+                {merit < target && `再 ${target - merit} 功績就能升 ${nextRank?.code} 階`}
+                {step === 'TAKE_EXAM' && `功績夠了！到 Boss 站挑戰 ${nextRank?.code} 階晉升考核`}
+                {step === 'APPLY' &&
+                  `${promotion?.exam?.passed ? '通過考核了' : '功績夠了'}！到公會櫃檯申請升 ${nextRank?.code} 階`}
+                {step === 'WAIT_FOR_REVIEW' && `已經申請升 ${nextRank?.code} 階，等公會審核`}
               </p>
             </>
           )}

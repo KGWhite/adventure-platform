@@ -14,11 +14,29 @@ export interface RankSummary {
   order: number;
 }
 
-/** Eligible once merit reaches nextRank.promotionThreshold. */
+/** Battle the adventurer has to win before applying for the next rank. */
+export interface PromotionExamStatus {
+  required: boolean;
+  passed: boolean;
+  hp: number;
+  turnLimit: number;
+}
+
+/** Settings of an exam about to start */
+export interface PromotionExam {
+  rankId: string;
+  rank: RankSummary;
+  hp: number;
+  turnLimit: number;
+}
+
+/** Eligible once merit reaches nextRank.promotionThreshold and the exam, if required, is passed. */
 export interface PromotionStatus {
   rank: RankSummary;
   /** null at the highest rank */
   nextRank: (RankSummary & { promotionThreshold: number }) | null;
+  /** null at the highest rank */
+  exam: PromotionExamStatus | null;
   pendingRequest: {
     id: string;
     requestedBy: string | null;
@@ -49,6 +67,12 @@ export class SubmitPromotionDto {
   @IsOptional()
   @IsBoolean()
   approve?: boolean;
+
+  /** Lets the adventurer skip the exam; needs approval permission */
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  examWaiverReason?: string;
 
   /** Guild screen that plays the ceremony when approved */
   @IsOptional()

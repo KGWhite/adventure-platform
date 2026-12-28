@@ -1,5 +1,6 @@
 import { IsNotEmpty, IsOptional, IsString } from 'class-validator';
 import type { EquipmentView } from '../inventory/inventory.types.js';
+import type { PromotionStatus } from '../promotions/promotions.types.js';
 import type { SkillSummary, levelProgress } from './levels.js';
 
 export class StatusScanDto {
@@ -33,5 +34,6 @@ export interface StatusScanResult {
   level: ReturnType<typeof levelProgress>;
   skills: StatusSkillView[];
   equipment: EquipmentView;
+  promotion: PromotionStatus | null;
   leveledUpSinceLastSeen: boolean;
 }

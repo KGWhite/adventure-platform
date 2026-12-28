@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import type { LevelGuide, StatusScanResponse, StatusSkill } from '../../types/progression.js';
 import { itemIcon } from '../../utils/itemIcons.js';
+import { promotionStep } from '../../utils/promotionStep.js';
 import { rankLabel } from '../../utils/rankLabel.js';
 import { SKILL_CARD_ICONS } from '../../utils/skillCards.js';
 import { drawHero } from '../pixel/art.js';
@@ -53,6 +54,9 @@ export function StatusScreen({
 }: StatusScreenProps) {
   const level = status?.level;
   const newSkills = status?.skills.filter((skill) => skill.isNew) ?? [];
+
+  const promotion = status?.promotion;
+  const step = promotion && promotionStep(promotion, status.player.merit);
 
   const hint =
     phase === 'idle' ? (
@@ -139,6 +143,12 @@ export function StatusScreen({
                 <PixelIcon icon="🎖️" size={10} /> {status.player.merit} 功績
               </span>
             </div>
+            {promotion?.nextRank && step === 'TAKE_EXAM' && (
+              <p className="px-gold">可以到 Boss 站挑戰 {rankLabel(promotion.nextRank.name)}晉升考核了！</p>
+            )}
+            {promotion?.nextRank && step === 'APPLY' && (
+              <p className="px-gold">可以到公會申請升 {rankLabel(promotion.nextRank.name)}了！</p>
+            )}
             {(['WEAPON', 'ARMOR'] as const).map((slot) => {
               const entry = status.equipment[slot];
               return entry ? (

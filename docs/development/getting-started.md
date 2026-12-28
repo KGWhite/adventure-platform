@@ -182,12 +182,12 @@ You can run services individually using pnpm workspace filtering:
   # or
   pnpm --filter @adventure-platform/api test
   ```
-- **API Integration Tests** (Shop + Equipment, Action Card Battle, Adventurer Progression, Staff Console, Quest Claim, Staff Accounts, Boss Reward, Rank Up, Quest Admin, Adventurer Registration, Lost Cards, Shop Admin, Leaderboard, Prizes, Production Hardening; requires a migrated database seeded with `SEED_DEMO_DATA=true`, including the `staff` account the suites log in with):
+- **API Integration Tests** (Shop + Equipment, Action Card Battle, Adventurer Progression, Staff Console, Quest Claim, Staff Accounts, Boss Reward, Rank Up, Quest Admin, Adventurer Registration, Lost Cards, Shop Admin, Leaderboard, Prizes, Production Hardening, Promotion Exam; requires a migrated database seeded with `SEED_DEMO_DATA=true`, including the `staff` account the suites log in with):
   ```bash
   DATABASE_URL=postgresql://adventure_user:adventure_password@localhost:5432/adventure_platform_test \
     pnpm --filter @adventure-platform/api test:e2e
   ```
-  > The suites reset the demo adventurer Aria (`cred-demo-001`): gold, rank, merit, level, quests, promotion requests, inventory and purchases. They run one file at a time because they share the database. The Staff Console suite also scans Leon (`cred-demo-002`) on `/status`, which marks his level as seen. Point `DATABASE_URL` at a dedicated test database, never at data you want to keep.
+  > The suites reset the demo adventurer Aria (`cred-demo-001`): gold, rank, merit, level, quests, promotion requests, exam passes, inventory and purchases. They run one file at a time because they share the database. The Staff Console suite also scans Leon (`cred-demo-002`) on `/status`, which marks his level as seen. Point `DATABASE_URL` at a dedicated test database, never at data you want to keep.
 
 ### 6. Building Packages
 - **Build all packages**:

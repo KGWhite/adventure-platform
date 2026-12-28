@@ -4,9 +4,18 @@ export interface RankSummary {
   order: number;
 }
 
+export interface PromotionExamStatus {
+  required: boolean;
+  passed: boolean;
+  hp: number;
+  turnLimit: number;
+}
+
 export interface PromotionStatus {
   rank: RankSummary;
   nextRank: (RankSummary & { promotionThreshold: number }) | null;
+  /** null at the highest rank */
+  exam: PromotionExamStatus | null;
   pendingRequest: { id: string; requestedBy: string | null; createdAt: string } | null;
 }
 
@@ -38,6 +47,7 @@ export interface PromotionRequest {
   requestedBy: string | null;
   reviewedBy: string | null;
   reviewNote: string | null;
+  examWaiverReason: string | null;
   createdAt: string;
   reviewedAt: string | null;
 }
