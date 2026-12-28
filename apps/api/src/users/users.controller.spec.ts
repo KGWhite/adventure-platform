@@ -53,6 +53,9 @@ describe('Admin-only write endpoints', () => {
     ['POST /adventurers', AdventurersController, 'createAdventurer'],
     ['POST /adventurers/register', AdventurersController, 'registerAdventurer'],
     ['POST /credentials', CredentialsController, 'createCredential'],
+    ['PATCH /credentials/:id', CredentialsController, 'updateCredential'],
+    ['POST /credentials/:id/replace', CredentialsController, 'replaceCredential'],
+    ['PUT /users/staff/:id/password', UsersController, 'resetStaffPassword'],
   ])('%s should require an authenticated ADMIN', (_route, controller, method) => {
     const handler = Object.getOwnPropertyDescriptor(controller.prototype, method)?.value;
     expect(Reflect.getMetadata(GUARDS_METADATA, handler)).toEqual([JwtAuthGuard, RolesGuard]);

@@ -76,6 +76,9 @@ Adventure Platform (`adventure-platform`) 是一個**實體 RPG 遊戲平台／�
   - **一步登記**：`/admin/adventurers` 只要輸入稱號，就會同時建立帳號、冒險者檔案與一張卡，接著直接製卡。自動建立的帳號沒有可用的密碼，冒險者以卡片識別身分。
   - **製卡**：列印信用卡大小的 QR Code 卡片，或用 Android 手機的 Chrome 把同一個網址寫入 NFC 卡片／貼紙；`/admin/credentials` 可為既有的冒險者卡與行動卡製卡，也可整批列印。尚未設定 `CARD_BASE_URL` 時會提醒不要大量製卡。
   - **卡片識別碼保護**：查詢冒險者與憑證需以 `STAFF` 或 `ADMIN` 登入，公開的即時事件也不再包含識別碼。
+- **已完成：帳號管理與卡片掛失**：
+  - **卡片掛失**：`/admin/credentials` 可停用遺失的卡，並直接補發新卡；冒險者的進度不受影響，找到的舊卡可恢復使用。停用的卡在各崗位都會被拒絕。
+  - **重設密碼**：`/admin/staff` 可重設工作人員密碼，重設後該帳號在所有裝置上都要重新登入。
 - **下一步候選**：
   - 晉升 Boss 戰。
 
@@ -523,7 +526,7 @@ Host Network (Debian 13)
 | **Promotions API** | `POST https://localhost/api/v1/promotions` | 送出晉升申請（STAFF、ADMIN）；`/:id/approve`、`/:id/reject` 審核（ADMIN 或公會管理員）；`GET /promotions?status=` 查詢（僅限 ADMIN） |
 | **Ranks API** | [https://localhost/api/v1/ranks](https://localhost/api/v1/ranks) | 查詢所有冒險者階級（F 到 S） |
 | **Adventurers API** | [https://localhost/api/v1/adventurers](https://localhost/api/v1/adventurers) | 查詢冒險者檔案（STAFF／ADMIN）；一步登記並發卡 (`POST /adventurers/register`) 與建立檔案 (`POST`) 僅限 ADMIN |
-| **Credentials API** | [https://localhost/api/v1/credentials](https://localhost/api/v1/credentials) | 查詢冒險者憑證（STAFF／ADMIN）；登記 (`POST`) 僅限 ADMIN |
+| **Credentials API** | [https://localhost/api/v1/credentials](https://localhost/api/v1/credentials) | 查詢冒險者憑證（STAFF／ADMIN）；登記 (`POST`)、停用或恢復 (`PATCH /credentials/:id`) 與補發 (`POST /credentials/:id/replace`) 僅限 ADMIN |
 | **Quests API** | [https://localhost/api/v1/quests](https://localhost/api/v1/quests) | 查詢公會可用任務清單；`POST /quests`、`PUT /quests/:id` 新增與編輯、`GET /admin/quests` 查詢全部任務（僅限 ADMIN） |
 | **PlayerQuests API** | `POST https://localhost/api/v1/player-quests` | 接取任務（綁定冒險者憑證與任務）。本列起至 Battles API 的寫入端點僅限 STAFF、ADMIN |
 | **Claim Reward API** | `POST https://localhost/api/v1/player-quests/:id/claim` | 領取任務達成報酬（原子寫入 Gold / Merit） |

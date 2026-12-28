@@ -7,6 +7,8 @@ export interface JwtPayload {
   sub: string;
   username: string;
   role: string;
+  /** Missing in tokens issued before versions existed, which count as 0 */
+  tokenVersion?: number;
 }
 
 @Injectable()
@@ -25,6 +27,9 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     });
     if (!user) {
       throw new UnauthorizedException('User account no longer exists');
+    }
+    if ((payload.tokenVersion ?? 0) !== user.tokenVersion) {
+      throw new UnauthorizedException('Password was changed, please log in again');
     }
     return {
       id: user.id,

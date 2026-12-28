@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { Credential, CredentialType, Role } from '@prisma/client';
 import { IsBoolean, IsEnum, IsNotEmpty, IsOptional, IsString } from 'class-validator';
 import { Roles } from '../auth/decorators/roles.decorator.js';
@@ -22,6 +22,11 @@ class CreateCredentialDto implements CreateCredentialInput {
   @IsOptional()
   @IsBoolean()
   enabled?: boolean;
+}
+
+class UpdateCredentialDto {
+  @IsBoolean()
+  enabled!: boolean;
 }
 
 class ValidateCredentialDto {
@@ -50,6 +55,25 @@ export class CredentialsController {
   @Roles(Role.ADMIN)
   async createCredential(@Body() dto: CreateCredentialDto): Promise<Credential> {
     return this.credentialsService.create(dto);
+  }
+
+  /** Turns a lost card off, or back on when it is found */
+  @Patch(':id')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(Role.ADMIN)
+  async updateCredential(
+    @Param('id') id: string,
+    @Body() dto: UpdateCredentialDto,
+  ): Promise<Credential> {
+    return this.credentialsService.setEnabled(id, dto.enabled);
+  }
+
+  /** Turns the card off and returns a new one for the same adventurer */
+  @Post(':id/replace')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(Role.ADMIN)
+  async replaceCredential(@Param('id') id: string): Promise<Credential> {
+    return this.credentialsService.replace(id);
   }
 
   @Get(':id')

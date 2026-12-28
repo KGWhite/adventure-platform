@@ -9,6 +9,7 @@ import type { Inventory } from '../../types/shop.js';
 import { apiFetch } from '../../utils/apiFetch.js';
 import { playScanFeedback } from '../../utils/scanFeedback.js';
 import { identityCardProblem, parseScanPayload } from '../../utils/scanPayload.js';
+import { stationErrorMessage } from '../../utils/stationError.js';
 import { GuildEquipmentPanel } from './GuildEquipmentPanel.js';
 import { GuildPromotionPanel } from './GuildPromotionPanel.js';
 import './GuildTerminalView.css';
@@ -58,7 +59,7 @@ export function GuildCounter({ active = true }: { active?: boolean } = {}) {
 
       if (!res.ok) {
         const errData = await res.json().catch(() => ({}));
-        throw new Error(errData.message || `掃描失敗 (${res.status})`);
+        throw new Error(stationErrorMessage(errData, `掃描失敗 (${res.status})`));
       }
 
       const data: GuildScanResponse = await res.json();

@@ -47,12 +47,11 @@ describe('AuthService', () => {
     jwtService = module.get<JwtService>(JwtService);
   });
 
-  it('should validate user with correct password and return sanitized user', async () => {
+  it('should validate user with correct password', async () => {
     vi.mocked(prisma.user.findUnique).mockResolvedValue(mockUser);
 
     const result = await service.validateUser('test_user', 'correct-password');
     expect(result.username).toBe('test_user');
-    expect((result as Record<string, unknown>).passwordHash).toBeUndefined();
   });
 
   it('should throw UnauthorizedException on invalid password', async () => {

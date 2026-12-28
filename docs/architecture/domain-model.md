@@ -60,6 +60,7 @@ Represents identity, credentials, and access control.
 - `passwordHash`: Bcrypt-hashed password (never stored in plain text and never exposed through API responses)
 - `role`: Enum `USER`, `STAFF` or `ADMIN`
 - `isGuildManager`: Lets a `STAFF` account review promotions (default: `false`; ignored for other roles, `ADMIN` can always review)
+- `tokenVersion`: Increments when the password is reset, which invalidates the access tokens issued before (default: `0`)
 - `createdAt`, `updatedAt`: Audit timestamps
 
 ### Rank (`ranks` table)
@@ -288,6 +289,7 @@ The platform implements a lightweight token-based authentication mechanism desig
 - `USER` accounts cannot access protected `ADMIN` endpoints (e.g., `GET /api/v1/admin/summary` returns `403 Forbidden`).
 - Administrative write endpoints (`POST /api/v1/users`, `POST /api/v1/users/staff`, `POST /api/v1/adventurers`, `POST /api/v1/adventurers/register`, `POST /api/v1/credentials`) are also `ADMIN`-only. `POST /api/v1/users` never accepts a client-supplied `role`; new accounts are always `USER`, and `POST /api/v1/users/staff` always creates `STAFF`.
 - Card tokens act as the adventurer's password at every station, so reading adventurers or credentials requires `STAFF` or `ADMIN`, and the public events never include `credentialValue`.
+- Access tokens carry the user's `tokenVersion`. Resetting a password increments it, so tokens issued before the reset are refused.
 - World node write endpoints (battles, shops, guild scan, quest accept / claim, equipment, stage, shop preview, station clear) accept `STAFF` or `ADMIN` only, via the `@StaffOnly()` decorator; `USER` gets `403`, a missing token `401`.
 - Frontend route hiding provides user experience separation, but is backed by server-side authorization.
 
@@ -305,6 +307,7 @@ The platform implements a lightweight token-based authentication mechanism desig
 | `POST` | `/api/v1/users` | **ADMIN only** | Create a `USER` account (`role` is not accepted) |
 | `POST` | `/api/v1/users/staff` | **ADMIN only** | Create a `STAFF` account (password of at least 8 characters) |
 | `GET` | `/api/v1/users/staff` | **ADMIN only** | List staff accounts |
+| `PUT` | `/api/v1/users/staff/:id/password` | **ADMIN only** | Set a new password (at least 8 characters) and sign the account out everywhere |
 | `GET` | `/api/v1/users/:id` | Public | Get a sanitized user by ID |
 | `GET` | `/api/v1/ranks` | Public | List all ranks sorted by order |
 | `GET` | `/api/v1/ranks/:id` | Public | Get rank details |
@@ -316,6 +319,8 @@ The platform implements a lightweight token-based authentication mechanism desig
 | `GET` | `/api/v1/credentials` | **STAFF / ADMIN** | List credentials (optional `adventurerId` filter) |
 | `GET` | `/api/v1/credentials/:id` | **STAFF / ADMIN** | Get credential by ID |
 | `POST` | `/api/v1/credentials` | **ADMIN only** | Register a credential (`QRCODE`, `RFID`, or `NFC`) |
+| `PATCH` | `/api/v1/credentials/:id` | **ADMIN only** | Disable a lost card or enable it again (`enabled`) |
+| `POST` | `/api/v1/credentials/:id/replace` | **ADMIN only** | Disable the card and issue a new one for the same adventurer |
 | `POST` | `/api/v1/credentials/validate` | Public | Resolve a credential value to a player |
 | `GET` | `/api/v1/quests` | Public | List enabled quests |
 | `GET` | `/api/v1/quests/:id` | Public | Get quest details |

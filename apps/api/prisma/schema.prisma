@@ -55,6 +55,7 @@ model User {
   passwordHash      String
   role              Role               @default(USER)
   isGuildManager    Boolean            @default(false)
+  tokenVersion      Int                @default(0)
   createdAt         DateTime           @default(now())
   updatedAt         DateTime           @updatedAt
   adventurerProfile AdventurerProfile?

@@ -3,10 +3,12 @@ import { Role, User } from '@prisma/client';
 import bcryptjs from 'bcryptjs';
 import { PrismaService } from '../prisma/prisma.service.js';
 
-export type SafeUser = Omit<User, 'passwordHash'>;
+export type SafeUser = Omit<User, 'passwordHash' | 'tokenVersion'>;
 
-export function sanitizeUser<T extends { passwordHash?: string }>(user: T): Omit<T, 'passwordHash'> {
-  const { passwordHash, ...safe } = user;
+export function sanitizeUser<T extends { passwordHash?: string; tokenVersion?: number }>(
+  user: T,
+): Omit<T, 'passwordHash' | 'tokenVersion'> {
+  const { passwordHash, tokenVersion, ...safe } = user;
   return safe;
 }
 
@@ -54,6 +56,21 @@ export class UsersService {
     const updated = await this.prisma.user.updateMany({
       where: { id, role: Role.STAFF },
       data: { isGuildManager },
+    });
+    if (updated.count === 0) {
+      throw new NotFoundException(`Staff account '${id}' not found`);
+    }
+    return this.findById(id);
+  }
+
+  /** Sets a new password and signs the account out on every device. */
+  async resetStaffPassword(id: string, password: string): Promise<SafeUser> {
+    const updated = await this.prisma.user.updateMany({
+      where: { id, role: Role.STAFF },
+      data: {
+        passwordHash: await bcryptjs.hash(password, 10),
+        tokenVersion: { increment: 1 },
+      },
     });
     if (updated.count === 0) {
       throw new NotFoundException(`Staff account '${id}' not found`);

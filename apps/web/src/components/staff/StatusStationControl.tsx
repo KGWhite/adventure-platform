@@ -4,6 +4,7 @@ import { useQrScanner } from '../../hooks/useQrScanner.js';
 import type { StatusScanResponse } from '../../types/progression.js';
 import { playScanFeedback } from '../../utils/scanFeedback.js';
 import { identityCardProblem, parseScanPayload } from '../../utils/scanPayload.js';
+import { stationErrorMessage } from '../../utils/stationError.js';
 import { STATUS_DEMO_CARDS } from '../status/statusPresenter.js';
 
 // Status station on the staff phone: scan a card and show a compact summary;
@@ -23,7 +24,7 @@ export function StatusStationControl({ nodeId, active }: { nodeId: string; activ
         body: JSON.stringify({ credentialValue, displayId: nodeId }),
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.message || `讀取失敗 (${res.status})`);
+      if (!res.ok) throw new Error(stationErrorMessage(data, `讀取失敗 (${res.status})`));
       setStatus(data as StatusScanResponse);
     } catch (err: any) {
       setError(err.message || '讀取失敗，請再刷一次。');

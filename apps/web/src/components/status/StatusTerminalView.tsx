@@ -5,6 +5,7 @@ import { useQrScanner } from '../../hooks/useQrScanner.js';
 import type { StatusScanResponse } from '../../types/progression.js';
 import { playScanFeedback } from '../../utils/scanFeedback.js';
 import { identityCardProblem, parseScanPayload } from '../../utils/scanPayload.js';
+import { stationErrorMessage } from '../../utils/stationError.js';
 import { StatusScreen } from './StatusScreen.js';
 import { NOTICE_MS, STATUS_DEMO_CARDS, useStatusPresenter } from './statusPresenter.js';
 import './StatusTerminalView.css';
@@ -41,7 +42,7 @@ export function StatusTerminalView() {
         body: JSON.stringify({ credentialValue, displayId }),
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.message || `讀取失敗 (${res.status})`);
+      if (!res.ok) throw new Error(stationErrorMessage(data, `讀取失敗 (${res.status})`));
 
       setNotice(null);
       present(data as StatusScanResponse);

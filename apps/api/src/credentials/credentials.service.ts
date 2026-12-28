@@ -5,7 +5,9 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { Credential, CredentialType } from '@prisma/client';
+import { requireDatabase } from '../prisma/database-errors.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { newCardToken } from './card-token.js';
 
 export interface CreateCredentialInput {
   adventurerId: string;
@@ -119,7 +121,11 @@ export class CredentialsService {
 
       if (cred && cred.adventurer) {
         if (!cred.enabled) {
-          throw new BadRequestException('Credential is disabled');
+          throw new BadRequestException({
+            statusCode: 400,
+            code: 'CREDENTIAL_DISABLED',
+            message: 'Credential is disabled',
+          });
         }
         const adv = cred.adventurer;
         return {
@@ -156,6 +162,27 @@ export class CredentialsService {
         break;
       }
     }
+  }
+
+  async setEnabled(id: string, enabled: boolean): Promise<Credential> {
+    return requireDatabase(async () => {
+      await this.findById(id);
+      return this.prisma.credential.update({ where: { id }, data: { enabled } });
+    });
+  }
+
+  /** Adventurers keep their progress: it belongs to the profile, not the card. */
+  async replace(id: string): Promise<Credential> {
+    return requireDatabase(async () => {
+      const lost = await this.findById(id);
+      const [, issued] = await this.prisma.$transaction([
+        this.prisma.credential.update({ where: { id }, data: { enabled: false } }),
+        this.prisma.credential.create({
+          data: { adventurerId: lost.adventurerId, type: lost.type, value: newCardToken() },
+        }),
+      ]);
+      return issued;
+    });
   }
 
   async create(input: CreateCredentialInput): Promise<Credential> {
