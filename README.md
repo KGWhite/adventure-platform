@@ -84,7 +84,7 @@ Adventure Platform (`adventure-platform`) 是一個**實體 RPG 遊戲平台／�
   - **商品管理 `/admin/shop`**：新增、編輯與上下架武器和防具（能力、價格、階級限制、圖示、排列順序）；儲存後商店大螢幕與店員手機立即更新。下架後不能再購買，已擁有的冒險者仍可使用。
   - **Seed 不覆蓋商品**：既有商品不再於 API 啟動時被重設。
 - **已完成：排行榜大螢幕**：
-  - **排行榜 `/display/leaderboard-01`**：依累計功績顯示前十名冒險者（前三名放大），同功績並列同名次，尚無功績者不列入；獲得功績或晉升後立即更新。
+  - **排行榜 `/display/leaderboard-01`**：依累計功績顯示前十名冒險者（前三名以像素角色站上石台），同功績並列同名次，尚無功績者不列入；獲得功績或晉升後立即更新。
   - **總控台切換**：`/staff` 新增「排行榜」崗位，選擇後 `/display` 同步顯示排行榜，手機顯示相同名單。
 - **已完成：獎勵兌換所**：
   - **現場兌換**：`/staff` 新增「兌換所」崗位，工作人員刷冒險者卡、選獎品、確認後當場交出。兌換扣金幣、不扣功績；扣款、庫存與紀錄同時成立，重複送出只算一次。
@@ -92,6 +92,7 @@ Adventure Platform (`adventure-platform`) 是一個**實體 RPG 遊戲平台／�
   - **大螢幕 `/display/prize-01`**：待機時顯示獎品、所需金幣與剩餘數量，刷卡後同步手機的選擇並播放兌換成功畫面。
   - **獎品管理 `/admin/prizes`**：新增、編輯、開關獎品與調整庫存；查詢兌換紀錄，取消時退回當時支付的金幣並加回庫存。
   - **冒險者頁面 `/user/rewards`**：查看獎品與自己的兌換紀錄。
+- **進行中：像素 RPG 風格**：排行榜大螢幕與冒險者手機首頁 `/user` 已改用像素 RPG 風格，其他頁面陸續套用。
 - **下一步候選**：
   - 晉升 Boss 戰。
 
@@ -192,7 +193,7 @@ Adventure Platform (`adventure-platform`) 是一個**實體 RPG 遊戲平台／�
 | 路由路徑 | 存取權限 | 頁面功能與規格說明 |
 | :--- | :--- | :--- |
 | `/login` | 公開 | 公會身分驗證登入表單，附開發測試帳號一鍵代入按鈕 |
-| `/user` | `USER` | 行動優先冒險者儀表板：稱號、階級、功績晉升進度條、資格證卡片、裝備與背包（唯讀）、公會公告事項 |
+| `/user` | `USER` | 行動優先冒險者首頁（像素 RPG 風格）：名稱、階級、目前功績與晉升進度、選單、裝備與背包（唯讀）、公會公告、冒險者證；回到此頁時重新讀取功績與階級 |
 | `/user/profile` | `USER` | 冒險者個人詳細檔案：帳號 ID、階級詳細門檻、綁定憑證清單與登出功能 |
 | `/user/quests` | `USER` | 公會委託告示欄（唯讀）：讀取 `GET /api/v1/quests` 顯示任務與金幣／功績報酬，並提示前往 `/guild` 掃卡接取與領獎 |
 | `/user/rewards` | `USER` | 公會獎勵兌換所：可用金幣兌換的獎品與自己的兌換紀錄（現場兌換） |
@@ -227,7 +228,6 @@ Adventure Platform (`adventure-platform`) 是一個**實體 RPG 遊戲平台／�
 4. **冒險者專用元件與行動優先體驗 (`src/components/adventurer/` & `UserLayout`)**：
    - `UserLayout`：頂部 `AppBar`（品牌、桌面導覽與使用者摘要）＋ 中間捲動內容 ＋ 行動裝置固定底部導覽 `BottomNavigation`（首頁、任務、獎勵、檔案）。
    - `RankBadge`：完全資料驅動的階級標記，無硬編碼升階條件。
-   - `MeritProgress`：公會功績進度條，安全計算晉升百分比並優雅處理最高階級無下階門檻之情境。
    - `CredentialStatusCard`：明確呈現資格證登記狀態（QR Code、NFC、RFID）與啟用/未綁定狀態。
 5. **管理員專用元件與高效率管理介面 (`src/components/admin/` & `AdminLayout`)**：
    - `AdminLayout`：頂部 `AppBar` 搭配側邊欄 `Drawer`（桌面常駐 240px 導覽，行動端自動摺疊為漢堡選單抽屜），主內容區自動配合位移。
@@ -254,7 +254,6 @@ Adventure Platform (`adventure-platform`) 是一個**實體 RPG 遊戲平台／�
      - **公會告示欄 (Guild Notice Board)**：任務卡片採羊皮紙微浮雕邊框（`#e5dcc7`）與溫暖陰影，搭配金紅流光獎勵標記。
      - **公會印章徽章 (RankBadge)**：以金紅印記封蠟與獎章為概念，結合白文字與深色邊框，純資料庫驅動。
      - **冒險者資格證 (Adventurer License)**：將實體／數位憑證卡片打造為專屬冒險執照內嵌單據，維持 generic 抽象。
-     - **榮譽功績進度 (MeritProgress)**：暖金數值高亮與赤紅至流金的進度軌道。
    - **排版字級與觸控保證**：維持大字號清晰排版（h1 2.5rem、body1 1.0625rem），確保行動端觸控區域 >= 44px（主按鈕 48px），嚴防文字折行破版或水平捲動。
    - **管理後台結構性**：管理端共享相同明亮羊皮紙基調（公會行事處風格），但保持嚴謹高密度資料表格與表單佈局。
    - **遊戲化覆蓋層元件 (`GameFeedbackOverlay`)**：提供置中／全螢幕遊戲式彈窗（非傳統純 Snackbar），針對行動優先與 PWA 觸控體驗特別強化。
@@ -263,6 +262,11 @@ Adventure Platform (`adventure-platform`) 是一個**實體 RPG 遊戲平台／�
      - 使用者操作 ──► API 請求 ──► 後端驗證 ──► 資料庫交易更新 ──► API 成功回應 ──► 前端轉換為 `FeedbackEvent` ──► 播放動畫。
      - **失敗處置**：若 API 回應失敗（4xx/5xx）或網路中斷，**嚴格禁止播放成功動畫**，直接於介面呈現標準錯誤警示（Error Alert UI）。
      - **前後端領域邊界隔離**：後端僅回傳客觀領域事實（`success`, `quest`, `questCompletion`, `meritGranted`），嚴格禁止後端深度耦合 CSS 類別名、動畫名稱或前端元件名稱；前端透過 `questCompletionToFeedbackEvent` 轉換器決定視覺呈現。
+9. **像素 RPG 視覺風格 (`src/components/pixel/`)**：
+   - 目前用於排行榜大螢幕、`/user` 首頁與 `UserLayout` 的上下導覽列；其他頁面仍為羊皮紙風格，陸續改用。
+   - **點陣字型**：Fusion Pixel 12px（`@fontsource/fusion-pixel-12px-proportional-tc`，SIL OFL 授權，隨前端自行提供）。字級使用 12 的倍數，手機最小 24px。
+   - **場景與角色**：`art.ts` 以程式在低解析度 Canvas 繪製後放大，不使用圖檔；角色衣服的顏色代表階級。
+   - **視窗**：`.pixel-window` 為深藍底白框。
    - **無障礙性支援 (`prefers-reduced-motion`)**：
      - 完整支援系統減弱動效設定，當使用者偏好 reduced motion 時，停用強烈縮放與彈跳位移，改以平緩淡入淡出呈現，避免眩暈不適。
      - 不單純依賴顏色傳遞成功狀態，結合語意圖示、清楚標題與「+50 公會功績」數值標籤確保資訊可讀性。
@@ -363,11 +367,12 @@ adventure-platform/
 │       │   ├── components/
 │       │   │   ├── actor/               # 世界角色終端 (/actor/boss、/actor/shop/:shopId)
 │       │   │   ├── admin/               # 管理員元件 (Dashboard、名冊、階級、憑證)
-│       │   │   ├── adventurer/          # 冒險者元件 (RankBadge、MeritProgress、CredentialStatusCard、InventoryCard)
+│       │   │   ├── adventurer/          # 冒險者元件 (RankBadge、CredentialStatusCard、InventoryCard)
 │       │   │   ├── common/              # 共享版面原語 (PageContainer、PageHeader 等)
 │       │   │   ├── display/             # 世界呈現終端 (跟隨模式 /display、Guild / Shop / Boss / Status / Leaderboard / Prize Display)
 │       │   │   ├── feedback/            # 遊戲即時回饋覆蓋層 (GameFeedbackOverlay)
 │       │   │   ├── guild/               # 公會櫃台 (GuildCounter) 與 /guild 終端機，含裝備面板
+│       │   │   ├── pixel/               # 像素 RPG 風格 (點陣字型、視窗、角色與場景繪製)
 │       │   │   ├── staff/               # 工作人員總控台 (/staff) 與狀態查詢崗位
 │       │   │   ├── status/              # 冒險者狀態終端 (/status) 與共用狀態畫面
 │       │   │   ├── AdminView.tsx        # 公會管理員控制台版面
@@ -379,6 +384,7 @@ adventure-platform/
 │       │   │   ├── useGameEvents.ts     # WebSocket / SSE 即時事件訂閱
 │       │   │   ├── useLevelGuide.ts     # 等級門檻與技能解鎖表 (狀態查詢與 Boss 待機畫面)
 │       │   │   ├── useNfcScanner.ts     # Web NFC 冒險者卡與行動卡讀取 (Android Chrome)
+│       │   │   ├── useViewport.ts       # 視窗尺寸 (像素場景縮放)
 │       │   │   └── useQrScanner.ts      # 相機 QR 掃描 (所有刷卡終端；BarcodeDetector 優先、jsQR 備援；支援連續掃描)
 │       │   ├── layouts/                 # UserLayout / AdminLayout
 │       │   ├── router/
