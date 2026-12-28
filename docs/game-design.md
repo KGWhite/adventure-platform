@@ -516,7 +516,7 @@ $$\text{Adventure ID (QR)} + \text{Actor Device} + \text{Game Server} + \text{Wo
   - **公會實體終端機 (`/guild`)**：適合平板、筆電與固定 Kiosk 終端，包含相機掃描、手動測試代碼、冒險者狀態面板、任務接取、進度條與華麗任務完成領獎動效。
   - **Server 決定權威與解耦架構**：Boss 戰鬥模組、Boss Actor 與 Boss Display 完全不涉及 Quest 規則；戰鬥勝利經由 Domain Handler 依據 Player ID 與 Boss ID 自動更新任務進度並推播 WebSocket 事件。
   - **獎勵所有權明確切分 (Reward Ownership)**：明確劃分 Battle Reward（討伐黑騎士勝利發放）與 Quest Reward（公會委託達成領取）。
-  - **防重複領獎機制**：以 `PlayerQuest` 狀態（`completed` → `claimed`）檢查防止重複完成與重複 Claim；目前尚未以資料庫條件更新保證並行請求下的安全性。
+  - **防重複領獎機制**：以資料庫條件更新（`completed` → `claimed`）防止重複 Claim，並與獎勵發放在同一筆交易完成；並行請求只發放一次，寫入失敗時整筆還原。
 - [x] **Shop + Equipment Vertical Slice MVP (首個金幣消費閉環)**：
   - 完整閉環：**戰鬥／任務取得金幣 → 店主 `/actor/shop/shop-01` 掃卡 → 依階級、金幣與持有狀態顯示可購清單 → 確認購買（可立即裝備）→ `/display/shop-01` 播放購得動效 → 於 `/guild` 換裝 → 下一場 Boss 戰套用武器攻擊與防具防禦**。
   - **交易安全**：條件扣款防止超扣、`requestId` 冪等鍵防止重複扣款，每筆交易寫入 `Purchase` 稽核紀錄。
