@@ -145,6 +145,7 @@ describe('Rank Up (e2e)', () => {
 
   it('lets a guild manager submit and approve in one step, and unlocks shop items', async () => {
     const emit = vi.spyOn(events, 'emitAdventurerRankUp');
+    const emitLeaderboard = vi.spyOn(events, 'emitLeaderboardChanged');
     const res = await submit(MANAGER, {
       approve: true,
       displayId: 'guild-01',
@@ -157,6 +158,7 @@ describe('Rank Up (e2e)', () => {
         .sort(),
     ).toEqual(['item-chain-mail', 'item-iron-sword']);
     expect(emit).toHaveBeenCalledTimes(1);
+    expect(emitLeaderboard).toHaveBeenCalledTimes(1);
 
     const profile = await prisma.adventurerProfile.findUniqueOrThrow({
       where: { id: ariaId },

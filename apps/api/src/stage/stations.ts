@@ -1,6 +1,12 @@
 // World node stations a staff member can operate from the /staff console.
 // The frontend keeps a matching list in apps/web/src/types/stage.ts.
-export const STATION_NODE_IDS = ['guild-01', 'shop-01', 'boss-01', 'status-01'] as const;
+export const STATION_NODE_IDS = [
+  'guild-01',
+  'shop-01',
+  'boss-01',
+  'status-01',
+  'leaderboard-01',
+] as const;
 
 export type StationNodeId = (typeof STATION_NODE_IDS)[number];
 

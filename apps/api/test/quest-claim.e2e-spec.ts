@@ -80,6 +80,7 @@ describe('Quest reward claim (e2e)', () => {
   it('pays once when the same reward is claimed concurrently', async () => {
     const quest = await createQuest('COMPLETED');
     const emitSpy = vi.spyOn(events, 'emitQuestRewardClaimed');
+    const emitLeaderboard = vi.spyOn(events, 'emitLeaderboardChanged');
 
     const statuses = (await Promise.all(Array.from({ length: 5 }, () => claim(quest.id)))).map(
       (res) => res.status,
@@ -89,6 +90,7 @@ describe('Quest reward claim (e2e)', () => {
     expect(await aria()).toMatchObject({ gold: 250, merit: 40 });
     expect(await payouts(quest.id)).toBe(1);
     expect(emitSpy).toHaveBeenCalledTimes(1);
+    expect(emitLeaderboard).toHaveBeenCalledTimes(1);
   });
 
   it('pays nothing and stays claimable when a write fails', async () => {

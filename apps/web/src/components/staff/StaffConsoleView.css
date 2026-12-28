@@ -58,7 +58,7 @@
   top: 0;
   z-index: 20;
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 0.5rem;
   padding: 0.75rem 1rem;
   background: rgba(9, 13, 22, 0.96);
@@ -140,6 +140,41 @@
 
 .staff-alert-top {
   margin: 0.75rem 1rem 0;
+}
+
+/* Leaderboard station */
+
+.staff-ranking {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.staff-ranking li {
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+  padding: 0.6rem 0;
+  border-top: 1px solid rgba(148, 163, 184, 0.15);
+}
+
+.staff-ranking-place {
+  min-width: 1.75rem;
+  font-weight: 900;
+  color: #fbbf24;
+}
+
+.staff-ranking-name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-weight: 700;
+}
+
+.staff-ranking-meta {
+  flex-shrink: 0;
+  font-size: 0.875rem;
+  color: #94a3b8;
 }
 
 /* Status station */

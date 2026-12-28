@@ -4,6 +4,7 @@ import type { GameEvent } from '../../types/battle.js';
 import { STATIONS, type StageChangedData, type StageState, type StationNodeId } from '../../types/stage.js';
 import { BossDisplayView } from './BossDisplayView.js';
 import { GuildDisplayView } from './GuildDisplayView.js';
+import { LeaderboardDisplayView } from './LeaderboardDisplayView.js';
 import { ShopDisplayView } from './ShopDisplayView.js';
 import { StatusDisplayView } from './StatusDisplayView.js';
 import './FollowDisplayView.css';
@@ -18,6 +19,8 @@ function StationDisplay({ nodeId }: { nodeId: StationNodeId }) {
       return <BossDisplayView nodeId={nodeId} />;
     case 'status-01':
       return <StatusDisplayView nodeId={nodeId} />;
+    case 'leaderboard-01':
+      return <LeaderboardDisplayView />;
   }
 }
 

@@ -5,6 +5,7 @@ import { apiFetch } from '../../utils/apiFetch.js';
 import { BossActorView } from '../actor/BossActorView.js';
 import { ShopActorView } from '../actor/ShopActorView.js';
 import { GuildCounter } from '../guild/GuildCounter.js';
+import { LeaderboardStationControl } from './LeaderboardStationControl.js';
 import { StatusStationControl } from './StatusStationControl.js';
 import './StaffConsoleView.css';
 
@@ -22,6 +23,8 @@ function StationControl({ nodeId, active }: { nodeId: StationNodeId; active: boo
       return <BossActorView nodeId={nodeId} embedded active={active} />;
     case 'status-01':
       return <StatusStationControl nodeId={nodeId} active={active} />;
+    case 'leaderboard-01':
+      return <LeaderboardStationControl />;
   }
 }
 
