@@ -3,4 +3,5 @@ export * from './AdminAdventurersView.js';
 export * from './AdminRanksView.js';
 export * from './AdminCredentialsView.js';
 export * from './AdminStaffView.js';
+export * from './AdminPromotionsView.js';
 export * from './AdminComingSoonView.js';

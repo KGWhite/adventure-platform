@@ -539,9 +539,10 @@ $$\text{Adventure ID (QR)} + \text{Actor Device} + \text{Game Server} + \text{Wo
   - **刷卡裝置**：Android 與 iPhone 都可用相機刷卡（內建辨識優先，iPhone 以 jsQR 解碼）；Android Chrome 另可在公會、商店、Boss、狀態崗位用 NFC 刷冒險者卡。
   - 詳細規格：[docs/specs/staff-console.md](specs/staff-console.md)。
 - [x] **Demo 測試資料**：Aria (`cred-demo-001`)、Leon (`cred-demo-002`)、Black Knight (`boss-01`)、Defeat the Black Knight Quest (`quest-defeat-black-knight`)。
+- [x] **Rank Up 階級晉升**：累積足夠功績後，於公會櫃台送出申請，由管理員或公會管理員審核，大螢幕播放晉升儀式與新解鎖的商品。
 
 ### 12.3 下一步候選流程 (Next Candidates)
-1. **Rank Up 晉升儀式**：累積足夠功績後，於公會終端發起階級晉升考核並切換稱號與資格證。
+1. **晉升 Boss 戰**：晉升時加入考核戰鬥。
 
 ### 12.4 待確認與待討論項目 (Pending Discussion)
 - [ ] **未來 NFC Reader 最終硬體方案**：評估 Web NFC、手持工業 POS、外接 USB 讀卡機或藍牙讀卡器在未來活動現場的穩定性。

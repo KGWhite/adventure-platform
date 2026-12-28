@@ -1,7 +1,7 @@
-import { Body, Controller, Get, Param, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Param, Patch, Post, UseGuards } from '@nestjs/common';
 import { Role } from '@prisma/client';
 import { Transform } from 'class-transformer';
-import { IsNotEmpty, IsString, MinLength } from 'class-validator';
+import { IsBoolean, IsNotEmpty, IsOptional, IsString, MinLength } from 'class-validator';
 import { Roles } from '../auth/decorators/roles.decorator.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import { RolesGuard } from '../auth/guards/roles.guard.js';
@@ -28,6 +28,16 @@ export class CreateStaffDto {
   @IsString()
   @MinLength(8)
   password!: string;
+
+  /** Guild managers may review promotions */
+  @IsOptional()
+  @IsBoolean()
+  isGuildManager?: boolean;
+}
+
+export class UpdateStaffDto {
+  @IsBoolean()
+  isGuildManager!: boolean;
 }
 
 @Controller('users')
@@ -53,7 +63,15 @@ export class UsersController {
       username: dto.username,
       password: dto.password,
       role: Role.STAFF,
+      isGuildManager: dto.isGuildManager,
     });
+  }
+
+  @Patch('staff/:id')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(Role.ADMIN)
+  async updateStaff(@Param('id') id: string, @Body() dto: UpdateStaffDto): Promise<SafeUser> {
+    return this.usersService.setGuildManager(id, dto.isGuildManager);
   }
 
   @Get('staff')

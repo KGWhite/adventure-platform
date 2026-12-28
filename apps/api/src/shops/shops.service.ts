@@ -102,6 +102,7 @@ export class ShopsService {
         player: {
           id: player.id,
           name: player.displayName,
+          rank: player.currentRank.name,
           level: player.level,
           hp: player.hp,
           maxHp: player.maxHp,

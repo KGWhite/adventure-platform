@@ -14,6 +14,7 @@ export interface CreateUserInput {
   username: string;
   password: string;
   role?: Role;
+  isGuildManager?: boolean;
 }
 
 @Injectable()
@@ -34,6 +35,7 @@ export class UsersService {
         username: input.username,
         passwordHash,
         role: input.role ?? Role.USER,
+        isGuildManager: input.isGuildManager ?? false,
       },
     });
 
@@ -46,6 +48,17 @@ export class UsersService {
       orderBy: { createdAt: 'asc' },
     });
     return users.map((user) => sanitizeUser(user));
+  }
+
+  async setGuildManager(id: string, isGuildManager: boolean): Promise<SafeUser> {
+    const updated = await this.prisma.user.updateMany({
+      where: { id, role: Role.STAFF },
+      data: { isGuildManager },
+    });
+    if (updated.count === 0) {
+      throw new NotFoundException(`Staff account '${id}' not found`);
+    }
+    return this.findById(id);
   }
 
   async findById(id: string): Promise<SafeUser> {

@@ -42,6 +42,7 @@ const FIZZLE_EFFECT_MS = 1000;
 interface ChallengerData {
   id: string;
   name: string;
+  rank: string;
   level: number;
   hp: number;
   maxHp: number;
@@ -377,7 +378,7 @@ export function BossDisplayView({ nodeId }: { nodeId?: string } = {}) {
             <div className="challenger-card-hero">
               <div className="challenger-avatar-circle">🛡️</div>
               <div className="challenger-name-hero">{challenger.name}</div>
-              <div className="challenger-badge-rank">Rank F • Level {challenger.level} Adventurer</div>
+              <div className="challenger-badge-rank">{challenger.rank} • Level {challenger.level} Adventurer</div>
 
               <div className="challenger-stat-row">
                 <div className="stat-pill">

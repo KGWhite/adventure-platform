@@ -38,6 +38,7 @@ The platform is designed as a **Modular Monolith** prioritizing simplicity, deve
                                │  ├── AdventurersModule  │
                                │  ├── RanksModule        │
                                │  ├── CredentialsModule  │
+                               │  ├── PromotionsModule   │
                                │  ├── QuestsModule       │
                                │  ├── BossesModule       │
                                │  ├── BattlesModule      │
@@ -78,7 +79,7 @@ The platform is designed as a **Modular Monolith** prioritizing simplicity, deve
    - **Root Providers**: Application wrapped in `ThemeProvider` and `CssBaseline`.
    - **Shared Layout Primitives**: `src/components/common/` (`PageContainer`, `PageHeader`, `LoadingState`, `EmptyState`, `ErrorState`).
    - **Adventurer Components**: `src/components/adventurer/` (`RankBadge` for data-driven rank presentation, `MeritProgress` for threshold/merit tracking, `CredentialStatusCard` for license status).
-   - **Admin Components**: `src/components/admin/` (`AdminDashboard` metrics, `AdminAdventurersView` table & modal, `AdminRanksView` DB configuration, `AdminCredentialsView` generic token management, `AdminStaffView` staff accounts, `AdminComingSoonView`).
+   - **Admin Components**: `src/components/admin/` (`AdminDashboard` metrics, `AdminAdventurersView` table & modal, `AdminRanksView` DB configuration, `AdminCredentialsView` generic token management, `AdminStaffView` staff accounts and guild managers, `AdminPromotionsView` promotion review, `AdminComingSoonView`).
    - **Layout Shells**: `src/layouts/` (`UserLayout` featuring mobile-first AppBar + BottomNavigation; `AdminLayout` featuring AppBar + persistent/collapsible Drawer sidebar sharing the same central theme).
    - **Routing & Protection**: Client-side history navigation with role-based route protection:
      - `/login`: Public authentication page with quick demo account buttons.
@@ -86,8 +87,8 @@ The platform is designed as a **Modular Monolith** prioritizing simplicity, deve
      - `/user/profile`: Adventurer detailed profile and credential management.
      - `/user/quests`: Read-only guild quest notices listing `GET /api/v1/quests` with gold / merit rewards; quests are accepted and claimed at `/guild`.
      - `/user/rewards`: Guild merit rewards exchange (Coming soon placeholder).
-     - `/admin`: Guild Administration Console (`dashboard`, `adventurers`, `ranks`, `credentials`, and Coming soon tabs).
-     - `/guild`: **Guild Terminal (World Node)**: Adventurer Card scanning, Adventurer status, Quest acceptance, progress tracking, reward claiming, and equipping / unequipping items.
+     - `/admin`: Guild Administration Console (`dashboard`, `adventurers`, `ranks`, `credentials`, `staff`, `promotions`, and Coming soon tabs).
+     - `/guild`: **Guild Terminal (World Node)**: Adventurer Card scanning, Adventurer status, Quest acceptance, progress tracking, reward claiming, promotion submission and review, and equipping / unequipping items.
      - `/status`: **Adventurer Status Terminal**: Kid-facing kiosk; scanning an ID card shows level, progress to the next level, and learned / locked skill cards, with a LEVEL UP celebration for newly unlocked skills.
      - `/actor/boss`: **World Actor Terminal**: Mobile-first Boss battle control terminal with button attack or action card mode (continuous camera scanning, optional Web NFC, manual card buttons).
      - `/actor/shop/:shopId`: **Shop Keeper Terminal (World Actor)**: Card scanning, per-player offers with lock reasons, purchase confirmation with optional immediate equip.
@@ -121,6 +122,7 @@ The platform is designed as a **Modular Monolith** prioritizing simplicity, deve
      - `BattlesModule`: Combat sessions (`POST /battles/scan`, `POST /battles`, `POST /battles/:id/attack`, `POST /battles/:id/cards`, `POST /battles/:id/reward`, `GET /battles/:id`); snapshots equipment stats from `InventoryModule` at battle start. Action card combos (`battles/skills.ts`), the 6s combo timer and the 2s per-card cooldown live in API memory; actions on one battle are serialized. A won battle whose payout or quest progress could not be saved keeps `reward.status = pending` and sends no `reward.received`; staff retry it with `POST /battles/:id/reward`, which never pays twice. Pending rewards live in API memory and are lost on restart.
      - `ActionCardsModule`: Shared venue action cards (`GET /action-cards`) and card value resolution for battles. Requires the database.
      - `ProgressionModule`: Merit-based levels and skill unlocks (`apps/api/src/progression/levels.ts`), level sync after merit gains (used by battles and quests), the `/status` kiosk scan (`POST /status/scan`, requires the database), and the public level guide (`GET /status/levels`: merit thresholds and skill unlock levels) shown on idle status and boss screens.
+     - `PromotionsModule`: Rank promotions (`POST /promotions`, `POST /promotions/:id/approve`, `POST /promotions/:id/reject`, `GET /promotions`). Any staff may submit; the service limits reviews to `ADMIN` and `STAFF` with `isGuildManager`. Approval updates the request and the rank in one transaction. The guild scan uses it for the promotion status and to play ceremonies approved from the back office.
      - `QuestsModule`: Quest management (`GET /quests`, `GET /quests/:id`, `POST /player-quests`, `GET /player-quests/player/:id`, `POST /player-quests/:id/claim`, `POST /guild/scan`). Claiming requires the database: a conditional status update, the payout and the ledger entry share one transaction.
      - `InventoryModule`: Adventurer inventory and equipment (`GET /players/:playerId/inventory`, `POST /players/:playerId/equipment`, `DELETE /players/:playerId/equipment/:slot`).
      - `ShopsModule`: Shop catalog, scan and purchase transactions (`GET /shops/:shopId`, `POST /shops/:shopId/scan`, `POST /shops/:shopId/purchases`). Requires the database (no in-memory fallback).
@@ -213,6 +215,7 @@ To support the physical RPG gameplay where real-world spaces represent the game 
      - `card.scanned`: An action card was accepted for a battle (card type, cast slot, combo deadline); emitted before the turn resolves so the display can react immediately. Cooldown repeats emit nothing.
      - `skill.cast`, `skill.fizzled`: Combo outcome (skill, cards, damage / heal, whether the boss countered, `lockedSkill` when an unlearned combo fell back to element bolt); followed by the usual `battle.damage` and outcome events when HP changes.
      - `adventurer.level_up`: Merit gain raised the level (from / to, unlocked skills, source); published to the battle's display after `reward.received`, or to `guild-01` after a quest claim.
+     - `adventurer.rank_up`: A promotion was approved at the counter, or its ceremony plays at the next guild scan (from / to rank, unlocked shop items, new promotion status); published to `guild-01`.
      - `stage.changed`: The staff console switched station (`nodeId`, `previousNodeId`); broadcast with `displayId: 'all'`.
      - `status.viewed`: A status scan result (same body as `POST /status/scan`), published to the scan's `displayId` (default `status-01`) for the status big screen.
      - `shop.scanned`, `guild.scanned`: The shop / guild scan result (same body as the scan endpoint: offers with lock reasons, or quests and inventory) so the big screen mirrors the staff phone for adventurers who only watch the screen.
@@ -232,7 +235,8 @@ To support the physical RPG gameplay where real-world spaces represent the game 
 - **Completed**: Action Card Battle Vertical Slice MVP (instant scan feedback, `/actor/boss` card mode, ActionCardsModule, card slot and skill effects on `/display/boss-01`; see [Action Card Battle spec](../specs/action-card-battle.md))
 - **Completed**: Adventurer Progression Vertical Slice MVP (merit-based levels, skill unlocks and battle locks, `/status` kiosk, ProgressionModule; see [Adventurer Progression spec](../specs/adventurer-progression.md))
 - **Completed**: Staff Console Vertical Slice MVP (`STAFF` role, `/staff` console, follow-mode `/display`, `/display/guild-01` and `/display/status-01`, StageModule, staff-only world node endpoints; see [Staff Console spec](../specs/staff-console.md))
-- **Next Candidates**: Rank Up
+- **Completed**: Rank Up (merit threshold, staff submission, guild manager review, guild screen ceremony)
+- **Next Candidates**: Quest and reward administration, promotion boss battle
 
 See [Game Design Document](../game-design.md) for full scenario descriptions and the Phase 1 Boss Battle POC specification.
 See [Domain Model](domain-model.md) for details on entity relationships, authentication, credential abstractions, and rank design.

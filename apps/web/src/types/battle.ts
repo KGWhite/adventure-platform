@@ -7,6 +7,7 @@ export type ActionCardKind = 'STRIKE' | 'FIRE' | 'WATER' | 'WIND';
 export interface PlayerInfo {
   id: string;
   name: string;
+  rank: string;
   level: number;
   hp: number;
   maxHp: number;
@@ -133,6 +134,7 @@ export type GameEventType =
   | 'skill.cast'
   | 'skill.fizzled'
   | 'adventurer.level_up'
+  | 'adventurer.rank_up'
   | 'stage.changed'
   | 'status.viewed'
   | 'shop.scanned'

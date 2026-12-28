@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   Logger,
   NotFoundException,
@@ -10,6 +11,8 @@ import { InventoryService } from '../inventory/inventory.service.js';
 import { ProgressionService } from '../progression/progression.service.js';
 import { requireDatabase } from '../prisma/database-errors.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { PromotionsService } from '../promotions/promotions.service.js';
+import type { RankSummary } from '../promotions/promotions.types.js';
 import type {
   AcceptQuestDto,
   ClaimRewardResult,
@@ -29,7 +32,12 @@ const DEMO_QUEST: QuestData = {
   rewardGold: 200,
   rewardMerit: 20,
   enabled: true,
+  requiredRank: null,
 };
+
+function toRankSummary(rank: RankSummary | null): RankSummary | null {
+  return rank && { code: rank.code, name: rank.name, order: rank.order };
+}
 
 @Injectable()
 export class QuestsService {
@@ -44,6 +52,7 @@ export class QuestsService {
     private readonly eventsService: EventsService,
     private readonly inventoryService: InventoryService,
     private readonly progressionService: ProgressionService,
+    private readonly promotionsService: PromotionsService,
   ) {}
 
   async findAll(): Promise<QuestData[]> {
@@ -51,6 +60,7 @@ export class QuestsService {
       const dbQuests = await (this.prisma as any).quest?.findMany?.({
         where: { enabled: true },
         orderBy: { createdAt: 'asc' },
+        include: { requiredRank: true },
       });
       if (dbQuests && dbQuests.length > 0) {
         return dbQuests.map((q: any) => ({
@@ -64,7 +74,7 @@ export class QuestsService {
           rewardGold: q.rewardGold ?? 200,
           rewardMerit: q.rewardMerit ?? q.meritReward ?? 20,
           enabled: q.enabled,
-          requiredRankId: q.requiredRankId,
+          requiredRank: toRankSummary(q.requiredRank),
         }));
       }
     } catch {
@@ -78,6 +88,7 @@ export class QuestsService {
     try {
       const dbQuest = await (this.prisma as any).quest?.findUnique?.({
         where: { id },
+        include: { requiredRank: true },
       });
       if (dbQuest) {
         return {
@@ -91,7 +102,7 @@ export class QuestsService {
           rewardGold: dbQuest.rewardGold ?? 200,
           rewardMerit: dbQuest.rewardMerit ?? dbQuest.meritReward ?? 20,
           enabled: dbQuest.enabled,
-          requiredRankId: dbQuest.requiredRankId,
+          requiredRank: toRankSummary(dbQuest.requiredRank),
         };
       }
     } catch {
@@ -151,6 +162,17 @@ export class QuestsService {
     const quest = await this.findById(dto.questId);
     if (!quest.enabled) {
       throw new BadRequestException(`Quest "${dto.questId}" is not enabled`);
+    }
+
+    if (quest.requiredRank) {
+      const status = await this.promotionsService.getStatus(playerId);
+      if (!status || status.rank.order < quest.requiredRank.order) {
+        throw new ConflictException({
+          statusCode: 409,
+          code: 'RANK_REQUIRED',
+          message: `這項委託需要 ${quest.requiredRank.name} 以上才能接取。`,
+        });
+      }
     }
 
     // 3. Check existing active quest (Scope limit: only 1 active quest at a time)
@@ -380,11 +402,14 @@ export class QuestsService {
     // 4. Load inventory; in-memory demo players have none
     const inventory = await this.inventoryService.getInventory(player.id).catch(() => null);
 
+    const promotion = await this.promotionsService.getStatus(player.id);
+
     // 5. Emit player.scanned to Guild display
     this.eventsService.emitPlayerScanned(displayId, {
       player: {
         id: player.id,
         name: player.name,
+        rank: player.rank,
         level: player.level,
         hp: player.hp,
         maxHp: player.maxHp,
@@ -403,16 +428,19 @@ export class QuestsService {
         maxHp: player.maxHp,
         gold: player.gold,
         merit: player.merit,
-        rank: 'Adventurer (Rank F)',
+        rank: player.rank,
         credentialValue: player.credentialValue,
       },
       activeQuest,
       availableQuests,
       inventory,
+      promotion,
+      rankUp: null,
     };
 
     // Mirror the counter view (status, quests, equipment) to the guild display
     this.eventsService.emitGuildScanned(displayId, result);
+    result.rankUp = await this.promotionsService.celebratePending(player.id, displayId);
     return result;
   }
 }

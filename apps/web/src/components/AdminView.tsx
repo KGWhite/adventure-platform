@@ -11,6 +11,7 @@ import {
   AdminRanksView,
   AdminCredentialsView,
   AdminStaffView,
+  AdminPromotionsView,
   AdminComingSoonView,
   type AdminSummaryMetrics,
 } from './admin/index.js';
@@ -157,14 +158,7 @@ export function AdminView() {
           />
         );
       case 'promotions':
-        return (
-          <AdminComingSoonView
-            title="晉升審核系統 (Promotions)"
-            subtitle="審核冒險者階級晉升申請、查驗累積功績與結算審批。"
-            featureName="晉升審核"
-            onBackToDashboard={() => handleTabChange('dashboard')}
-          />
-        );
+        return <AdminPromotionsView apiUrl={apiUrl} token={token} onReviewed={loadData} />;
       case 'rewards':
         return (
           <AdminComingSoonView

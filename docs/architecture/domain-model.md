@@ -47,7 +47,7 @@ Adventurer (User)
                                             └─► Rank Up (Upgraded to next Rank)
 ```
 > [!NOTE]
-> Phase 4 established the **database and domain skeleton** for this loop. The Boss and Guild + Quest vertical slices then implemented quest acceptance, automatic progress on boss defeat, and reward claiming via `PlayerQuest` (merit is written to `MeritLedger` on claim). Promotion eligibility, promotion requests, admin review, and `Reward` fulfillment are still not implemented, and `requiredRankId` is not yet enforced when accepting a quest.
+> Phase 4 established the **database and domain skeleton** for this loop. The Boss and Guild + Quest vertical slices then implemented quest acceptance, automatic progress on boss defeat, and reward claiming via `PlayerQuest` (merit is written to `MeritLedger` on claim). Rank Up added promotion requests, review and the `requiredRankId` check when accepting a quest. `Reward` fulfillment is still not implemented.
 
 ---
 
@@ -59,6 +59,7 @@ Represents identity, credentials, and access control.
 - `username`: Unique login handle
 - `passwordHash`: Bcrypt-hashed password (never stored in plain text and never exposed through API responses)
 - `role`: Enum `USER`, `STAFF` or `ADMIN`
+- `isGuildManager`: Lets a `STAFF` account review promotions (default: `false`; ignored for other roles, `ADMIN` can always review)
 - `createdAt`, `updatedAt`: Audit timestamps
 
 ### Rank (`ranks` table)
@@ -108,7 +109,7 @@ Represents a task or mission available to adventurers in the game world.
 - `rewardGold`: Gold granted upon claiming quest reward (default: `0`)
 - `rewardMerit`: Merit points granted upon claiming quest reward (default: `0`)
 - `meritReward`: Legacy Phase 4 merit field kept for compatibility; read only as a fallback when `rewardMerit` is missing
-- `requiredRankId`: Optional foreign key to `Rank`
+- `requiredRankId`: Optional foreign key to `Rank`; accepting the quest below this rank returns `409 RANK_REQUIRED` (compared by `Rank.order`)
 - `enabled`: Active/inactive toggle
 - `createdAt`, `updatedAt`: Timestamps
 - **Design Principle**: Scope is deliberately minimal. Does not use a complex scripting engine or DSL; objectives are purely declarative.
@@ -158,10 +159,14 @@ Explicit record capturing an adventurer's request to advance to a higher rank.
 - `fromRankId`: Foreign key to current `Rank`
 - `toRankId`: Foreign key to target `Rank`
 - `status`: Enum `PromotionRequestStatus` (`PENDING`, `APPROVED`, `REJECTED`)
-- `reviewedBy`: Foreign key to `User` (administrator reviewer)
-- `reviewedAt`: Timestamp of administrator decision
+- `requestedBy`: Foreign key to `User` (staff member who submitted it; may be the reviewer too)
+- `reviewedBy`: Foreign key to `User` (`ADMIN` or guild manager)
+- `reviewedAt`: Timestamp of the decision
+- `reviewNote`: Optional reason given on rejection
+- `celebratedAt`: When the ceremony played on the guild screen; `null` on an approved request means it plays at the adventurer's next guild scan
 - `createdAt`: Submission timestamp
-- **Design Principle (No Automatic Rank-Up)**: Reaching a merit threshold does **not** automatically mutate the adventurer's rank. It establishes *eligibility*, which leads to a `PromotionRequest` subject to administrative review.
+- **Design Principle (No Automatic Rank-Up)**: Reaching a merit threshold does **not** automatically mutate the adventurer's rank. It establishes *eligibility*, which leads to a `PromotionRequest` subject to review.
+- **Rules**: One rank at a time; merit is not deducted; at most one `PENDING` request per adventurer (partial unique index, defined only in the migration SQL). Approval checks in one transaction that the request is still pending and that the rank and merit still qualify.
 
 ### Reward (`rewards` table)
 Extensible reward catalog skeleton.

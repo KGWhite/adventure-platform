@@ -54,11 +54,13 @@ model User {
   username          String             @unique
   passwordHash      String
   role              Role               @default(USER)
+  isGuildManager    Boolean            @default(false)
   createdAt         DateTime           @default(now())
   updatedAt         DateTime           @updatedAt
   adventurerProfile AdventurerProfile?
   questApprovals    QuestCompletion[]  @relation("QuestApprover")
   promotionReviews  PromotionRequest[] @relation("PromotionReviewer")
+  promotionSubmits  PromotionRequest[] @relation("PromotionRequester")
 
   @@map("users")
 }
@@ -193,12 +195,16 @@ model PromotionRequest {
   fromRankId   String
   toRankId     String
   status       PromotionRequestStatus @default(PENDING)
+  requestedBy  String?
   reviewedBy   String?
   reviewedAt   DateTime?
+  reviewNote   String?
+  celebratedAt DateTime?
   createdAt    DateTime               @default(now())
   adventurer   AdventurerProfile      @relation(fields: [adventurerId], references: [id], onDelete: Cascade)
   fromRank     Rank                   @relation("PromotionFrom", fields: [fromRankId], references: [id])
   toRank       Rank                   @relation("PromotionTo", fields: [toRankId], references: [id])
+  requester    User?                  @relation("PromotionRequester", fields: [requestedBy], references: [id])
   reviewer     User?                  @relation("PromotionReviewer", fields: [reviewedBy], references: [id])
 
   @@map("promotion_requests")

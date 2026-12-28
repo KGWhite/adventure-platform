@@ -4,17 +4,19 @@ import { useNfcScanner } from '../../hooks/useNfcScanner.js';
 import { useQrScanner } from '../../hooks/useQrScanner.js';
 import type { GameEvent } from '../../types/battle.js';
 import type { ClaimRewardResponse, GuildScanResponse, PlayerQuest, Quest } from '../../types/quest.js';
+import type { PromotionResult, PromotionStatus } from '../../types/promotion.js';
 import type { Inventory } from '../../types/shop.js';
 import { apiFetch } from '../../utils/apiFetch.js';
 import { playScanFeedback } from '../../utils/scanFeedback.js';
 import { WRONG_CARD_FOR_IDENTITY, parseScanPayload } from '../../utils/scanPayload.js';
 import { GuildEquipmentPanel } from './GuildEquipmentPanel.js';
+import { GuildPromotionPanel } from './GuildPromotionPanel.js';
 import './GuildTerminalView.css';
 
 const DEMO_PRESETS = [
-  { name: 'Aria', cred: 'cred-demo-001', rank: 'Rank F' },
-  { name: 'Leon', cred: 'cred-demo-002', rank: 'Rank F' },
-  { name: 'Rookie', cred: 'ADV-DEV-001-QR', rank: 'Rank F' },
+  { name: 'Aria', cred: 'cred-demo-001' },
+  { name: 'Leon', cred: 'cred-demo-002' },
+  { name: 'Rookie', cred: 'ADV-DEV-001-QR' },
 ];
 
 // Guild counter: scan an adventurer card, show their status and equipment,
@@ -32,6 +34,7 @@ export function GuildCounter({ active = true }: { active?: boolean } = {}) {
   const [activeQuest, setActiveQuest] = useState<PlayerQuest | null>(null);
   const [availableQuests, setAvailableQuests] = useState<Quest[]>([]);
   const [inventory, setInventory] = useState<Inventory | null>(null);
+  const [promotion, setPromotion] = useState<PromotionStatus | null>(null);
   const [claimCelebration, setClaimCelebration] = useState<boolean>(false);
 
   // Fetch / Scan Guild Terminal
@@ -63,7 +66,12 @@ export function GuildCounter({ active = true }: { active?: boolean } = {}) {
       setActiveQuest(data.activeQuest);
       setAvailableQuests(data.availableQuests);
       setInventory(data.inventory);
-      setSuccessNotice(`歡迎冒險者 ${data.player.name}！已連線公會伺服器。`);
+      setPromotion(data.promotion);
+      setSuccessNotice(
+        data.rankUp
+          ? `🎖️ 恭喜 ${data.player.name} 晉升 ${data.rankUp.toRank.name}！`
+          : `歡迎冒險者 ${data.player.name}！已連線公會伺服器。`,
+      );
     } catch (err: any) {
       setErrorMsg(err.message || '掃描時發生錯誤，請重試。');
     } finally {
@@ -184,6 +192,12 @@ export function GuildCounter({ active = true }: { active?: boolean } = {}) {
     }
   };
 
+  const handlePromotionResult = (result: PromotionResult, notice: string) => {
+    setPromotion(result.promotion);
+    setPlayerData((current) => current && { ...current, rank: result.promotion.rank.name });
+    setSuccessNotice(notice);
+  };
+
   // Reset / Clear
   const handleReset = () => {
     // Send the guild display back to its quest board
@@ -195,6 +209,7 @@ export function GuildCounter({ active = true }: { active?: boolean } = {}) {
     setPlayerData(null);
     setActiveQuest(null);
     setInventory(null);
+    setPromotion(null);
     setErrorMsg(null);
     setSuccessNotice(null);
     setClaimCelebration(false);
@@ -388,6 +403,16 @@ export function GuildCounter({ active = true }: { active?: boolean } = {}) {
                 </div>
               </div>
 
+              {promotion && (
+                <GuildPromotionPanel
+                  adventurerId={playerData.id}
+                  merit={playerData.merit}
+                  promotion={promotion}
+                  onResult={handlePromotionResult}
+                  onError={setErrorMsg}
+                />
+              )}
+
               <GuildEquipmentPanel
                 inventory={inventory}
                 onChange={(next) => {
@@ -549,33 +574,37 @@ export function GuildCounter({ active = true }: { active?: boolean } = {}) {
                   {availableQuests.length === 0 ? (
                     <p className="no-quests-msg">目前公會委託板尚無可用委託。</p>
                   ) : (
-                    availableQuests.map((quest) => (
-                      <div key={quest.id} className="quest-entry-card">
-                        <div className="quest-entry-main">
-                          <div className="quest-entry-header">
-                            <h4 className="quest-entry-title">{quest.title}</h4>
-                            <span className="quest-target-tag">
-                              目標：擊敗 {quest.targetId === 'boss-01' ? '黑騎士' : quest.targetId} × {quest.targetCount}
-                            </span>
+                    availableQuests.map((quest) => {
+                      const rankLocked =
+                        quest.requiredRank !== null && (promotion?.rank.order ?? 0) < quest.requiredRank.order;
+                      return (
+                        <div key={quest.id} className="quest-entry-card">
+                          <div className="quest-entry-main">
+                            <div className="quest-entry-header">
+                              <h4 className="quest-entry-title">{quest.title}</h4>
+                              <span className="quest-target-tag">
+                                目標：擊敗 {quest.targetId === 'boss-01' ? '黑騎士' : quest.targetId} × {quest.targetCount}
+                              </span>
+                            </div>
+                            <p className="quest-entry-desc">{quest.description}</p>
+                            <div className="quest-entry-rewards">
+                              <span className="reward-tag">🪙 {quest.rewardGold} Gold</span>
+                              <span className="reward-tag">🎖️ {quest.rewardMerit} Merit</span>
+                            </div>
                           </div>
-                          <p className="quest-entry-desc">{quest.description}</p>
-                          <div className="quest-entry-rewards">
-                            <span className="reward-tag">🪙 {quest.rewardGold} Gold</span>
-                            <span className="reward-tag">🎖️ {quest.rewardMerit} Merit</span>
+                          <div className="quest-entry-action">
+                            <button
+                              type="button"
+                              className="action-btn gold-btn"
+                              disabled={isLoading || rankLocked}
+                              onClick={() => handleAcceptQuest(quest.id)}
+                            >
+                              {rankLocked ? `🔒 需要 ${quest.requiredRank?.name}` : '接取任務 ➔'}
+                            </button>
                           </div>
                         </div>
-                        <div className="quest-entry-action">
-                          <button
-                            type="button"
-                            className="action-btn gold-btn"
-                            disabled={isLoading}
-                            onClick={() => handleAcceptQuest(quest.id)}
-                          >
-                            接取任務 ➔
-                          </button>
-                        </div>
-                      </div>
-                    ))
+                      );
+                    })
                   )}
                 </div>
               )}

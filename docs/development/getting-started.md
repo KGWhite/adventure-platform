@@ -147,7 +147,7 @@ SEED_DEMO_DATA=true pnpm --filter @adventure-platform/api db:seed
 #### Development Seed Accounts & Skeleton Data (strictly for dev testing):
 Accounts, profiles and credentials need `SEED_DEMO_DATA=true` and are only created when missing, so reseeding or restarting never resets passwords or progress. Recreate the database to restore them.
 - **Admin**: `username: admin`, `password: admin123` (Role: `ADMIN`)
-- **Staff**: `username: staff`, `password: staff123` (Role: `STAFF`) — opens the `/staff` console; also needed for `/guild` and `/actor/*`
+- **Staff**: `username: staff`, `password: staff123` (Role: `STAFF`, guild manager) — opens the `/staff` console; also needed for `/guild` and `/actor/*`
 - **Adventurer User**: `username: adventurer`, `password: adventurer123` (Role: `USER`)
 - **Adventurer Profile**: `displayName: Rookie Adventurer`, `rank: Rank F`
 - **Demo Adventurers**: `username: aria` and `username: leon`, both with `password: adventurer123` (Role: `USER`)
@@ -180,12 +180,12 @@ You can run services individually using pnpm workspace filtering:
   # or
   pnpm --filter @adventure-platform/api test
   ```
-- **API Integration Tests** (Shop + Equipment, Action Card Battle, Adventurer Progression, Staff Console, Quest Claim, Staff Accounts; requires a migrated database seeded with `SEED_DEMO_DATA=true`, including the `staff` account the suites log in with):
+- **API Integration Tests** (Shop + Equipment, Action Card Battle, Adventurer Progression, Staff Console, Quest Claim, Staff Accounts, Boss Reward, Rank Up; requires a migrated database seeded with `SEED_DEMO_DATA=true`, including the `staff` account the suites log in with):
   ```bash
   DATABASE_URL=postgresql://adventure_user:adventure_password@localhost:5432/adventure_platform_test \
     pnpm --filter @adventure-platform/api test:e2e
   ```
-  > The suites reset the demo adventurer Aria (`cred-demo-001`): gold, rank, merit, level, quests, inventory and purchases. They run one file at a time because they share the database. The Staff Console suite also scans Leon (`cred-demo-002`) on `/status`, which marks his level as seen. Point `DATABASE_URL` at a dedicated test database, never at data you want to keep.
+  > The suites reset the demo adventurer Aria (`cred-demo-001`): gold, rank, merit, level, quests, promotion requests, inventory and purchases. They run one file at a time because they share the database. The Staff Console suite also scans Leon (`cred-demo-002`) on `/status`, which marks his level as seen. Point `DATABASE_URL` at a dedicated test database, never at data you want to keep.
 
 ### 6. Building Packages
 - **Build all packages**:
