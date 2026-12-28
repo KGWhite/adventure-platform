@@ -183,8 +183,20 @@ export interface GuildScanResult {
   rankUp: RankUpData | null;
 }
 
+/** Quest progress from a won battle */
+export interface BossQuestProgress {
+  playerQuestId: string;
+  questId: string;
+  playerId: string;
+  progress: number;
+  targetCount: number;
+  completed: boolean;
+}
+
 export interface ClaimRewardResult {
   success: boolean;
+  /** true when the reward was paid before; nothing was paid this time */
+  alreadyClaimed: boolean;
   playerQuest: PlayerQuestData;
   reward: {
     gold: number;

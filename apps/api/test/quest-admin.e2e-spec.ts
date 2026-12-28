@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
@@ -57,11 +58,14 @@ describe('Quest and reward admin (e2e)', () => {
     const battle = await call(staff, 'post', '/battles', {
       credentialValue: ARIA,
       bossId: 'boss-01',
+      requestId: randomUUID(),
     }).expect(201);
     let state = battle.body;
     while (state.status === 'active') {
       state = (
-        await call(staff, 'post', `/battles/${battle.body.id}/attack`).expect(
+        await call(staff, 'post', `/battles/${battle.body.id}/attack`, {
+          requestId: randomUUID(),
+        }).expect(
           201,
         )
       ).body;
@@ -231,12 +235,10 @@ describe('Quest and reward admin (e2e)', () => {
       const results = await Promise.all(
         Array.from({ length: 4 }, () => confirm(held.id)),
       );
-      expect(results.map((res) => res.status).sort((a, b) => a - b)).toEqual([
-        201, 400, 400, 400,
-      ]);
-      expect(
-        results.find((res) => res.status === 201)?.body,
-      ).toMatchObject({
+      expect(results.map((res) => res.status)).toEqual([201, 201, 201, 201]);
+      const paid = results.filter((res) => !res.body.alreadyClaimed);
+      expect(paid).toHaveLength(1);
+      expect(paid[0].body).toMatchObject({
         reward: { gold: 70, merit: 7 },
         playerQuest: { status: 'claimed', progress: 1 },
       });
@@ -387,7 +389,6 @@ describe('Quest and reward admin (e2e)', () => {
     expect((await winBattle()).reward).toMatchObject({
       gold: 300,
       merit: 25,
-      status: 'granted',
     });
     const aria = await prisma.adventurerProfile.findUniqueOrThrow({
       where: { id: ariaId },

@@ -19,6 +19,7 @@ import type {
   AcceptedQuestData,
   AcceptQuestDto,
   AdminQuestData,
+  BossQuestProgress,
   ClaimRewardResult,
   GuildScanResult,
   PlayerQuestData,
@@ -357,66 +358,51 @@ export class QuestsService {
     return { success: true };
   }
 
-  /** Throws when progress cannot be saved, so the caller can retry. */
-  async onBossDefeated(playerId: string, bossId: string): Promise<PlayerQuestData | null> {
-    // 1. Find active quest
-    const activeQuest = await this.findActivePlayerQuest(playerId);
-    if (!activeQuest || activeQuest.status !== 'accepted') {
-      return null;
-    }
-
-    const quest = activeQuest.quest || (await this.findById(activeQuest.questId));
-    if (quest.objectiveType !== 'defeat_boss') {
-      return null;
-    }
-
-    // 2. Validate targetId matches bossId
-    // Handles canonical aliases: 'boss-01' <-> 'black-knight'
-    const isTargetMatch =
-      quest.targetId === bossId ||
-      (quest.targetId === 'boss-01' && bossId === 'black-knight') ||
-      (quest.targetId === 'black-knight' && bossId === 'boss-01');
-
-    if (!isTargetMatch) {
-      this.logger.log(
-        `Defeated boss ${bossId} does not match quest target ${quest.targetId} for player ${playerId}`,
-      );
-      return null;
-    }
-
-    // 3. Advance progress; save before announcing it
-    activeQuest.progress += 1;
-    const completed = activeQuest.progress >= activeQuest.targetCount;
-    if (completed) {
-      activeQuest.status = 'completed';
-      activeQuest.completedAt = new Date().toISOString();
-    }
-    await this.prisma.playerQuest.update({
-      where: { id: activeQuest.id },
-      data: {
-        progress: activeQuest.progress,
-        ...(completed && {
-          status: 'COMPLETED' as const,
-          completedAt: new Date(activeQuest.completedAt!),
-        }),
-      },
+  /**
+   * Counts a won battle towards the adventurer's quest, inside the transaction
+   * that saves the victory. Announce the returned quest once that is committed.
+   */
+  async onBossDefeated(
+    tx: Prisma.TransactionClient,
+    playerId: string,
+    bossId: string,
+  ): Promise<BossQuestProgress | null> {
+    const active = await tx.playerQuest.findFirst({
+      where: { playerId, status: 'ACCEPTED' },
+      include: { quest: true },
     });
+    if (!active || active.quest.objectiveType === 'staff_confirm') return null;
 
-    const progressEvent = {
-      playerQuestId: activeQuest.id,
-      questId: activeQuest.questId,
+    // Handles canonical aliases: 'boss-01' <-> 'black-knight'
+    const canonical = (id: string | null) => (!id || id === 'black-knight' ? 'boss-01' : id);
+    if (canonical(active.quest.targetId) !== canonical(bossId)) return null;
+
+    const progress = active.progress + 1;
+    const completed = progress >= active.targetCount;
+    // Matches nothing if the quest was abandoned in the meantime
+    const { count } = await tx.playerQuest.updateMany({
+      where: { id: active.id, status: 'ACCEPTED' },
+      data: { progress, ...(completed && { status: 'COMPLETED', completedAt: new Date() }) },
+    });
+    if (count === 0) return null;
+
+    return {
+      playerQuestId: active.id,
+      questId: active.questId,
       playerId,
-      progress: activeQuest.progress,
-      targetCount: activeQuest.targetCount,
+      progress,
+      targetCount: active.targetCount,
+      completed,
     };
-    if (completed) {
-      this.eventsService.emitQuestCompleted('guild-01', { ...progressEvent, bossId });
-      this.logger.log(`Quest "${quest.title}" completed by player ${playerId}!`);
-    } else {
-      this.eventsService.emitQuestProgressUpdated('guild-01', progressEvent);
-    }
+  }
 
-    return { ...activeQuest };
+  announceBossProgress({ completed, ...progress }: BossQuestProgress, bossId: string) {
+    if (completed) {
+      this.eventsService.emitQuestCompleted('guild-01', { ...progress, bossId });
+      this.logger.log(`Quest ${progress.questId} completed by player ${progress.playerId}`);
+    } else {
+      this.eventsService.emitQuestProgressUpdated('guild-01', progress);
+    }
   }
 
   /** Pays out a completed quest at the guild counter. */
@@ -466,23 +452,25 @@ export class QuestsService {
     operatorId: string,
     close: (tx: Prisma.TransactionClient) => Promise<boolean>,
   ): Promise<ClaimRewardResult> {
-    const { playerQuest, player, levelUp } = await requireDatabase(() =>
+    const { playerQuest, player, levelUp, alreadyClaimed } = await requireDatabase(() =>
       this.prisma.$transaction(async (tx) => {
         const closed = await close(tx);
         const current = await tx.playerQuest.findUnique({
           where: { id: playerQuestId },
-          include: { quest: true },
+          include: { quest: true, player: true },
         });
         if (!current) {
           throw new NotFoundException(`Player quest "${playerQuestId}" not found`);
         }
+        // Claimed again, for example because the first answer got lost
+        if (!closed && current.status === 'CLAIMED') {
+          return { playerQuest: current, player: current.player, levelUp: null, alreadyClaimed: true };
+        }
         if (!closed) {
           throw new BadRequestException(
-            current.status === 'CLAIMED'
-              ? 'Quest reward has already been claimed'
-              : current.status === 'ABANDONED'
-                ? 'Quest has been abandoned'
-                : 'Quest objective has not been achieved yet',
+            current.status === 'ABANDONED'
+              ? 'Quest has been abandoned'
+              : 'Quest objective has not been achieved yet',
           );
         }
 
@@ -511,22 +499,24 @@ export class QuestsService {
 
         // Merit drives the adventurer level
         const reached = await this.progressionService.syncLevel(current.playerId, tx);
-        return { playerQuest: current, player: profile, levelUp: reached };
+        return { playerQuest: current, player: profile, levelUp: reached, alreadyClaimed: false };
       }),
     );
 
     const { rewardGold, rewardMerit } = playerQuest.quest;
-    this.eventsService.emitQuestRewardClaimed('guild-01', {
-      playerQuestId,
-      questId: playerQuest.questId,
-      playerId: player.id,
-      rewardGold,
-      rewardMerit,
-    });
-    this.eventsService.emitLeaderboardChanged();
-    this.logger.log(
-      `Quest reward claimed for ${playerQuestId}: +${rewardGold} Gold, +${rewardMerit} Merit`,
-    );
+    if (!alreadyClaimed) {
+      this.eventsService.emitQuestRewardClaimed('guild-01', {
+        playerQuestId,
+        questId: playerQuest.questId,
+        playerId: player.id,
+        rewardGold,
+        rewardMerit,
+      });
+      this.eventsService.emitLeaderboardChanged();
+      this.logger.log(
+        `Quest reward claimed for ${playerQuestId}: +${rewardGold} Gold, +${rewardMerit} Merit`,
+      );
+    }
     if (levelUp) {
       this.progressionService.emitLevelUp(
         'guild-01',
@@ -538,6 +528,7 @@ export class QuestsService {
 
     return {
       success: true,
+      alreadyClaimed,
       playerQuest: {
         id: playerQuest.id,
         playerId: playerQuest.playerId,

@@ -1,11 +1,19 @@
-import { Body, Controller, Get, HttpCode, Param, Post } from '@nestjs/common';
-import { IsNotEmpty, IsOptional, IsString } from 'class-validator';
+import { Body, Controller, Get, HttpCode, Param, Post, Query } from '@nestjs/common';
+import { IsNotEmpty, IsOptional, IsString, MaxLength } from 'class-validator';
 import { CurrentUser, type RequestUser } from '../auth/decorators/current-user.decorator.js';
 import { StaffOnly } from '../auth/decorators/staff-only.decorator.js';
 import { BattlesService } from './battles.service.js';
 import type { CreateBattleInput, ScanPlayerInput, StartExamInput } from './battles.types.js';
 
-class CreateBattleDto implements CreateBattleInput {
+class BattleActionDto {
+  /** Sent again unchanged on a retry, so an action never counts twice */
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(100)
+  requestId!: string;
+}
+
+class CreateBattleDto extends BattleActionDto implements CreateBattleInput {
   @IsString()
   @IsNotEmpty()
   credentialValue!: string;
@@ -29,7 +37,7 @@ class ScanPlayerDto implements ScanPlayerInput {
   displayId?: string;
 }
 
-class StartExamDto implements StartExamInput {
+class StartExamDto extends BattleActionDto implements StartExamInput {
   @IsString()
   @IsNotEmpty()
   credentialValue!: string;
@@ -39,7 +47,7 @@ class StartExamDto implements StartExamInput {
   displayId?: string;
 }
 
-class PlayCardDto {
+class PlayCardDto extends BattleActionDto {
   @IsString()
   @IsNotEmpty()
   cardValue!: string;
@@ -64,29 +72,36 @@ export class BattlesController {
   /** Starts the exam for the adventurer's next rank */
   @StaffOnly()
   @Post('exam')
-  async startExam(@Body() dto: StartExamDto) {
-    return this.battlesService.startExam(dto);
+  async startExam(@Body() dto: StartExamDto, @CurrentUser() operator: RequestUser) {
+    return this.battlesService.startExam(dto, operator.id);
   }
 
   @StaffOnly()
   @Post(':id/attack')
-  async attack(@Param('id') id: string) {
-    return this.battlesService.attack(id);
+  async attack(@Param('id') id: string, @Body() dto: BattleActionDto) {
+    return this.battlesService.attack(id, dto.requestId);
   }
 
   @StaffOnly()
   @Post(':id/cards')
   @HttpCode(200)
   async playCard(@Param('id') id: string, @Body() dto: PlayCardDto) {
-    return this.battlesService.playCard(id, dto.cardValue);
+    return this.battlesService.playCard(id, dto.cardValue, dto.requestId);
   }
 
-  // Retries a payout or exam pass that could not be saved when the battle was won
+  /** Gives up an unfinished battle; it pays nothing and costs nothing */
   @StaffOnly()
-  @Post(':id/reward')
+  @Post(':id/abandon')
   @HttpCode(200)
-  async grantReward(@Param('id') id: string) {
-    return this.battlesService.grantPendingReward(id);
+  async abandonBattle(@Param('id') id: string) {
+    return this.battlesService.abandonBattle(id);
+  }
+
+  /** The unfinished battle at a station, so a reopened phone can go on with it */
+  @StaffOnly()
+  @Get('active')
+  async getActiveBattle(@Query('displayId') displayId = 'boss-01') {
+    return { battle: await this.battlesService.findActiveBattle(displayId) };
   }
 
   @Get(':id')

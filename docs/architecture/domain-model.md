@@ -191,7 +191,7 @@ Explicit record capturing an adventurer's request to advance to a higher rank.
 - `id`: CUID primary key
 - `adventurerId`, `rankId`: Unique together; the rank the pass allows applying for
 - `turnsUsed`, `passedAt`
-- **Promotion Exam**: A battle against the guild examiner with the normal combat rules, plus a turn limit: every attack or cast skill is a turn, a fizzled combo is not. It is lost at 0 HP or when the turns run out, can be retried at once and pays no gold, merit or quest progress. Only the pass is stored; a running exam lives in API memory, like any battle. Requests already pending are reviewed without an exam.
+- **Promotion Exam**: A battle against the guild examiner with the normal combat rules, plus a turn limit: every attack or cast skill is a turn, a fizzled combo is not. It is lost at 0 HP or when the turns run out, can be retried at once and pays no gold, merit or quest progress. Its battle is saved like any other, and the pass in the same transaction as the final blow. Requests already pending are reviewed without an exam.
 
 ### Reward (`rewards` table)
 Extensible reward catalog skeleton.
@@ -215,22 +215,35 @@ Represents a World Boss adversary encountered at physical challenge nodes.
 
 ### Battle (`battles` table)
 Represents an authoritative combat session between an Adventurer (Player) and a Boss.
-- `id`: Unique combat identifier (e.g., `battle-1728345600000`)
+- `id`: Unique combat identifier (`battle-<uuid>`)
 - `playerId`: Foreign key to `AdventurerProfile` (cascade delete)
-- `bossId`: Foreign key to `Boss` (cascade delete)
+- `bossId`: Foreign key to `Boss` (cascade delete); null for a promotion exam
+- `displayId`: Station the battle runs at
+- `operatorId`: Staff member who started it (set to null if the account is deleted)
+- `turnNumber`: Turns played so far
+- `state`: The full battle after the last turn as JSON, including the equipment, level and boss reward snapshots and the exam's turn limit. A charging element card is left out
 - `playerHp`: Current player health in battle
 - `bossHp`: Current boss health in battle
-- `status`: Combat state string (`active`, `victory`, `defeat`)
+- `status`: Combat state string (`active`, `victory`, `defeat`, `abandoned`)
 - `startedAt`: Battle start timestamp
 - `endedAt`: Battle termination timestamp (null while active)
-- `rewardGold`: Gold granted upon victory (column default `0`; the battle service currently grants `120` on victory)
-- `rewardMerit`: Guild merit granted upon victory (column default `0`; the battle service currently grants `10` on victory)
+- `rewardGold`, `rewardMerit`: Granted upon victory (`0` otherwise)
 - `rewardItem`: Text/item reward descriptor (e.g. `Black Knight Medal`)
-- **Runtime Note**: Active battle state is held in API process memory and mirrored to this table; restarting the API ends in-progress battles.
-- **Equipment Stats**: When a battle starts, the player's equipped weapon `attack` and armor `defense` are snapshotted into the in-memory battle state. Player damage is `32–45 + attack`; boss counter damage is `max(1, 12–20 − defense)`. Players without inventory (e.g. in-memory demo fallback) fight with `0 / 0`.
-- **Action Card Combos**: In card mode, each battle keeps an in-memory cast slot (at most one pending element card), a 6-second combo deadline with a server timer, and a 2-second cooldown per physical card. Skills scale the base damage (`element-slash` / `steam-burst` ×1.5, `fire-tornado` ×2) or heal 30 HP (`healing-rain`); `steam-burst` skips the boss counter and a same-element pair fizzles. Rules are code constants in `apps/api/src/battles/skills.ts`; casts are not persisted beyond the battle's HP and status.
+- **Saved Every Turn**: A turn is computed on a copy and saved before anything is shown, so a turn that cannot be saved never happened (`503` `BATTLE_NOT_SAVED`). The final blow shares one transaction with the gold, merit, level and quest progress, or with the exam pass. After an API restart the battle goes on from the last turn; only a charging element card is lost.
+- **One Per Station**: At most one `active` battle per `displayId` (partial unique index, defined only in the migration SQL). Starting another returns `409` `BATTLE_IN_PROGRESS`. Abandoning an unfinished battle pays and costs nothing.
+- **Equipment Stats**: When a battle starts, the player's equipped weapon `attack` and armor `defense` are snapshotted into the battle state. Player damage is `32–45 + attack`; boss counter damage is `max(1, 12–20 − defense)`.
+- **Action Card Combos**: In card mode, each battle keeps an in-memory cast slot (at most one pending element card), a 6-second combo deadline with a server timer, and a 2-second cooldown per physical card. Skills scale the base damage (`element-slash` / `steam-burst` ×1.5, `fire-tornado` ×2) or heal 30 HP (`healing-rain`); `steam-burst` skips the boss counter and a same-element pair fizzles. Rules are code constants in `apps/api/src/battles/skills.ts`; each card's result is kept as a `BattleAction`.
 - **Skill Level Locks**: The adventurer's level is snapshotted at battle start (`playerLevel`). Each skill has a required level (`apps/api/src/progression/levels.ts`); a combo the adventurer has not learned is cast as `element-bolt` instead and reported as `lockedSkill`. Strike, element bolt and fizzles are always available.
 - **Server Authoritative Rule**: Damage, counterattacks, victory, and reward payouts are strictly calculated on the Game Server. Frontend displays and mobile actor terminals act purely as presentation and command triggers.
+
+### BattleAction (`battle_actions` table)
+What happened in a battle, one row per start, attack, card and combo timeout.
+- `id`: Increasing number
+- `battleId`: Foreign key to `Battle` (cascade delete)
+- `type`: `START`, `START_EXAM`, `ATTACK`, `CARD` or `COMBO_EXPIRY`
+- `requestId`: Unique; sent by the staff phone. A repeated request returns the saved result and is not played again on the display. Reusing it for another action returns `409` `REQUEST_ID_REUSED`. Null when the server acted by itself
+- `result`: The turn, or the card's result and skill, as JSON
+- `createdAt`: Timestamp
 
 ### Item (`items` table)
 Catalog definition of an equippable item.
@@ -362,7 +375,7 @@ The platform implements a lightweight token-based authentication mechanism desig
 | `GET` | `/api/v1/quests/:id` | Public | Get quest details |
 | `POST` | `/api/v1/player-quests` | **STAFF / ADMIN** | Accept a quest by `credentialValue` or `playerId` |
 | `GET` | `/api/v1/player-quests/player/:playerId` | Public (terminal) | Get the player's active quest |
-| `POST` | `/api/v1/player-quests/:id/claim` | **STAFF / ADMIN** | Claim a completed quest's reward |
+| `POST` | `/api/v1/player-quests/:id/claim` | **STAFF / ADMIN** | Claim a completed quest's reward; claiming again pays nothing and returns `alreadyClaimed: true` |
 | `POST` | `/api/v1/player-quests/:id/confirm` | **STAFF / ADMIN** | Confirm a `staff_confirm` quest and pay its reward in one step |
 | `POST` | `/api/v1/player-quests/:id/abandon` | **STAFF / ADMIN** | Abandon an unfinished quest |
 | `POST` | `/api/v1/guild/scan` | **STAFF / ADMIN** | Guild terminal scan: player, active quest, available quests, inventory; publishes `guild.scanned` |
@@ -379,11 +392,12 @@ The platform implements a lightweight token-based authentication mechanism desig
 | `GET` | `/api/v1/bosses` | Public | List bosses |
 | `GET` | `/api/v1/bosses/:id` | Public | Get boss details |
 | `POST` | `/api/v1/battles/scan` | **STAFF / ADMIN** | Resolve a player and announce the scan to a display |
-| `POST` | `/api/v1/battles` | **STAFF / ADMIN** | Start a battle |
+| `POST` | `/api/v1/battles` | **STAFF / ADMIN** | Start a battle; needs a `requestId`. `409` `BATTLE_IN_PROGRESS` while the station has an unfinished one |
+| `GET` | `/api/v1/battles/active` | **STAFF / ADMIN** | The unfinished battle at `displayId`, or `null` |
 | `POST` | `/api/v1/battles/exam` | **STAFF / ADMIN** | Start the exam for the adventurer's next rank (`409` `MERIT_TOO_LOW`, `EXAM_NOT_REQUIRED`, `EXAM_PASSED`, `PROMOTION_PENDING`, `MAX_RANK`) |
-| `POST` | `/api/v1/battles/:id/attack` | **STAFF / ADMIN** | Resolve one attack turn |
-| `POST` | `/api/v1/battles/:id/cards` | **STAFF / ADMIN** | Play an action card (`charged` / `cast` / `fizzled` / `cooldown`) |
-| `POST` | `/api/v1/battles/:id/reward` | **STAFF / ADMIN** | Retry a victory payout or exam pass that could not be saved (`503` while it still fails) |
+| `POST` | `/api/v1/battles/:id/attack` | **STAFF / ADMIN** | Resolve one attack turn; needs a `requestId` |
+| `POST` | `/api/v1/battles/:id/cards` | **STAFF / ADMIN** | Play an action card (`charged` / `cast` / `fizzled` / `cooldown`); needs a `requestId` |
+| `POST` | `/api/v1/battles/:id/abandon` | **STAFF / ADMIN** | Give up an unfinished battle without reward |
 | `GET` | `/api/v1/action-cards` | Public | List enabled action cards |
 | `GET` | `/api/v1/status/levels` | Public | Level merit thresholds and skills with their unlock level (idle status and boss screens) |
 | `POST` | `/api/v1/status/scan` | Public (terminal) | `/status` kiosk and status station scan: level progress, learned / locked skills, NEW flags; marks the level as seen and publishes `status.viewed` |

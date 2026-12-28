@@ -551,6 +551,30 @@
   color: #fca5a5;
 }
 
+.actor-alert-info {
+  background: rgba(59, 130, 246, 0.2);
+  border: 1px solid rgba(59, 130, 246, 0.4);
+  color: #bfdbfe;
+}
+
+.alert-retry-btn {
+  flex-shrink: 0;
+  margin-left: auto;
+}
+
+.unfinished-battle-text {
+  line-height: 1.7;
+}
+
+.unfinished-battle-actions {
+  display: flex;
+  gap: 0.75rem;
+}
+
+.unfinished-battle-actions .actor-btn {
+  flex: 1;
+}
+
 .alert-close-btn {
   background: transparent;
   border: none;

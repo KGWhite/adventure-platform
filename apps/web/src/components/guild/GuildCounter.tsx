@@ -223,6 +223,11 @@ export function GuildCounter({ active = true }: { active?: boolean } = {}) {
         });
       }
 
+      if (result.alreadyClaimed) {
+        setSuccessNotice('✅ 已領取：這份獎勵之前就發放了，不會重複發放。');
+        return;
+      }
+
       setClaimCelebration(true);
       const levelUpNotice = result.levelUp
         ? ` ⭐ 升到 Lv${result.levelUp.to}！學會 ${result.levelUp.unlockedSkills

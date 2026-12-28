@@ -68,6 +68,8 @@ export interface GuildScanResponse {
 
 export interface ClaimRewardResponse {
   success: boolean;
+  /** true when the reward was paid before; nothing was paid this time */
+  alreadyClaimed: boolean;
   playerQuest: PlayerQuest;
   reward: {
     gold: number;

@@ -264,8 +264,16 @@ export function BossDisplayView({ nodeId }: { nodeId?: string } = {}) {
       case 'skill.fizzled': {
         clearCards();
         enqueueEffect({ kind: 'fizzle', data: event.data as SkillFizzledData });
-        addFeed('魔法失控！兩張一樣的元素互相抵消了');
+        addFeed(
+          event.data.cards.length > 1 ? '魔法失控！兩張一樣的元素互相抵消了' : '元素消散了，請再刷一次卡',
+        );
         if (audioEnabled) sfx.playDefeat();
+        break;
+      }
+
+      // Staff gave up an unfinished battle
+      case 'station.cleared': {
+        resetToIdle();
         break;
       }
 

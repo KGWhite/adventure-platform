@@ -77,6 +77,7 @@ model User {
   prizeHandovers    PrizeRedemption[]  @relation("PrizeRedeemer")
   prizeCancels      PrizeRedemption[]  @relation("PrizeCanceller")
   goldOperations    GoldLedger[]
+  startedBattles    Battle[]
 
   @@map("users")
 }
@@ -305,22 +306,59 @@ model Boss {
   @@map("bosses")
 }
 
+/// A boss battle or promotion exam, saved after every turn so it survives a
+/// restart. One battle per station may be active (partial unique index).
 model Battle {
   id          String            @id @default(cuid())
   playerId    String
-  bossId      String
+  /// null for a promotion exam
+  bossId      String?
+  /// Station the battle runs at
+  displayId   String?
+  /// Staff member who started it
+  operatorId  String?
   playerHp    Int
   bossHp      Int
+  turnNumber  Int               @default(0)
+  /// active, victory, defeat or abandoned
   status      String            @default("active")
+  /// Full battle state after the last turn; null for battles from before it was saved
+  state       Json?
   startedAt   DateTime          @default(now())
   endedAt     DateTime?
   rewardGold  Int               @default(0)
   rewardMerit Int               @default(0)
   rewardItem  String?
   player      AdventurerProfile @relation(fields: [playerId], references: [id], onDelete: Cascade)
-  boss        Boss              @relation(fields: [bossId], references: [id], onDelete: Cascade)
+  boss        Boss?             @relation(fields: [bossId], references: [id], onDelete: Cascade)
+  operator    User?             @relation(fields: [operatorId], references: [id], onDelete: SetNull)
+  actions     BattleAction[]
 
   @@map("battles")
+}
+
+/// Everything that happened in a battle. A phone that repeats a requestId gets
+/// the saved result back instead of acting twice.
+model BattleAction {
+  id        Int              @id @default(autoincrement())
+  battleId  String
+  type      BattleActionType
+  /// null when the server acted by itself
+  requestId String?          @unique
+  result    Json
+  createdAt DateTime         @default(now())
+  battle    Battle           @relation(fields: [battleId], references: [id], onDelete: Cascade)
+
+  @@index([battleId])
+  @@map("battle_actions")
+}
+
+enum BattleActionType {
+  START
+  START_EXAM
+  ATTACK
+  CARD
+  COMBO_EXPIRY
 }
 
 model Item {

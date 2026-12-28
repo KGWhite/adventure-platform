@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import type { Rank } from '@prisma/client';
@@ -7,7 +8,9 @@ import { AppModule } from './../src/app.module.js';
 import { AuthService } from './../src/auth/auth.service.js';
 import { EventsService } from './../src/events/events.service.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
+import { PromotionsService } from './../src/promotions/promotions.service.js';
 import { UsersService } from './../src/users/users.service.js';
+import { endActiveBattles } from './helpers/battles.js';
 
 const ARIA = 'cred-demo-001';
 const PASSWORD = 'exam-e2e-password';
@@ -30,9 +33,9 @@ describe('Promotion exam (e2e)', () => {
     if (as) req.set('Authorization', `Bearer ${tokens[as]}`);
     return method === 'get' ? req : req.send(body);
   };
-  const startExam = () => call(CLERK, 'post', '/battles/exam', { credentialValue: ARIA });
+  const startExam = () => call(CLERK, 'post', '/battles/exam', { credentialValue: ARIA, requestId: randomUUID() });
   const attack = async (id: string) =>
-    (await call(CLERK, 'post', `/battles/${id}/attack`).expect(201)).body;
+    (await call(CLERK, 'post', `/battles/${id}/attack`, { requestId: randomUUID() }).expect(201)).body;
   const submit = (as: string, extra: object = {}) =>
     call(as, 'post', '/promotions', { adventurerId: ariaId, ...extra });
   const setExam = (data: Partial<Pick<Rank, 'examRequired' | 'examHp' | 'examTurnLimit'>>) =>
@@ -83,6 +86,7 @@ describe('Promotion exam (e2e)', () => {
 
   beforeEach(async () => {
     vi.restoreAllMocks();
+    await endActiveBattles(prisma);
     await clearRecords();
     await setExam({ examRequired: true, examHp: 150, examTurnLimit: 8 });
     await setAria('F', 100);
@@ -126,7 +130,7 @@ describe('Promotion exam (e2e)', () => {
     expect(won).toMatchObject({
       status: 'victory',
       reward: null,
-      exam: { rank: { code: 'E' }, turnsLeft: 7, passSaved: true },
+      exam: { rank: { code: 'E' }, turnsLeft: 7 },
     });
     expect(emitVictory.mock.calls[0][1].exam?.rank.code).toBe('E');
     expect(emitReward).not.toHaveBeenCalled();
@@ -161,7 +165,7 @@ describe('Promotion exam (e2e)', () => {
     const lost = await attack(battle.id);
     expect(lost).toMatchObject({ status: 'defeat', exam: { turnsLeft: 0 } });
     expect(lost.playerHp).toBeGreaterThan(0);
-    await call(CLERK, 'post', `/battles/${battle.id}/attack`).expect(400);
+    await call(CLERK, 'post', `/battles/${battle.id}/attack`, { requestId: randomUUID() }).expect(409);
 
     expect((await submit(CLERK).expect(409)).body.code).toBe('EXAM_REQUIRED');
     expect((await profile()).merit).toBe(100);
@@ -173,18 +177,21 @@ describe('Promotion exam (e2e)', () => {
     expect(await passExam()).toMatchObject({ status: 'victory', exam: { turnsLeft: 0 } });
   });
 
-  it('keeps a pass that could not be saved until staff retry', async () => {
+  it('does not count the final blow when the pass cannot be saved', async () => {
     await setExam({ examHp: 1 });
     const { id } = (await startExam().expect(201)).body;
-    const save = vi
-      .spyOn(prisma.promotionExamPass, 'upsert')
-      .mockRejectedValueOnce(new Error('connection lost'));
-    expect(await attack(id)).toMatchObject({ status: 'victory', exam: { passSaved: false } });
+    vi.spyOn(app.get(PromotionsService), 'recordExamPass').mockRejectedValueOnce(
+      new Error('connection lost'),
+    );
+    const requestId = randomUUID();
+    const refused = await call(CLERK, 'post', `/battles/${id}/attack`, { requestId }).expect(503);
+    expect(refused.body.code).toBe('BATTLE_NOT_SAVED');
+    const battle = (await call(CLERK, 'get', `/battles/${id}`)).body;
+    expect(battle).toMatchObject({ status: 'active', bossHp: 1, exam: { turnsLeft: 8 } });
     expect((await submit(CLERK).expect(409)).body.code).toBe('EXAM_REQUIRED');
 
-    save.mockRestore();
-    const retried = await call(CLERK, 'post', `/battles/${id}/reward`).expect(200);
-    expect(retried.body.exam.passSaved).toBe(true);
+    const retried = await call(CLERK, 'post', `/battles/${id}/attack`, { requestId }).expect(201);
+    expect(retried.body.status).toBe('victory');
     await submit(CLERK).expect(201);
   });
 

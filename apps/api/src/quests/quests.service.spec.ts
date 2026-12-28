@@ -10,12 +10,13 @@ import { PromotionsService } from '../promotions/promotions.service.js';
 import { ProgressionService } from '../progression/progression.service.js';
 import { PrismaModule } from '../prisma/prisma.module.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { demoCredentialTable } from '../../test/helpers/demo-credentials.js';
 import { QuestsService } from './quests.service.js';
 
 describe('QuestsService (Guild + Quest Vertical Slice)', () => {
   let questsService: QuestsService;
   let eventsService: EventsService;
-  let prisma: { $transaction: ReturnType<typeof vi.fn> };
+  let prisma: any;
 
   // Minimal stand-in for the player_quests table
   const playerQuestTable = () => {
@@ -23,21 +24,40 @@ describe('QuestsService (Guild + Quest Vertical Slice)', () => {
     return {
       findFirst: vi.fn(async ({ where }: any) => {
         const row = [...rows.values()].find(
-          (r) => r.playerId === where.playerId && where.status.in.includes(r.status),
+          (r) =>
+            r.playerId === where.playerId &&
+            (where.status.in ?? [where.status]).includes(r.status),
         );
-        return row ? { ...row } : null;
+        return row ? { ...row, quest: { objectiveType: 'defeat_boss', targetId: 'boss-01' } } : null;
       }),
       create: vi.fn(async ({ data }: any) => {
         rows.set(data.id, { completedAt: null, claimedAt: null, ...data });
       }),
       groupBy: vi.fn().mockResolvedValue([]),
-      update: vi.fn(async ({ where, data }: any) => {
+      updateMany: vi.fn(async ({ where, data }: any) => {
         rows.set(where.id, { ...rows.get(where.id), ...data });
+        return { count: 1 };
       }),
     };
   };
 
   beforeEach(async () => {
+    prisma = {
+      $transaction: vi.fn().mockImplementation(async (cb: any) => cb(prisma)),
+      quest: {
+        findMany: vi.fn().mockRejectedValue(new Error('offline')),
+        findUnique: vi.fn().mockRejectedValue(new Error('offline')),
+      },
+      playerQuest: playerQuestTable(),
+      adventurerProfile: {
+        findUnique: vi.fn().mockResolvedValue(null),
+        update: vi.fn(),
+      },
+      meritLedger: {
+        create: vi.fn(),
+      },
+      credential: demoCredentialTable(),
+    };
     const module: TestingModule = await Test.createTestingModule({
       imports: [PrismaModule, EventsModule, CredentialsModule],
       providers: [
@@ -61,33 +81,14 @@ describe('QuestsService (Guild + Quest Vertical Slice)', () => {
             lockPlayer: vi.fn(),
           },
         },
-        {
-          provide: PrismaService,
-          useValue: {
-            $transaction: vi.fn().mockImplementation(async (cb: any) => cb(prisma)),
-            quest: {
-              findMany: vi.fn().mockRejectedValue(new Error('offline')),
-              findUnique: vi.fn().mockRejectedValue(new Error('offline')),
-            },
-            playerQuest: playerQuestTable(),
-            adventurerProfile: {
-              findUnique: vi.fn().mockResolvedValue(null),
-              update: vi.fn(),
-            },
-            meritLedger: {
-              create: vi.fn(),
-            },
-            credential: {
-              findUnique: vi.fn().mockResolvedValue(null),
-            },
-          },
-        },
       ],
-    }).compile();
+    })
+      .overrideProvider(PrismaService)
+      .useValue(prisma)
+      .compile();
 
     questsService = module.get<QuestsService>(QuestsService);
     eventsService = module.get<EventsService>(EventsService);
-    prisma = (questsService as any).prisma; // the mock below, not PrismaModule's client
   });
 
   describe('Test 1: Guild Scan & Quest Listing', () => {
@@ -161,7 +162,7 @@ describe('QuestsService (Guild + Quest Vertical Slice)', () => {
       });
 
       // Defeat an unrelated boss
-      const result = await questsService.onBossDefeated('player-test-mismatch', 'goblin-boss-99');
+      const result = await questsService.onBossDefeated(prisma, 'player-test-mismatch', 'goblin-boss-99');
       expect(result).toBeNull();
 
       const activeQuest = await questsService.findActivePlayerQuest('player-test-mismatch');
@@ -178,12 +179,12 @@ describe('QuestsService (Guild + Quest Vertical Slice)', () => {
       });
 
       // Defeat Black Knight (boss-01)
-      const updated = await questsService.onBossDefeated('player-test-victory', 'boss-01');
+      const updated = await questsService.onBossDefeated(prisma, 'player-test-victory', 'boss-01');
 
-      expect(updated).not.toBeNull();
-      expect(updated?.progress).toBe(1);
-      expect(updated?.status).toBe('completed');
-      expect(updated?.completedAt).not.toBeNull();
+      expect(updated).toMatchObject({ progress: 1, completed: true });
+      // Announced by the caller, once the victory is saved
+      expect(emitCompletedSpy).not.toHaveBeenCalled();
+      questsService.announceBossProgress(updated!, 'boss-01');
       expect(emitCompletedSpy).toHaveBeenCalledWith('guild-01', expect.objectContaining({
         playerQuestId: pq.id,
         playerId: 'player-test-victory',
@@ -199,7 +200,7 @@ describe('QuestsService (Guild + Quest Vertical Slice)', () => {
         credentialValue: 'cred-demo-001',
         questId: 'quest-defeat-black-knight',
       });
-      await questsService.onBossDefeated(pq.playerId, 'boss-01');
+      await questsService.onBossDefeated(prisma, pq.playerId, 'boss-01');
       const before = await questsService.scanGuild('cred-demo-001');
       const emitClaimedSpy = vi.spyOn(eventsService, 'emitQuestRewardClaimed');
       prisma.$transaction.mockRejectedValueOnce(
