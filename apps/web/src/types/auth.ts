@@ -23,6 +23,7 @@ export interface AdventurerProfile {
   id: string;
   userId: string;
   displayName: string;
+  merit?: number;
   currentRankId: string;
   currentRank?: Rank;
   credentials?: Credential[];
