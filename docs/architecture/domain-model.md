@@ -286,7 +286,8 @@ The platform implements a lightweight token-based authentication mechanism desig
 ### Role Enforcement (Backend vs Frontend)
 - Security is strictly enforced on the API layer via `RolesGuard` and `@Roles(...)`.
 - `USER` accounts cannot access protected `ADMIN` endpoints (e.g., `GET /api/v1/admin/summary` returns `403 Forbidden`).
-- Administrative write endpoints (`POST /api/v1/users`, `POST /api/v1/users/staff`, `POST /api/v1/adventurers`, `POST /api/v1/credentials`) are also `ADMIN`-only. `POST /api/v1/users` never accepts a client-supplied `role`; new accounts are always `USER`, and `POST /api/v1/users/staff` always creates `STAFF`.
+- Administrative write endpoints (`POST /api/v1/users`, `POST /api/v1/users/staff`, `POST /api/v1/adventurers`, `POST /api/v1/adventurers/register`, `POST /api/v1/credentials`) are also `ADMIN`-only. `POST /api/v1/users` never accepts a client-supplied `role`; new accounts are always `USER`, and `POST /api/v1/users/staff` always creates `STAFF`.
+- Card tokens act as the adventurer's password at every station, so reading adventurers or credentials requires `STAFF` or `ADMIN`, and the public events never include `credentialValue`.
 - World node write endpoints (battles, shops, guild scan, quest accept / claim, equipment, stage, shop preview, station clear) accept `STAFF` or `ADMIN` only, via the `@StaffOnly()` decorator; `USER` gets `403`, a missing token `401`.
 - Frontend route hiding provides user experience separation, but is backed by server-side authorization.
 
@@ -307,12 +308,13 @@ The platform implements a lightweight token-based authentication mechanism desig
 | `GET` | `/api/v1/users/:id` | Public | Get a sanitized user by ID |
 | `GET` | `/api/v1/ranks` | Public | List all ranks sorted by order |
 | `GET` | `/api/v1/ranks/:id` | Public | Get rank details |
-| `GET` | `/api/v1/adventurers` | Public | List adventurers (with rank, sanitized user, credentials) |
-| `POST` | `/api/v1/adventurers` | **ADMIN only** | Create an adventurer profile |
-| `GET` | `/api/v1/adventurers/:id` | Public | Get adventurer by ID |
-| `GET` | `/api/v1/adventurers/:id/credentials` | Public | List credentials for a specific adventurer |
-| `GET` | `/api/v1/credentials` | Public | List credentials (optional `adventurerId` filter) |
-| `GET` | `/api/v1/credentials/:id` | Public | Get credential by ID |
+| `GET` | `/api/v1/adventurers` | **STAFF / ADMIN** | List adventurers (with rank, sanitized user, credentials) |
+| `POST` | `/api/v1/adventurers` | **ADMIN only** | Create an adventurer profile for an existing user |
+| `POST` | `/api/v1/adventurers/register` | **ADMIN only** | Create the user, the profile and the first card from a `displayName` (optional `rankId`) |
+| `GET` | `/api/v1/adventurers/:id` | **STAFF / ADMIN** | Get adventurer by ID |
+| `GET` | `/api/v1/adventurers/:id/credentials` | **STAFF / ADMIN** | List credentials for a specific adventurer |
+| `GET` | `/api/v1/credentials` | **STAFF / ADMIN** | List credentials (optional `adventurerId` filter) |
+| `GET` | `/api/v1/credentials/:id` | **STAFF / ADMIN** | Get credential by ID |
 | `POST` | `/api/v1/credentials` | **ADMIN only** | Register a credential (`QRCODE`, `RFID`, or `NFC`) |
 | `POST` | `/api/v1/credentials/validate` | Public | Resolve a credential value to a player |
 | `GET` | `/api/v1/quests` | Public | List enabled quests |

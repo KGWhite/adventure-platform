@@ -22,9 +22,11 @@ import QrCode2OutlinedIcon from '@mui/icons-material/QrCode2Outlined';
 import ContactlessOutlinedIcon from '@mui/icons-material/ContactlessOutlined';
 import BadgeOutlinedIcon from '@mui/icons-material/BadgeOutlined';
 import type { AdventurerProfile, Credential, CredentialType } from '../../types/auth.js';
+import type { PhysicalCard } from '../../types/card.js';
+import { printCards } from '../../utils/printCards.js';
 import { PageHeader, EmptyState, ErrorState } from '../common/index.js';
-import { ActionCardLinks } from './ActionCardLinks.js';
-import { CopyCardLink } from './CopyCardLink.js';
+import { ActionCardsSection } from './ActionCardsSection.js';
+import { CardDialog } from './CardDialog.js';
 
 export interface AdminCredentialsViewProps {
   credentials: Credential[];
@@ -66,6 +68,14 @@ export function AdminCredentialsView({
   adventurers.forEach((adv) => {
     adventurerMap.set(adv.id, adv.displayName);
   });
+
+  const [openCard, setOpenCard] = useState<PhysicalCard | null>(null);
+  const toPhysicalCard = (cred: Credential): PhysicalCard => ({
+    kind: 'player',
+    value: cred.value,
+    title: adventurerMap.get(cred.adventurerId) || '未知冒險者',
+  });
+  const enabledCredentials = credentials.filter((cred) => cred.enabled);
 
   const handleOpenCreate = () => {
     setAdventurerIdInput(adventurers.length > 0 ? adventurers[0].id : '');
@@ -117,18 +127,28 @@ export function AdminCredentialsView({
     <Box sx={{ width: '100%' }}>
       <PageHeader
         title="實體／數位憑證管理 (Credentials)"
-        subtitle="通用身分識別載體管理。支援 QR Code、RFID、NFC 等多元媒介之登記與狀態管理。把卡片網址寫入 NFC 或印成 QR Code 即可製卡。"
+        subtitle="通用身分識別載體管理。支援 QR Code、RFID、NFC 等多元媒介之登記與狀態管理。按「製卡」列印 QR Code 或寫入 NFC。"
         action={
-          <Button
-            variant="contained"
-            color="primary"
-            startIcon={<AddCardOutlinedIcon />}
-            onClick={handleOpenCreate}
-            disabled={adventurers.length === 0}
-            sx={{ borderRadius: 2 }}
-          >
-            登記新憑證
-          </Button>
+          <Stack direction="row" sx={{ flexWrap: 'wrap', gap: 1 }}>
+            <Button
+              variant="outlined"
+              onClick={() => printCards(enabledCredentials.map(toPhysicalCard))}
+              disabled={enabledCredentials.length === 0}
+              sx={{ borderRadius: 2 }}
+            >
+              列印全部冒險者卡
+            </Button>
+            <Button
+              variant="contained"
+              color="primary"
+              startIcon={<AddCardOutlinedIcon />}
+              onClick={handleOpenCreate}
+              disabled={adventurers.length === 0}
+              sx={{ borderRadius: 2 }}
+            >
+              登記新憑證
+            </Button>
+          </Stack>
         }
       />
 
@@ -156,7 +176,7 @@ export function AdminCredentialsView({
                 <TableCell sx={{ fontWeight: 700, color: 'text.secondary', fontSize: '0.95rem' }}>識別碼 (Credential Value)</TableCell>
                 <TableCell sx={{ fontWeight: 700, color: 'text.secondary', fontSize: '0.95rem' }}>啟用狀態</TableCell>
                 <TableCell sx={{ fontWeight: 700, color: 'text.secondary', fontSize: '0.95rem' }}>登記時間</TableCell>
-                <TableCell sx={{ fontWeight: 700, color: 'text.secondary', fontSize: '0.95rem' }}>卡片網址</TableCell>
+                <TableCell sx={{ fontWeight: 700, color: 'text.secondary', fontSize: '0.95rem' }}>卡片</TableCell>
               </TableRow>
             </TableHead>
             <TableBody>
@@ -224,7 +244,14 @@ export function AdminCredentialsView({
                     </TableCell>
 
                     <TableCell>
-                      <CopyCardLink kind="player" value={cred.value} />
+                      <Button
+                        size="small"
+                        disabled={!cred.enabled}
+                        aria-label={`製作 ${advName} 的卡片`}
+                        onClick={() => setOpenCard(toPhysicalCard(cred))}
+                      >
+                        製卡
+                      </Button>
                     </TableCell>
                   </TableRow>
                 );
@@ -234,7 +261,9 @@ export function AdminCredentialsView({
         </TableContainer>
       )}
 
-      <ActionCardLinks apiUrl={apiUrl} />
+      <ActionCardsSection apiUrl={apiUrl} />
+
+      {openCard && <CardDialog card={openCard} onClose={() => setOpenCard(null)} />}
 
       {/* Register New Credential Dialog */}
       <Dialog

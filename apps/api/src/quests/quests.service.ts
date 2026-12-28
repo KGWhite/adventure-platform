@@ -451,7 +451,6 @@ export class QuestsService {
         maxHp: player.maxHp,
         gold: player.gold,
         merit: player.merit,
-        credentialValue: player.credentialValue,
       },
     });
 
@@ -475,7 +474,9 @@ export class QuestsService {
     };
 
     // Mirror the counter view (status, quests, equipment) to the guild display
-    this.eventsService.emitGuildScanned(displayId, result);
+    // Events are public, so they must not carry the card token
+    const { credentialValue: _token, ...publicPlayer } = result.player;
+    this.eventsService.emitGuildScanned(displayId, { ...result, player: publicPlayer });
     result.rankUp = await this.promotionsService.celebratePending(player.id, displayId);
     return result;
   }

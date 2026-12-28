@@ -2,6 +2,7 @@ import { Body, Controller, Get, Param, Post, Query, UseGuards } from '@nestjs/co
 import { Credential, CredentialType, Role } from '@prisma/client';
 import { IsBoolean, IsEnum, IsNotEmpty, IsOptional, IsString } from 'class-validator';
 import { Roles } from '../auth/decorators/roles.decorator.js';
+import { StaffOnly } from '../auth/decorators/staff-only.decorator.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import { RolesGuard } from '../auth/guards/roles.guard.js';
 import { CreateCredentialInput, CredentialsService, ResolvedPlayer } from './credentials.service.js';
@@ -34,6 +35,7 @@ export class CredentialsController {
   constructor(private readonly credentialsService: CredentialsService) {}
 
   @Get()
+  @StaffOnly()
   async listCredentials(@Query('adventurerId') adventurerId?: string): Promise<Credential[]> {
     return this.credentialsService.findAll(adventurerId);
   }
@@ -51,6 +53,7 @@ export class CredentialsController {
   }
 
   @Get(':id')
+  @StaffOnly()
   async getCredential(@Param('id') id: string): Promise<Credential> {
     return this.credentialsService.findById(id);
   }

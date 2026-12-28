@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
 import Box from '@mui/material/Box';
+import Button from '@mui/material/Button';
 import Paper from '@mui/material/Paper';
 import Typography from '@mui/material/Typography';
 import type { ActionCardKind } from '../../types/battle.js';
+import type { PhysicalCard } from '../../types/card.js';
+import { printCards } from '../../utils/printCards.js';
 import { ErrorState } from '../common/index.js';
-import { CopyCardLink } from './CopyCardLink.js';
+import { CardDialog } from './CardDialog.js';
 
 interface ActionCard {
   value: string;
@@ -12,10 +15,17 @@ interface ActionCard {
   label: string | null;
 }
 
-/** Links of the shared action cards used in boss battles. */
-export function ActionCardLinks({ apiUrl }: { apiUrl: string }) {
+const toPhysicalCard = (card: ActionCard): PhysicalCard => ({
+  kind: 'action',
+  value: card.value,
+  title: card.label ?? card.type,
+});
+
+/** Shared action cards used in boss battles, to print or write to NFC tags. */
+export function ActionCardsSection({ apiUrl }: { apiUrl: string }) {
   const [cards, setCards] = useState<ActionCard[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [openCard, setOpenCard] = useState<PhysicalCard | null>(null);
 
   const load = useCallback(async () => {
     setError(null);
@@ -34,9 +44,17 @@ export function ActionCardLinks({ apiUrl }: { apiUrl: string }) {
 
   return (
     <Box sx={{ mt: 4 }}>
-      <Typography variant="h6" component="h2" sx={{ fontWeight: 800, mb: 2 }}>
-        行動卡
-      </Typography>
+      <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 2 }}>
+        <Typography variant="h6" component="h2" sx={{ fontWeight: 800 }}>
+          行動卡
+        </Typography>
+        <Button
+          disabled={cards.length === 0}
+          onClick={() => printCards(cards.map(toPhysicalCard))}
+        >
+          列印全部行動卡
+        </Button>
+      </Box>
       {error ? (
         <ErrorState title="行動卡載入失敗" message={error} onRetry={load} />
       ) : (
@@ -53,11 +71,18 @@ export function ActionCardLinks({ apiUrl }: { apiUrl: string }) {
               <Typography variant="body2" sx={{ color: 'text.secondary', fontFamily: 'monospace' }}>
                 {card.value}
               </Typography>
-              <CopyCardLink kind="action" value={card.value} />
+              <Button
+                size="small"
+                aria-label={`製作 ${card.label ?? card.type}`}
+                onClick={() => setOpenCard(toPhysicalCard(card))}
+              >
+                製卡
+              </Button>
             </Paper>
           ))}
         </Box>
       )}
+      {openCard && <CardDialog card={openCard} onClose={() => setOpenCard(null)} />}
     </Box>
   );
 }

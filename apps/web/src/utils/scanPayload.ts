@@ -24,6 +24,11 @@ export function cardOrigin(): string {
   return window.location.origin;
 }
 
+/** False when cards would carry whatever address the site is opened on. */
+export function isCardSiteConfigured(): boolean {
+  return Boolean(import.meta.env.VITE_CARD_BASE_URL?.trim());
+}
+
 /** Content to write to an NFC tag or print as a QR code. */
 export function cardLink(kind: 'player' | 'action', value: string): string {
   return `${cardOrigin()}/c/${kind}/${encodeURIComponent(value)}`;

@@ -1,10 +1,19 @@
+import { randomBytes } from 'node:crypto';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { CredentialType, Role } from '@prisma/client';
+import bcryptjs from 'bcryptjs';
+import { requireDatabase } from '../prisma/database-errors.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
 export interface CreateAdventurerInput {
   userId: string;
   displayName: string;
   rankCode?: string;
+  rankId?: string;
+}
+
+export interface RegisterAdventurerInput {
+  displayName: string;
   rankId?: string;
 }
 
@@ -82,17 +91,7 @@ export class AdventurersService {
     }
 
     // 3. Resolve rank (default to Rank F if not specified)
-    let rankId = input.rankId;
-    if (!rankId) {
-      const rankCode = input.rankCode || 'F';
-      const rank = await this.prisma.rank.findUnique({
-        where: { code: rankCode },
-      });
-      if (!rank) {
-        throw new BadRequestException(`Rank with code '${rankCode}' not found`);
-      }
-      rankId = rank.id;
-    }
+    const rankId = input.rankId ?? (await this.findRankId({ code: input.rankCode || 'F' }));
 
     return this.prisma.adventurerProfile.create({
       data: {
@@ -106,6 +105,48 @@ export class AdventurersService {
         credentials: true,
       },
     });
+  }
+
+  /** Creates the account, the profile and the first card in one step. */
+  async register(input: RegisterAdventurerInput) {
+    return requireDatabase(async () => {
+      const rankId = await this.findRankId(input.rankId ? { id: input.rankId } : { code: 'F' });
+      // Adventurers identify themselves with the card. The account exists because
+      // a profile needs one; nobody knows its password, so it cannot log in.
+      const passwordHash = await bcryptjs.hash(randomBytes(24).toString('base64url'), 10);
+
+      return this.prisma.adventurerProfile.create({
+        data: {
+          displayName: input.displayName,
+          currentRank: { connect: { id: rankId } },
+          user: {
+            create: {
+              username: `adv-${randomBytes(6).toString('hex')}`,
+              passwordHash,
+              role: Role.USER,
+            },
+          },
+          // One token per card: the printed QR code and the NFC chip carry the same link
+          credentials: {
+            create: { type: CredentialType.QRCODE, value: randomBytes(12).toString('base64url') },
+          },
+        },
+        include: {
+          currentRank: true,
+          user: { select: safeUserSelect },
+          credentials: true,
+        },
+      });
+    });
+  }
+
+  private async findRankId(where: { id: string } | { code: string }): Promise<string> {
+    const rank = await this.prisma.rank.findUnique({ where });
+    if (!rank) {
+      const label = 'id' in where ? `ID '${where.id}'` : `code '${where.code}'`;
+      throw new BadRequestException(`Rank with ${label} not found`);
+    }
+    return rank.id;
   }
 
   async getCredentials(adventurerId: string) {

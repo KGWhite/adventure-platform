@@ -44,7 +44,6 @@ export interface PlayerScannedData {
     maxHp: number;
     gold: number;
     merit: number;
-    credentialValue?: string;
   };
 }
 

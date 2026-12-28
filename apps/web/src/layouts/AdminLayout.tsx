@@ -259,6 +259,7 @@ export function AdminLayout({ children, currentTab, onTabChange }: AdminLayoutPr
         component="main"
         sx={{
           flexGrow: 1,
+          minWidth: 0, // Wide tables scroll inside the page instead of stretching it
           p: { xs: 2, sm: 3 },
           width: { md: `calc(100% - ${DRAWER_WIDTH}px)` },
           mt: 8, // Toolbar height offset

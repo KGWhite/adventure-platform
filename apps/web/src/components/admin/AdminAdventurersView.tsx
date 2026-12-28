@@ -23,8 +23,10 @@ import MenuItem from '@mui/material/MenuItem';
 import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined';
 import PersonAddOutlinedIcon from '@mui/icons-material/PersonAddOutlined';
 import type { AdventurerProfile, Rank } from '../../types/auth.js';
+import type { PhysicalCard } from '../../types/card.js';
 import { RankBadge } from '../adventurer/RankBadge.js';
 import { PageHeader, EmptyState, ErrorState } from '../common/index.js';
+import { CardDialog } from './CardDialog.js';
 
 export interface AdminAdventurersViewProps {
   adventurers: AdventurerProfile[];
@@ -46,14 +48,16 @@ export function AdminAdventurersView({
 
   // Create Dialog State
   const [createOpen, setCreateOpen] = useState(false);
-  const [userIdInput, setUserIdInput] = useState('');
   const [displayNameInput, setDisplayNameInput] = useState('');
   const [rankIdInput, setRankIdInput] = useState('');
   const [createError, setCreateError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  // Card of the adventurer who was just registered
+  const [newCard, setNewCard] = useState<PhysicalCard | null>(null);
+
   const handleOpenCreate = () => {
-    setUserIdInput('');
+    setNewCard(null);
     setDisplayNameInput('');
     setRankIdInput(ranks.length > 0 ? ranks[0].id : '');
     setCreateError(null);
@@ -61,8 +65,8 @@ export function AdminAdventurersView({
   };
 
   const handleCreateSubmit = async () => {
-    if (!userIdInput.trim() || !displayNameInput.trim()) {
-      setCreateError('請填寫完整的使用者 ID 與冒險者稱號');
+    if (!displayNameInput.trim()) {
+      setCreateError('請填寫冒險者稱號');
       return;
     }
 
@@ -70,14 +74,13 @@ export function AdminAdventurersView({
     setCreateError(null);
 
     try {
-      const res = await fetch(`${apiUrl}/api/v1/adventurers`, {
+      const res = await fetch(`${apiUrl}/api/v1/adventurers/register`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({
-          userId: userIdInput.trim(),
           displayName: displayNameInput.trim(),
           rankId: rankIdInput || undefined,
         }),
@@ -88,7 +91,12 @@ export function AdminAdventurersView({
         throw new Error(errorData.message || `建立失敗 (HTTP ${res.status})`);
       }
 
+      const adventurer: AdventurerProfile = await res.json();
+      const credential = adventurer.credentials?.[0];
       setCreateOpen(false);
+      if (credential) {
+        setNewCard({ kind: 'player', value: credential.value, title: adventurer.displayName });
+      }
       onRefresh();
     } catch (err) {
       setCreateError(err instanceof Error ? err.message : '登記失敗');
@@ -281,6 +289,10 @@ export function AdminAdventurersView({
         </DialogActions>
       </Dialog>
 
+      {newCard && (
+        <CardDialog card={newCard} onClose={() => setNewCard(null)} onNext={handleOpenCreate} />
+      )}
+
       {/* Create Adventurer Dialog */}
       <Dialog
         open={createOpen}
@@ -288,27 +300,26 @@ export function AdminAdventurersView({
         maxWidth="xs"
         fullWidth
       >
-        <DialogTitle sx={{ fontWeight: 700 }}>登記新冒險者檔案</DialogTitle>
+        <DialogTitle sx={{ fontWeight: 700 }}>登記新冒險者</DialogTitle>
         <DialogContent dividers>
           <Stack spacing={2.5} sx={{ mt: 1 }}>
             {createError && <ErrorState message={createError} />}
-
-            <TextField
-              label="使用者 ID (User ID)"
-              fullWidth
-              value={userIdInput}
-              onChange={(e) => setUserIdInput(e.target.value)}
-              placeholder="例如使用者的 UUID"
-              required
-              helperText="需為系統已存在且未建立冒險者檔案之使用者帳號"
-            />
 
             <TextField
               label="冒險者稱號 (Display Name)"
               fullWidth
               value={displayNameInput}
               onChange={(e) => setDisplayNameInput(e.target.value)}
+              onKeyDown={(e) => {
+                // Enter also confirms a word in a Chinese input method
+                if (e.key === 'Enter' && !e.nativeEvent.isComposing && !isSubmitting) {
+                  handleCreateSubmit();
+                }
+              }}
               placeholder="例如: 哥布林殺手 或 Rookie"
+              helperText="登記後會自動建立帳號並發一張卡"
+              slotProps={{ htmlInput: { maxLength: 30 } }}
+              autoFocus
               required
             />
 
@@ -337,7 +348,7 @@ export function AdminAdventurersView({
             onClick={handleCreateSubmit}
             disabled={isSubmitting}
           >
-            {isSubmitting ? '登記中...' : '確認登記'}
+            {isSubmitting ? '登記中...' : '登記並製卡'}
           </Button>
         </DialogActions>
       </Dialog>
