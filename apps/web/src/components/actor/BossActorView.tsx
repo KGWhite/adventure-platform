@@ -224,12 +224,38 @@ export function BossActorView({ nodeId, embedded = false, active = true }: BossA
       addLog(`Card ${cardValue}: ${result.result}${result.skill ? ` (${result.skill.name})` : ''}`);
 
       if (result.battle.status === 'victory') {
-        addLog(`🎉 VICTORY! Granted +${result.battle.reward?.gold} Gold, +${result.battle.reward?.merit} Merit!`);
+        logVictory(result.battle);
       } else if (result.battle.status === 'defeat') {
         addLog('💀 DEFEAT! Challenger has fallen.');
       }
     } catch (err: any) {
       setErrorMsg(err.message || '刷卡失敗。');
+    }
+  };
+
+  const logVictory = (battle: BattleState) => {
+    addLog(
+      battle.reward?.status === 'granted'
+        ? `🎉 VICTORY! Granted +${battle.reward.gold} Gold, +${battle.reward.merit} Merit!`
+        : '⚠️ VICTORY, but the reward is not saved yet.',
+    );
+  };
+
+  // Pays a reward that could not be saved when the battle was won
+  const handleRetryReward = async () => {
+    if (!activeBattle) return;
+    setIsLoading(true);
+    setErrorMsg(null);
+    try {
+      const res = await apiFetch(`/api/v1/battles/${activeBattle.id}/reward`, { method: 'POST' });
+      if (!res.ok) throw new Error('獎勵仍未發放成功，請稍後再試。');
+      const updated: BattleState = await res.json();
+      applyBattle(updated);
+      logVictory(updated);
+    } catch (err: any) {
+      setErrorMsg(err.message || '獎勵仍未發放成功，請稍後再試。');
+    } finally {
+      setIsLoading(false);
     }
   };
 
@@ -350,7 +376,7 @@ export function BossActorView({ nodeId, embedded = false, active = true }: BossA
       }
 
       if (updated.status === 'victory') {
-        addLog(`🎉 VICTORY! Granted +${updated.reward?.gold} Gold, +${updated.reward?.merit} Merit!`);
+        logVictory(updated);
       } else if (updated.status === 'defeat') {
         addLog('💀 DEFEAT! Challenger has fallen.');
       }
@@ -759,11 +785,25 @@ export function BossActorView({ nodeId, embedded = false, active = true }: BossA
                     <div className="outcome-icon">🏆</div>
                     <h3>VICTORY!</h3>
                     <p>Boss has been defeated.</p>
-                    <div className="rewards-granted">
-                      <span>+{activeBattle.reward?.gold} Gold</span>
-                      <span>+{activeBattle.reward?.merit} Merit</span>
-                      <span>{activeBattle.reward?.item}</span>
-                    </div>
+                    {activeBattle.reward?.status === 'granted' ? (
+                      <div className="rewards-granted">
+                        <span>+{activeBattle.reward?.gold} Gold</span>
+                        <span>+{activeBattle.reward?.merit} Merit</span>
+                        <span>{activeBattle.reward?.item}</span>
+                      </div>
+                    ) : (
+                      <>
+                        <p>⚠️ 獎勵還沒發放成功。請按下方按鈕重試，成功後再換下一位。</p>
+                        <button
+                          type="button"
+                          className="actor-btn actor-btn-primary"
+                          onClick={handleRetryReward}
+                          disabled={isLoading}
+                        >
+                          {isLoading ? '發放中...' : '🎁 重新發放獎勵'}
+                        </button>
+                      </>
+                    )}
                   </div>
                 )}
 

@@ -75,7 +75,7 @@ export function BossDisplayView({ nodeId }: { nodeId?: string } = {}) {
   const guide = useLevelGuide();
   const [challenger, setChallenger] = useState<ChallengerData | null>(null);
   const [battleData, setBattleData] = useState<BattleDisplayData | null>(null);
-  const [rewards, setRewards] = useState<BattleReward | null>(null);
+  const [rewards, setRewards] = useState<Pick<BattleReward, 'gold' | 'merit' | 'item'> | null>(null);
   const [feedMessages, setFeedMessages] = useState<string[]>([]);
   const [isShaking, setIsShaking] = useState(false);
   const [resetCountdown, setResetCountdown] = useState<number | null>(null);
@@ -546,22 +546,26 @@ export function BossDisplayView({ nodeId }: { nodeId?: string } = {}) {
             <p className="outcome-subtitle">THE BLACK KNIGHT HAS FALLEN!</p>
 
             <div className="rewards-trophy-card">
-              <h3 className="rewards-heading">BATTLE REWARDS ACQUIRED</h3>
-              <div className="rewards-items-row">
-                <div className="reward-item-pill gold">
-                  <span className="reward-icon">🪙</span>
-                  <span className="reward-value">+{rewards?.gold ?? 120} Gold</span>
-                </div>
-                <div className="reward-item-pill merit">
-                  <span className="reward-icon">🎖️</span>
-                  <span className="reward-value">+{rewards?.merit ?? 10} Merit</span>
-                </div>
-                <div className="reward-item-pill medal">
-                  <span className="reward-icon">🏅</span>
-                  <span className="reward-value">{rewards?.item ?? 'Black Knight Medal'}</span>
-                </div>
-              </div>
-              <div className="reward-db-sync-text">✓ Player Ledger and Gold balance updated on Server</div>
+              <h3 className="rewards-heading">{rewards ? 'BATTLE REWARDS ACQUIRED' : '獎勵發放中，請稍候'}</h3>
+              {rewards && (
+                <>
+                  <div className="rewards-items-row">
+                    <div className="reward-item-pill gold">
+                      <span className="reward-icon">🪙</span>
+                      <span className="reward-value">+{rewards.gold} Gold</span>
+                    </div>
+                    <div className="reward-item-pill merit">
+                      <span className="reward-icon">🎖️</span>
+                      <span className="reward-value">+{rewards.merit} Merit</span>
+                    </div>
+                    <div className="reward-item-pill medal">
+                      <span className="reward-icon">🏅</span>
+                      <span className="reward-value">{rewards.item}</span>
+                    </div>
+                  </div>
+                  <div className="reward-db-sync-text">✓ Player Ledger and Gold balance updated on Server</div>
+                </>
+              )}
               {levelUp && (
                 <div className="victory-level-up">
                   <div className="victory-level-up-title">⭐ LEVEL UP！Lv{levelUp.toLevel}</div>
