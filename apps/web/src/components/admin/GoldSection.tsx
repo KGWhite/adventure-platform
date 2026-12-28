@@ -25,6 +25,7 @@ const SOURCE_LABELS: Record<GoldSource, string> = {
   OPENING_BALANCE: '期初餘額',
   BATTLE_VICTORY: '打贏 Boss',
   QUEST_REWARD: '任務獎勵',
+  TRAINING: '練功',
   SHOP_PURCHASE: '商店購買',
   PRIZE_REDEMPTION: '兌換獎品',
   PRIZE_CANCELLATION: '取消兌換',

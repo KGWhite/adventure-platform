@@ -1,5 +1,5 @@
 import type { ActionCardType } from '@prisma/client';
-import type { BattleExam } from '../battles/battles.types.js';
+import type { BattleExam, BattleTraining } from '../battles/battles.types.js';
 import type { StageState } from '../stage/stage.types.js';
 
 /** A running battle as the big screen shows it. */
@@ -9,6 +9,7 @@ export interface ScreenBattle {
   boss: { name: string; hp: number; maxHp: number };
   turnNumber: number;
   exam: BattleExam | null;
+  training: BattleTraining | null;
   castSlot: ActionCardType[];
   comboDeadline: string | null;
 }

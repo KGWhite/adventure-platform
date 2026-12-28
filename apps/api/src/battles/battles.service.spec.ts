@@ -13,6 +13,7 @@ import { InventoryService } from '../inventory/inventory.service.js';
 import { ProgressionService } from '../progression/progression.service.js';
 import { PromotionsService } from '../promotions/promotions.service.js';
 import { QuestsService } from '../quests/quests.service.js';
+import { TrainingService } from '../training/training.service.js';
 import { demoCredentialTable } from '../../test/helpers/demo-credentials.js';
 
 // Minimal stand-in for the battles and battle_actions tables. Restarts, lost
@@ -77,6 +78,7 @@ describe('BattlesService (Vertical Slice MVP)', () => {
         { provide: InventoryService, useValue: inventoryService },
         { provide: ActionCardsService, useValue: actionCardsService },
         { provide: ProgressionService, useValue: progressionService },
+        { provide: TrainingService, useValue: { countPaidRunsLeft: vi.fn().mockResolvedValue(3) } },
         { provide: PromotionsService, useValue: { getStatus: vi.fn().mockResolvedValue(null) } },
         {
           provide: QuestsService,

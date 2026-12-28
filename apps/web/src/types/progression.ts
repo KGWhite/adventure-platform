@@ -56,5 +56,5 @@ export interface AdventurerLevelUpData {
   fromLevel: number;
   toLevel: number;
   unlockedSkills: SkillSummary[];
-  source: 'BATTLE_VICTORY' | 'QUEST_REWARD';
+  source: 'BATTLE_VICTORY' | 'QUEST_REWARD' | 'TRAINING';
 }

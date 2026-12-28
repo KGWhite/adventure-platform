@@ -22,6 +22,7 @@ import { RanksModule } from './ranks/ranks.module.js';
 import { ShopsModule } from './shops/shops.module.js';
 import { ScreensModule } from './screens/screens.module.js';
 import { StageModule } from './stage/stage.module.js';
+import { TrainingModule } from './training/training.module.js';
 import { UsersModule } from './users/users.module.js';
 
 @Module({
@@ -48,6 +49,7 @@ import { UsersModule } from './users/users.module.js';
     LeaderboardModule,
     PrizesModule,
     GoldModule,
+    TrainingModule,
   ],
   controllers: [AppController],
   providers: [AppService],

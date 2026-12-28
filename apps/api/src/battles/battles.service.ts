@@ -21,9 +21,11 @@ import { isUniqueViolation, requireDatabase } from '../prisma/database-errors.js
 import { PrismaService } from '../prisma/prisma.service.js';
 import { QuestsService } from '../quests/quests.service.js';
 import type { BossQuestProgress } from '../quests/quests.types.js';
+import { TrainingService } from '../training/training.service.js';
 import type {
   BattleExam,
   BattleState,
+  BattleTraining,
   BattleTurn,
   CardPlayResult,
   CastSkillView,
@@ -34,6 +36,7 @@ import type {
   ScanPlayerInput,
   ScanPlayerResult,
   StartExamInput,
+  StartTrainingInput,
 } from './battles.types.js';
 import {
   CARD_COOLDOWN_MS,
@@ -46,12 +49,19 @@ import {
 } from './skills.js';
 
 const EXAMINER = { id: 'promotion-examiner', name: '公會考核官' };
+const DUMMY = { id: 'training-dummy', name: '木人' };
 
 interface TurnAction {
   playerDamage: number;
   heal: number;
   bossCounters: boolean;
   skillId: SkillId | null;
+}
+
+/** What makes a battle more than a plain boss fight. */
+interface BattleRules {
+  exam?: BattleExam | null;
+  training?: BattleTraining | null;
 }
 
 interface NewAction {
@@ -72,7 +82,9 @@ function toSavedState(battle: BattleState): Prisma.InputJsonObject {
 }
 
 function fromSavedState(state: Prisma.JsonValue): BattleState {
-  return { ...(state as unknown as SavedBattleState), castSlot: [], comboDeadline: null };
+  const saved = state as unknown as SavedBattleState;
+  // Battles saved before training existed do not have the field
+  return { ...saved, training: saved.training ?? null, castSlot: [], comboDeadline: null };
 }
 
 /**
@@ -101,6 +113,7 @@ export class BattlesService {
     private readonly progressionService: ProgressionService,
     private readonly promotionsService: PromotionsService,
     private readonly goldService: GoldService,
+    private readonly trainingService: TrainingService,
   ) {}
 
   async scanPlayer(input: ScanPlayerInput): Promise<ScanPlayerResult> {
@@ -123,13 +136,17 @@ export class BattlesService {
       },
     });
 
-    const promotion = await this.promotionsService.getStatus(player.id);
+    const [promotion, paidTrainingLeft] = await Promise.all([
+      this.promotionsService.getStatus(player.id),
+      this.trainingService.countPaidRunsLeft(player.id),
+    ]);
 
     return {
       success: true,
       displayId,
       player,
       promotion,
+      paidTrainingLeft,
     };
   }
 
@@ -145,7 +162,7 @@ export class BattlesService {
       // 2. Validate boss
       const boss = await this.bossesService.findById(input.bossId);
 
-      return this.startBattle(player, boss, displayId, null, input.requestId, operatorId);
+      return this.startBattle(player, boss, displayId, {}, input.requestId, operatorId);
     });
   }
 
@@ -161,7 +178,37 @@ export class BattlesService {
         player,
         { ...EXAMINER, hp, maxHp: hp, rewardGold: 0, rewardMerit: 0 },
         displayId,
-        { rankId, rank, turnLimit, turnsLeft: turnLimit },
+        { exam: { rankId, rank, turnLimit, turnsLeft: turnLimit } },
+        input.requestId,
+        operatorId,
+      );
+    });
+  }
+
+  /** A few turns against a dummy, which cannot be lost. */
+  async startTraining(input: StartTrainingInput, operatorId?: string): Promise<BattleState> {
+    const displayId = input.displayId || 'training-01';
+
+    return this.startOnce(displayId, 'START_TRAINING', input.requestId, async () => {
+      const player = await this.credentialsService.resolvePlayerByCredential(input.credentialValue);
+      const [{ turnLimit, rewardGold, rewardMerit }, paidRunsLeft] = await Promise.all([
+        this.trainingService.getSettings(),
+        this.trainingService.countPaidRunsLeft(player.id),
+      ]);
+
+      return this.startBattle(
+        player,
+        { ...DUMMY, hp: 0, maxHp: 0, rewardGold, rewardMerit },
+        displayId,
+        {
+          training: {
+            turnLimit,
+            turnsLeft: turnLimit,
+            paid: paidRunsLeft > 0,
+            totalDamage: 0,
+            bestHit: 0,
+          },
+        },
         input.requestId,
         operatorId,
       );
@@ -191,7 +238,7 @@ export class BattlesService {
     player: ResolvedPlayer,
     boss: Omit<BossData, 'attackPower'>,
     displayId: string,
-    exam: BattleExam | null,
+    { exam = null, training = null }: BattleRules,
     requestId: string,
     operatorId?: string,
   ): Promise<BattleState> {
@@ -222,16 +269,18 @@ export class BattlesService {
       lastTurn: null,
       reward: null,
       exam,
+      training,
       castSlot: [],
       comboDeadline: null,
     };
 
+    const startType = exam ? 'START_EXAM' : training ? 'START_TRAINING' : 'START';
     try {
       await this.prisma.battle.create({
         data: {
           id: battle.id,
           playerId: battle.playerId,
-          bossId: exam ? null : battle.bossId,
+          bossId: exam || training ? null : battle.bossId,
           displayId,
           operatorId,
           playerHp: battle.playerHp,
@@ -239,7 +288,7 @@ export class BattlesService {
           status: battle.status,
           state: toSavedState(battle),
           startedAt: new Date(battle.startedAt),
-          actions: { create: { type: exam ? 'START_EXAM' : 'START', requestId, result: {} } },
+          actions: { create: { type: startType, requestId, result: {} } },
         },
       });
     } catch (err) {
@@ -268,6 +317,7 @@ export class BattlesService {
         maxHp: battle.bossMaxHp,
       },
       exam,
+      training,
     });
 
     this.logger.log(`Battle ${battleId} created between ${player.name} and ${boss.name}`);
@@ -496,7 +546,19 @@ export class BattlesService {
     battle.bossHp = Math.max(0, battle.bossHp - action.playerDamage);
 
     let bossDamage = 0;
-    if (battle.bossHp <= 0) {
+    if (battle.training) {
+      const { turnLimit, totalDamage, bestHit } = battle.training;
+      battle.training = {
+        ...battle.training,
+        turnsLeft: turnLimit - turnNumber,
+        totalDamage: totalDamage + action.playerDamage,
+        bestHit: Math.max(bestHit, action.playerDamage),
+      };
+      if (battle.training.turnsLeft === 0) {
+        battle.status = 'completed';
+        battle.endedAt = new Date().toISOString();
+      }
+    } else if (battle.bossHp <= 0) {
       battle.status = 'victory';
       battle.endedAt = new Date().toISOString();
       if (!battle.exam) {
@@ -541,6 +603,7 @@ export class BattlesService {
     try {
       await this.prisma.$transaction(async (tx) => {
         if (next.status === 'victory') quest = await this.settleVictory(tx, next);
+        if (next.status === 'completed') await this.settleTraining(tx, next);
         await tx.battle.update({
           // Fails when this turn does not follow the saved one
           where: { id: next.id, status: 'active', turnNumber: turnNumber - 1 },
@@ -554,6 +617,7 @@ export class BattlesService {
             rewardGold: next.reward?.gold ?? 0,
             rewardMerit: next.reward?.merit ?? 0,
             rewardItem: next.reward?.item ?? null,
+            paidTraining: next.reward !== null && next.training !== null,
           },
         });
         await tx.battleAction.create({ data: { ...action, battleId: next.id } });
@@ -596,13 +660,35 @@ export class BattlesService {
       await this.promotionsService.recordExamPass(tx, battle.playerId, rankId, turnLimit - turnsLeft);
       return null;
     }
-    battle.reward!.levelUp = await this.payVictoryReward(tx, battle);
+    battle.reward!.levelUp = await this.payReward(
+      tx,
+      battle,
+      'BATTLE_VICTORY',
+      `討伐勝利：黑騎士 (Battle ${battle.id})`,
+    );
     return this.questsService.onBossDefeated(tx, battle.playerId, battle.bossId);
+  }
+
+  /** Pays a finished training run, unless today's paid runs are used up. */
+  private async settleTraining(tx: Prisma.TransactionClient, battle: BattleState) {
+    // Runs at two stations must not both take the last paid one
+    await this.inventoryService.lockPlayer(tx, battle.playerId);
+    const paid = (await this.trainingService.countPaidRunsLeft(battle.playerId, tx)) > 0;
+    battle.training = { ...battle.training!, paid };
+    if (!paid) return;
+
+    battle.reward = { gold: battle.bossRewardGold, merit: battle.bossRewardMerit, item: null };
+    battle.reward.levelUp = await this.payReward(
+      tx,
+      battle,
+      'TRAINING',
+      `練功 (Battle ${battle.id})`,
+    );
   }
 
   /** Shows a saved turn on the big screen. */
   private announceTurn(battle: BattleState, quest: BossQuestProgress | null) {
-    const { id: battleId, displayId, playerId, playerName, bossId, bossName, exam } = battle;
+    const { id: battleId, displayId, playerId, playerName, bossId, bossName, exam, training } = battle;
     this.eventsService.emitBattleDamage(displayId, {
       battleId,
       playerDamageDealt: battle.lastTurn!.playerDamage,
@@ -613,6 +699,7 @@ export class BattlesService {
       bossMaxHp: battle.bossMaxHp,
       turnNumber: battle.lastTurn!.turnNumber,
       exam,
+      training,
     });
 
     const result = { battleId, playerId, playerName, bossId, bossName, exam };
@@ -622,6 +709,9 @@ export class BattlesService {
       if (quest) this.questsService.announceBossProgress(quest, bossId);
     } else if (battle.status === 'defeat') {
       this.eventsService.emitBattleDefeat(displayId, result);
+    } else if (training && battle.status === 'completed') {
+      this.eventsService.emitTrainingCompleted(displayId, { battleId, playerId, playerName, training });
+      if (battle.reward) this.announceReward(battle);
     }
   }
 
@@ -641,7 +731,7 @@ export class BattlesService {
         battle.displayId,
         { id: battle.playerId, name: battle.playerName },
         levelUp,
-        'BATTLE_VICTORY',
+        battle.training ? 'TRAINING' : 'BATTLE_VICTORY',
       );
     }
   }
@@ -781,7 +871,12 @@ export class BattlesService {
     return run;
   }
 
-  private async payVictoryReward(tx: Prisma.TransactionClient, battle: BattleState) {
+  private async payReward(
+    tx: Prisma.TransactionClient,
+    battle: BattleState,
+    sourceType: 'BATTLE_VICTORY' | 'TRAINING',
+    reason: string,
+  ) {
     const { gold, merit } = battle.reward!;
     const { operatorId } = await tx.battle.findUniqueOrThrow({
       where: { id: battle.id },
@@ -790,7 +885,7 @@ export class BattlesService {
     await this.goldService.change(tx, {
       adventurerId: battle.playerId,
       amount: gold,
-      sourceType: 'BATTLE_VICTORY',
+      sourceType,
       sourceId: battle.id,
       note: battle.bossName,
       operatorId: operatorId ?? undefined,
@@ -803,8 +898,8 @@ export class BattlesService {
       data: {
         adventurerId: battle.playerId,
         amount: merit,
-        reason: `討伐勝利：黑騎士 (Battle ${battle.id})`,
-        sourceType: 'BATTLE_VICTORY',
+        reason,
+        sourceType,
         sourceId: battle.id,
       },
     });

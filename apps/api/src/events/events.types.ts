@@ -1,4 +1,4 @@
-import type { BattleExam } from '../battles/battles.types.js';
+import type { BattleExam, BattleTraining } from '../battles/battles.types.js';
 import type { PromotionStatus, RankUpData } from '../promotions/promotions.types.js';
 
 export type GameEventType =
@@ -8,6 +8,7 @@ export type GameEventType =
   | 'battle.damage'
   | 'battle.victory'
   | 'battle.defeat'
+  | 'training.completed'
   | 'reward.received'
   | 'quest.accepted'
   | 'quest.progress_updated'
@@ -74,6 +75,7 @@ export interface BattleStartedData {
     maxHp: number;
   };
   exam: BattleExam | null;
+  training: BattleTraining | null;
 }
 
 export interface BattleAttackData {
@@ -92,6 +94,7 @@ export interface BattleDamageData {
   bossMaxHp: number;
   turnNumber: number;
   exam: BattleExam | null;
+  training: BattleTraining | null;
 }
 
 export interface BattleVictoryData {
@@ -112,13 +115,21 @@ export interface BattleDefeatData {
   exam: BattleExam | null;
 }
 
+export interface TrainingCompletedData {
+  battleId: string;
+  playerId: string;
+  playerName: string;
+  training: BattleTraining;
+}
+
 export interface RewardReceivedData {
   battleId: string;
   playerId: string;
   playerName: string;
   gold: number;
   merit: number;
-  item: string;
+  /** null for training */
+  item: string | null;
 }
 
 export interface QuestAcceptedData {
@@ -222,7 +233,7 @@ export interface AdventurerLevelUpData {
   fromLevel: number;
   toLevel: number;
   unlockedSkills: { id: string; name: string; cards: string[]; requiredLevel: number }[];
-  source: 'BATTLE_VICTORY' | 'QUEST_REWARD';
+  source: 'BATTLE_VICTORY' | 'QUEST_REWARD' | 'TRAINING';
 }
 
 export interface AdventurerRankUpData extends RankUpData {

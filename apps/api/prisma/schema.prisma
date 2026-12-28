@@ -46,6 +46,7 @@ enum GoldSource {
   PRIZE_REDEMPTION
   PRIZE_CANCELLATION
   ADMIN_ADJUSTMENT
+  TRAINING
 }
 
 enum ItemType {
@@ -306,33 +307,35 @@ model Boss {
   @@map("bosses")
 }
 
-/// A boss battle or promotion exam, saved after every turn so it survives a
-/// restart. One battle per station may be active (partial unique index).
+/// A boss battle, promotion exam or training run, saved after every turn so it
+/// survives a restart. One battle per station may be active (partial unique index).
 model Battle {
-  id          String            @id @default(cuid())
-  playerId    String
-  /// null for a promotion exam
-  bossId      String?
+  id           String            @id @default(cuid())
+  playerId     String
+  /// null for a promotion exam or training
+  bossId       String?
   /// Station the battle runs at
-  displayId   String?
+  displayId    String?
   /// Staff member who started it
-  operatorId  String?
-  playerHp    Int
-  bossHp      Int
-  turnNumber  Int               @default(0)
-  /// active, victory, defeat or abandoned
-  status      String            @default("active")
+  operatorId   String?
+  playerHp     Int
+  bossHp       Int
+  turnNumber   Int               @default(0)
+  /// active, victory, defeat, completed (training) or abandoned
+  status       String            @default("active")
   /// Full battle state after the last turn; null for battles from before it was saved
-  state       Json?
-  startedAt   DateTime          @default(now())
-  endedAt     DateTime?
-  rewardGold  Int               @default(0)
-  rewardMerit Int               @default(0)
-  rewardItem  String?
-  player      AdventurerProfile @relation(fields: [playerId], references: [id], onDelete: Cascade)
-  boss        Boss?             @relation(fields: [bossId], references: [id], onDelete: Cascade)
-  operator    User?             @relation(fields: [operatorId], references: [id], onDelete: SetNull)
-  actions     BattleAction[]
+  state        Json?
+  startedAt    DateTime          @default(now())
+  endedAt      DateTime?
+  rewardGold   Int               @default(0)
+  rewardMerit  Int               @default(0)
+  rewardItem   String?
+  /// A finished training run that counts toward the daily paid runs
+  paidTraining Boolean           @default(false)
+  player       AdventurerProfile @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  boss         Boss?             @relation(fields: [bossId], references: [id], onDelete: Cascade)
+  operator     User?             @relation(fields: [operatorId], references: [id], onDelete: SetNull)
+  actions      BattleAction[]
 
   @@map("battles")
 }
@@ -359,6 +362,7 @@ enum BattleActionType {
   ATTACK
   CARD
   COMBO_EXPIRY
+  START_TRAINING
 }
 
 model Item {
@@ -499,4 +503,16 @@ model Stage {
   updatedAt DateTime @default(now()) @updatedAt
 
   @@map("stage")
+}
+
+/// Rules for training at the dummy. One row, written when an admin first saves
+/// them; TrainingService has the defaults.
+model TrainingSettings {
+  id             Int @id @default(1)
+  turnLimit      Int
+  rewardGold     Int
+  rewardMerit    Int
+  paidRunsPerDay Int
+
+  @@map("training_settings")
 }

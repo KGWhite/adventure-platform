@@ -20,6 +20,7 @@ import type {
   QuestProgressUpdatedData,
   QuestRewardClaimedData,
   RewardReceivedData,
+  TrainingCompletedData,
   ShopPurchaseCompletedData,
   SkillCastData,
   ShopItemPreviewedData,
@@ -70,6 +71,10 @@ export class EventsService {
 
   emitBattleDefeat(displayId: string, data: BattleDefeatData) {
     return this.emit('battle.defeat', displayId, data);
+  }
+
+  emitTrainingCompleted(displayId: string, data: TrainingCompletedData) {
+    return this.emit('training.completed', displayId, data);
   }
 
   emitRewardReceived(displayId: string, data: RewardReceivedData) {

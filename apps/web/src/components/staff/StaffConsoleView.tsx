@@ -20,6 +20,7 @@ function StationControl({ nodeId, active }: { nodeId: StationNodeId; active: boo
       );
     case 'shop-01':
       return <ShopActorView nodeId={nodeId} embedded active={active} />;
+    case 'training-01':
     case 'boss-01':
       return <BossActorView nodeId={nodeId} embedded active={active} />;
     case 'status-01':

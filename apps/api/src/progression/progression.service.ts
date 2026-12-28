@@ -62,7 +62,7 @@ export class ProgressionService {
     displayId: string,
     player: { id: string; name: string },
     levelUp: LevelUp,
-    source: 'BATTLE_VICTORY' | 'QUEST_REWARD',
+    source: 'BATTLE_VICTORY' | 'QUEST_REWARD' | 'TRAINING',
   ) {
     this.eventsService.emitAdventurerLevelUp(displayId, {
       playerId: player.id,

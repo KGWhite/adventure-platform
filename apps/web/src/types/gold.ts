@@ -5,7 +5,8 @@ export type GoldSource =
   | 'SHOP_PURCHASE'
   | 'PRIZE_REDEMPTION'
   | 'PRIZE_CANCELLATION'
-  | 'ADMIN_ADJUSTMENT';
+  | 'ADMIN_ADJUSTMENT'
+  | 'TRAINING';
 
 export interface GoldEntry {
   id: number;

@@ -152,6 +152,7 @@ export class ScreensGateway
       boss: { name: battle.bossName, hp: battle.bossHp, maxHp: battle.bossMaxHp },
       turnNumber: battle.lastTurn?.turnNumber ?? 0,
       exam: battle.exam,
+      training: battle.training,
       castSlot: battle.castSlot.map((card) => card.type),
       comboDeadline: battle.comboDeadline,
     };
