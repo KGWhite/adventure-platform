@@ -6,6 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
+import { ChestsService } from '../chests/chests.service.js';
 import { CredentialsService } from '../credentials/credentials.service.js';
 import { EventsService } from '../events/events.service.js';
 import { GoldService } from '../gold/gold.service.js';
@@ -38,6 +39,7 @@ const DEMO_QUEST: QuestData = {
   targetCount: 1,
   rewardGold: 200,
   rewardMerit: 20,
+  rewardChest: false,
   enabled: true,
   requiredRank: null,
   perPersonLimit: null,
@@ -61,6 +63,7 @@ function toQuestData(quest: QuestWithRank): QuestData {
     targetCount: quest.targetCount,
     rewardGold: quest.rewardGold,
     rewardMerit: quest.rewardMerit,
+    rewardChest: quest.rewardChest,
     enabled: quest.enabled,
     requiredRank: toRankSummary(quest.requiredRank),
     perPersonLimit: quest.perPersonLimit,
@@ -79,6 +82,7 @@ export class QuestsService {
     private readonly progressionService: ProgressionService,
     private readonly promotionsService: PromotionsService,
     private readonly goldService: GoldService,
+    private readonly chestsService: ChestsService,
   ) {}
 
   /** Quests open for acceptance. The demo quest only stands in while the database is unreachable. */
@@ -167,6 +171,7 @@ export class QuestsService {
       return write({
         ...fields,
         ...objective,
+        rewardChest: fields.rewardChest ?? false,
         perPersonLimit: fields.perPersonLimit ?? null,
         requiredRankId: rank?.id ?? null,
       });
@@ -452,7 +457,7 @@ export class QuestsService {
     operatorId: string,
     close: (tx: Prisma.TransactionClient) => Promise<boolean>,
   ): Promise<ClaimRewardResult> {
-    const { playerQuest, player, levelUp, alreadyClaimed } = await requireDatabase(() =>
+    const { playerQuest, player, levelUp, chestId, alreadyClaimed } = await requireDatabase(() =>
       this.prisma.$transaction(async (tx) => {
         const closed = await close(tx);
         const current = await tx.playerQuest.findUnique({
@@ -464,7 +469,13 @@ export class QuestsService {
         }
         // Claimed again, for example because the first answer got lost
         if (!closed && current.status === 'CLAIMED') {
-          return { playerQuest: current, player: current.player, levelUp: null, alreadyClaimed: true };
+          return {
+            playerQuest: current,
+            player: current.player,
+            levelUp: null,
+            chestId: null,
+            alreadyClaimed: true,
+          };
         }
         if (!closed) {
           throw new BadRequestException(
@@ -499,7 +510,16 @@ export class QuestsService {
 
         // Merit drives the adventurer level
         const reached = await this.progressionService.syncLevel(current.playerId, tx);
-        return { playerQuest: current, player: profile, levelUp: reached, alreadyClaimed: false };
+        const chest = quest.rewardChest
+          ? await this.chestsService.award(tx, current.playerId, 'QUEST_REWARD', playerQuestId)
+          : null;
+        return {
+          playerQuest: current,
+          player: profile,
+          levelUp: reached,
+          chestId: chest,
+          alreadyClaimed: false,
+        };
       }),
     );
 
@@ -511,6 +531,7 @@ export class QuestsService {
         playerId: player.id,
         rewardGold,
         rewardMerit,
+        rewardChest: chestId !== null,
       });
       this.eventsService.emitLeaderboardChanged();
       this.logger.log(
@@ -541,7 +562,7 @@ export class QuestsService {
         completedAt: playerQuest.completedAt?.toISOString() ?? null,
         claimedAt: playerQuest.claimedAt?.toISOString() ?? null,
       },
-      reward: { gold: rewardGold, merit: rewardMerit },
+      reward: { gold: rewardGold, merit: rewardMerit, chestId },
       levelUp,
       player: {
         id: player.id,
@@ -569,6 +590,7 @@ export class QuestsService {
     const inventory = await this.inventoryService.getInventory(player.id).catch(() => null);
 
     const promotion = await this.promotionsService.getStatus(player.id);
+    const chestIds = await this.chestsService.findUnopened(player.id);
 
     // 5. Emit player.scanned to Guild display
     this.eventsService.emitPlayerScanned(displayId, {
@@ -600,6 +622,7 @@ export class QuestsService {
       staffNote,
       availableQuests,
       inventory,
+      chestIds,
       promotion,
       rankUp: null,
     };

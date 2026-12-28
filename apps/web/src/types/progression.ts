@@ -1,3 +1,4 @@
+import type { SecretSkill } from './chest.js';
 import type { PromotionStatus } from './promotion.js';
 import type { Equipment } from './shop.js';
 
@@ -39,6 +40,8 @@ export interface StatusScanResponse {
   };
   level: LevelProgress;
   skills: StatusSkill[];
+  /** Hidden until learned */
+  secretSkills: ({ learned: false } | ({ learned: true } & SecretSkill))[];
   equipment: Equipment;
   promotion: PromotionStatus | null;
   leveledUpSinceLastSeen: boolean;

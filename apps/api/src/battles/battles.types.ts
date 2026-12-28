@@ -2,7 +2,7 @@ import type { ActionCardType } from '@prisma/client';
 import type { PromotionStatus, RankSummary } from '../promotions/promotions.types.js';
 import type { LevelUp } from '../progression/levels.js';
 import type { ResolvedPlayer } from '../credentials/credentials.service.js';
-import type { SkillId } from './skills.js';
+import type { SecretSkillId, SkillId } from './skills.js';
 
 /** completed: training is over; abandoned: given up by staff, pays nothing */
 export type BattleStatus = 'active' | 'victory' | 'defeat' | 'completed' | 'abandoned';
@@ -13,6 +13,8 @@ export interface BattleReward {
   /** null for training */
   item: string | null;
   levelUp?: LevelUp | null;
+  /** A chest the boss dropped, still to be opened */
+  chestId?: string | null;
 }
 
 /** Set when the battle is a promotion exam; it pays no reward. */
@@ -54,6 +56,8 @@ export interface BattleState {
   playerDefense: number;
   /** Level snapshot at battle start; decides which card skills can be cast */
   playerLevel: number;
+  /** Secret skills learned before the battle started */
+  learnedSecrets: SecretSkillId[];
   bossHp: number;
   bossMaxHp: number;
   /** Boss payout snapshot at battle start */

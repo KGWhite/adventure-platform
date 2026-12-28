@@ -5,6 +5,8 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
+import { SECRET_SKILL_IDS, secretSkillSummary } from '../battles/skills.js';
+import { ChestsService } from '../chests/chests.service.js';
 import { EventsService } from '../events/events.service.js';
 import { InventoryService } from '../inventory/inventory.service.js';
 import { requireDatabase } from '../prisma/database-errors.js';
@@ -31,6 +33,7 @@ export class ProgressionService {
     private readonly inventoryService: InventoryService,
     private readonly eventsService: EventsService,
     private readonly promotionsService: PromotionsService,
+    private readonly chestsService: ChestsService,
   ) {}
 
   /**
@@ -117,6 +120,7 @@ export class ProgressionService {
         data: { level: Math.max(level, player.level), lastSeenLevel: level },
       });
       const inventory = await this.inventoryService.getInventory(player.id);
+      const learnedSecrets = await this.chestsService.findLearnedSkills(player.id);
 
       this.eventsService.emitPlayerScanned(displayId, {
         player: {
@@ -145,6 +149,11 @@ export class ProgressionService {
           unlocked: skill.requiredLevel <= level,
           isNew: skill.requiredLevel > lastSeenLevel && skill.requiredLevel <= level,
         })),
+        secretSkills: SECRET_SKILL_IDS.map((id) =>
+          learnedSecrets.includes(id)
+            ? { learned: true, ...secretSkillSummary(id) }
+            : { learned: false },
+        ),
         equipment: inventory.equipment,
         promotion: await this.promotionsService.getStatus(player.id),
         leveledUpSinceLastSeen: level > lastSeenLevel,

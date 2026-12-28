@@ -19,6 +19,7 @@ function toAdminView(shopItem: ShopItemWithOwners): AdminShopItemView {
     ...toShopItemView(shopItem),
     sortOrder: shopItem.sortOrder,
     enabled: shopItem.enabled,
+    inChests: shopItem.item.inChests,
     ownerCount: shopItem.item._count.playerItems,
   };
 }
@@ -97,6 +98,7 @@ export class ShopItemsService {
         attack: dto.attack,
         defense: dto.defense,
         iconKey: dto.iconKey || null,
+        inChests: dto.inChests,
       },
       listing: {
         price: dto.price,

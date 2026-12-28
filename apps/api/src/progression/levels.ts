@@ -1,12 +1,15 @@
-import { SKILLS, type SkillId } from '../battles/skills.js';
+import { SKILLS, type SecretSkillId, type SkillId } from '../battles/skills.js';
 
 /** Accumulated merit required for each level; index 0 is Lv1. */
 export const LEVEL_MERIT_THRESHOLDS = [0, 20, 50, 100, 160] as const;
 
 export const MAX_LEVEL = LEVEL_MERIT_THRESHOLDS.length;
 
+/** Skills learned by levelling up; the others are found in chests. */
+export type LevelSkillId = Exclude<SkillId, SecretSkillId>;
+
 /** Level at which each action card skill is learned. */
-export const SKILL_REQUIRED_LEVEL: Record<SkillId, number> = {
+export const SKILL_REQUIRED_LEVEL: Record<LevelSkillId, number> = {
   strike: 1,
   'element-bolt': 1,
   'element-slash': 2,
@@ -18,7 +21,7 @@ export const SKILL_REQUIRED_LEVEL: Record<SkillId, number> = {
 /** Card pattern shown to kids; ELEMENT means any one of Fire / Water / Wind. */
 export type SkillCardHint = 'STRIKE' | 'FIRE' | 'WATER' | 'WIND' | 'ELEMENT';
 
-export const SKILL_CARDS: Record<SkillId, SkillCardHint[]> = {
+export const SKILL_CARDS: Record<LevelSkillId, SkillCardHint[]> = {
   strike: ['STRIKE'],
   'element-bolt': ['ELEMENT'],
   'element-slash': ['ELEMENT', 'STRIKE'],
@@ -28,7 +31,7 @@ export const SKILL_CARDS: Record<SkillId, SkillCardHint[]> = {
 };
 
 export interface SkillSummary {
-  id: SkillId;
+  id: LevelSkillId;
   name: string;
   cards: SkillCardHint[];
   requiredLevel: number;
@@ -48,13 +51,18 @@ export function levelForMerit(merit: number): number {
   return level;
 }
 
+/** Level that teaches the skill; null for secret skills from chests. */
+export function requiredLevel(skillId: SkillId): number | null {
+  return skillId in SKILL_REQUIRED_LEVEL ? SKILL_REQUIRED_LEVEL[skillId as LevelSkillId] : null;
+}
+
 export function isSkillUnlocked(skillId: SkillId, level: number): boolean {
-  return SKILL_REQUIRED_LEVEL[skillId] <= level;
+  return (requiredLevel(skillId) ?? 0) <= level;
 }
 
 /** All skills ordered by unlock level. */
 export function allSkills(): SkillSummary[] {
-  return (Object.keys(SKILL_REQUIRED_LEVEL) as SkillId[])
+  return (Object.keys(SKILL_REQUIRED_LEVEL) as LevelSkillId[])
     .map((id) => ({
       id,
       name: SKILLS[id].name,

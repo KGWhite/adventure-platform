@@ -50,6 +50,7 @@ export interface ShopOffer extends ShopItem {
 export interface AdminShopItem extends ShopItem {
   sortOrder: number;
   enabled: boolean;
+  inChests: boolean;
   ownerCount: number;
 }
 

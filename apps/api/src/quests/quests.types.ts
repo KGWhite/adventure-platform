@@ -33,6 +33,7 @@ export interface QuestData {
   targetCount: number;
   rewardGold: number;
   rewardMerit: number;
+  rewardChest: boolean;
   enabled: boolean;
   /** Lowest rank that may accept the quest; null for everyone */
   requiredRank: RankSummary | null;
@@ -141,6 +142,11 @@ export class SaveQuestDto {
   @Max(MAX_PAYOUT)
   rewardMerit!: number;
 
+  /** Also gives a chest; omitted means no */
+  @IsOptional()
+  @IsBoolean()
+  rewardChest?: boolean;
+
   /** Lowest rank that may accept the quest; omit or null for everyone */
   @IsOptional()
   @IsString()
@@ -177,6 +183,8 @@ export interface GuildScanResult {
   staffNote: string | null;
   availableQuests: QuestOffer[];
   inventory: InventoryView | null;
+  /** IDs of chests waiting to be opened, oldest first */
+  chestIds: string[];
   /** null for adventurers that are not in the database */
   promotion: PromotionStatus | null;
   /** A promotion approved while the adventurer was away, shown once */
@@ -201,6 +209,7 @@ export interface ClaimRewardResult {
   reward: {
     gold: number;
     merit: number;
+    chestId: string | null;
   };
   levelUp: LevelUp | null;
   player: {

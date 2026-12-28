@@ -62,6 +62,7 @@ export function StatusStationControl({ nodeId, active }: { nodeId: string; activ
           )}
           <div className="staff-status-meta">
             已學會 {status.skills.filter((skill) => skill.unlocked).length} / {status.skills.length} 個技能 ·
+            秘技 {status.secretSkills.filter((skill) => skill.learned).length} / {status.secretSkills.length} ·
             大螢幕顯示完整技能卡牆
           </div>
         </section>

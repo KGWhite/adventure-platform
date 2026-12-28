@@ -47,6 +47,12 @@ enum GoldSource {
   PRIZE_CANCELLATION
   ADMIN_ADJUSTMENT
   TRAINING
+  CHEST
+}
+
+enum ChestSource {
+  BATTLE_VICTORY
+  QUEST_REWARD
 }
 
 enum ItemType {
@@ -79,6 +85,7 @@ model User {
   prizeCancels      PrizeRedemption[]  @relation("PrizeCanceller")
   goldOperations    GoldLedger[]
   startedBattles    Battle[]
+  openedChests      Chest[]
 
   @@map("users")
 }
@@ -125,6 +132,7 @@ model AdventurerProfile {
   questCompletions   QuestCompletion[]
   meritLedgerEntries MeritLedger[]
   goldLedgerEntries  GoldLedger[]
+  chests             Chest[]
   promotionRequests  PromotionRequest[]
   examPasses         PromotionExamPass[]
   battles            Battle[]
@@ -163,6 +171,7 @@ model Quest {
   perPersonLimit Int?
   rewardGold     Int               @default(0)
   rewardMerit    Int               @default(0)
+  rewardChest    Boolean           @default(false)
   requiredRankId String?
   meritReward    Int               @default(0)
   enabled        Boolean           @default(true)
@@ -374,9 +383,12 @@ model Item {
   defense     Int          @default(0)
   iconKey     String?
   enabled     Boolean      @default(true)
+  // Can be found in chests, also while the shop does not sell it
+  inChests    Boolean      @default(true)
   createdAt   DateTime     @default(now())
   updatedAt   DateTime     @updatedAt
   shopItems   ShopItem[]
+  chests      Chest[]
   playerItems PlayerItem[]
   purchases   Purchase[]
 
@@ -515,4 +527,42 @@ model TrainingSettings {
   paidRunsPerDay Int
 
   @@map("training_settings")
+}
+
+/// A treasure chest an adventurer was given. It is filled when it is opened:
+/// with a secret skill, an item or gold. Opened chests are also the record of
+/// which secret skills an adventurer has learned.
+model Chest {
+  id           String            @id @default(cuid())
+  adventurerId String
+  sourceType   ChestSource
+  /// The battle or player quest that gave it
+  sourceId     String
+  createdAt    DateTime          @default(now())
+  openedAt     DateTime?
+  openedById   String?
+  /// Exactly one of these is set once opened
+  skillId      String?
+  itemId       String?
+  gold         Int?
+  adventurer   AdventurerProfile @relation(fields: [adventurerId], references: [id], onDelete: Cascade)
+  openedBy     User?             @relation(fields: [openedById], references: [id], onDelete: SetNull)
+  item         Item?             @relation(fields: [itemId], references: [id])
+
+  @@unique([sourceType, sourceId])
+  @@unique([adventurerId, skillId])
+  @@map("chests")
+}
+
+/// Drop rate and contents of chests. One row, written when an admin first saves
+/// them; ChestsService has the defaults.
+model ChestSettings {
+  id           Int @id @default(1)
+  dropPercent  Int
+  maxDryWins   Int
+  skillPercent Int
+  itemPercent  Int
+  gold         Int
+
+  @@map("chest_settings")
 }

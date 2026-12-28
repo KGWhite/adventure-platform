@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useGameEvents } from '../../hooks/useGameEvents.js';
+import { useChestReveal } from '../../hooks/useChestReveal.js';
 import { useRotatingPage } from '../../hooks/useRotatingPage.js';
 import type { GameEvent } from '../../types/battle.js';
+import type { OpenedChest } from '../../types/chest.js';
 import type { AdventurerLevelUpData } from '../../types/progression.js';
 import type { AdventurerRankUpData } from '../../types/promotion.js';
 import type {
@@ -18,13 +20,14 @@ import { promotionStep } from '../../utils/promotionStep.js';
 import { SLOT_LABELS, itemIcon, itemStatText } from '../../utils/itemIcons.js';
 import { questTarget } from '../../utils/questTarget.js';
 import { rankLabel, requiredRankLabel } from '../../utils/rankLabel.js';
-import { drawCastle, drawHero } from '../pixel/art.js';
+import { drawCastle, drawChest, drawHero } from '../pixel/art.js';
 import { PixelBar } from '../pixel/PixelBar.js';
 import { PixelIcon } from '../pixel/PixelIcon.js';
 import { PixelScreen } from '../pixel/PixelScreen.js';
+import { ChestMoment } from './ChestMoment.js';
 import './GuildDisplayView.css';
 
-type DisplayState = 'IDLE' | 'COUNTER' | 'ACCEPTED' | 'REWARD' | 'LEVEL_UP' | 'RANK_UP';
+type DisplayState = 'IDLE' | 'COUNTER' | 'ACCEPTED' | 'REWARD' | 'LEVEL_UP' | 'RANK_UP' | 'CHEST';
 
 const IDLE_AFTER_MS = 60_000;
 const SHOWCASE_MS = 6_000;
@@ -43,10 +46,12 @@ interface QuestProgressData {
 function Rewards({
   gold,
   merit,
+  chest = false,
   showNoGold = false,
 }: {
   gold: number;
   merit: number;
+  chest?: boolean;
   showNoGold?: boolean;
 }) {
   return (
@@ -59,6 +64,11 @@ function Rewards({
       <span className="px-value">
         <PixelIcon icon="🎖️" size={10} /> {merit} 功績
       </span>
+      {chest && (
+        <span className="px-value">
+          <PixelIcon icon="🎁" size={10} /> 寶箱
+        </span>
+      )}
     </div>
   );
 }
@@ -70,6 +80,7 @@ const TITLES: Record<DisplayState, string> = {
   REWARD: '委託完成！',
   LEVEL_UP: '升級了！',
   RANK_UP: '階級晉升！',
+  CHEST: '打開寶箱！',
 };
 
 // Guild hall big screen: the quest board while idle; once the counter scans
@@ -98,6 +109,8 @@ export function GuildDisplayView({ nodeId }: { nodeId?: string } = {}) {
   const [reward, setReward] = useState<QuestRewardClaimedData | null>(null);
   const [levelUp, setLevelUp] = useState<AdventurerLevelUpData | null>(null);
   const [rankUp, setRankUp] = useState<AdventurerRankUpData | null>(null);
+  const [chest, setChest] = useState<OpenedChest | null>(null);
+  const chestRevealed = useChestReveal(chest);
   const [audioEnabled, setAudioEnabled] = useState(true);
 
   const idleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -158,7 +171,7 @@ export function GuildDisplayView({ nodeId }: { nodeId?: string } = {}) {
   };
 
   const celebrate = (moment: () => void) => {
-    if (['REWARD', 'LEVEL_UP', 'RANK_UP'].includes(displayStateRef.current)) {
+    if (['REWARD', 'LEVEL_UP', 'RANK_UP', 'CHEST'].includes(displayStateRef.current)) {
       pendingMomentsRef.current.push(moment);
     } else {
       moment();
@@ -282,6 +295,19 @@ export function GuildDisplayView({ nodeId }: { nodeId?: string } = {}) {
         break;
       }
 
+      case 'chest.opened': {
+        const data = event.data as OpenedChest;
+        updateView(data.playerId, (current) => ({
+          ...current,
+          chestIds: current.chestIds.filter((id) => id !== data.chestId),
+        }));
+        celebrate(() => {
+          setChest(data);
+          showcase('CHEST');
+        });
+        break;
+      }
+
       case 'equipment.changed': {
         const data = event.data as EquipmentChangedData;
         updateView(data.playerId, (current) => {
@@ -349,7 +375,9 @@ export function GuildDisplayView({ nodeId }: { nodeId?: string } = {}) {
       connected={connected}
       audio={{ enabled: audioEnabled, onToggle: () => setAudioEnabled(!audioEnabled) }}
       draw={(g, { width, ground }) => {
-        if (isMoment) drawHero(g, Math.max(40, Math.round(width / 2) - 180), ground, rankCode, 0, 4);
+        if (displayState === 'CHEST') {
+          drawChest(g, Math.max(40, Math.round(width / 2) - 180), ground, chestRevealed, 5);
+        } else if (isMoment) drawHero(g, Math.max(40, Math.round(width / 2) - 180), ground, rankCode, 0, 4);
         else drawCastle(g, width - 96, ground);
       }}
     >
@@ -363,7 +391,7 @@ export function GuildDisplayView({ nodeId }: { nodeId?: string } = {}) {
               {requiredRankLabel(quest.requiredRank) && (
                 <p className="px-6 px-soft">{requiredRankLabel(quest.requiredRank)}</p>
               )}
-              <Rewards gold={quest.rewardGold} merit={quest.rewardMerit} />
+              <Rewards gold={quest.rewardGold} merit={quest.rewardMerit} chest={quest.rewardChest} />
             </section>
           ))}
         </div>
@@ -388,6 +416,7 @@ export function GuildDisplayView({ nodeId }: { nodeId?: string } = {}) {
               <PixelBar value={adventurer.hp} max={adventurer.maxHp} tone="life" />
             </div>
             <Rewards gold={adventurer.gold} merit={adventurer.merit} showNoGold />
+            {view.chestIds.length > 0 && <p className="px-gold">有 {view.chestIds.length} 個寶箱可以打開！</p>}
             {nextRank && (
               <p>
                 {step === 'EARN_MERIT'
@@ -451,6 +480,7 @@ export function GuildDisplayView({ nodeId }: { nodeId?: string } = {}) {
                   <Rewards
                     gold={activeQuest.quest?.rewardGold ?? 0}
                     merit={activeQuest.quest?.rewardMerit ?? 0}
+                    chest={activeQuest.quest?.rewardChest}
                   />
                 </>
               )}
@@ -472,7 +502,7 @@ export function GuildDisplayView({ nodeId }: { nodeId?: string } = {}) {
                       quest.requiredRank.order > (view.promotion?.rank.order ?? 0) &&
                       `，${requiredRankLabel(quest.requiredRank)}`}
                   </p>
-                  <Rewards gold={quest.rewardGold} merit={quest.rewardMerit} />
+                  <Rewards gold={quest.rewardGold} merit={quest.rewardMerit} chest={quest.rewardChest} />
                 </div>
               ))}
             </section>
@@ -494,6 +524,7 @@ export function GuildDisplayView({ nodeId }: { nodeId?: string } = {}) {
           <p>{adventurer?.name} 完成了公會委託</p>
           {reward.rewardGold > 0 && <p className="px-12 px-gold">+{reward.rewardGold} 金幣</p>}
           <p className="px-12 px-gold">+{reward.rewardMerit} 功績</p>
+          {reward.rewardChest && <p className="px-12">還有一個寶箱！</p>}
         </div>
       )}
 
@@ -506,6 +537,8 @@ export function GuildDisplayView({ nodeId }: { nodeId?: string } = {}) {
           ))}
         </div>
       )}
+
+      {displayState === 'CHEST' && chest && <ChestMoment chest={chest} revealed={chestRevealed} />}
 
       {displayState === 'RANK_UP' && rankUp && (
         <div className="pixel-window px-moment">

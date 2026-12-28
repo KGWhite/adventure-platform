@@ -1,6 +1,7 @@
 import { BadRequestException, ServiceUnavailableException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { Prisma } from '@prisma/client';
+import { ChestsService } from '../chests/chests.service.js';
 import { CredentialsModule } from '../credentials/credentials.module.js';
 import { EventsModule } from '../events/events.module.js';
 import { EventsService } from '../events/events.service.js';
@@ -62,6 +63,7 @@ describe('QuestsService (Guild + Quest Vertical Slice)', () => {
       imports: [PrismaModule, EventsModule, CredentialsModule],
       providers: [
         QuestsService,
+        { provide: ChestsService, useValue: { findUnopened: vi.fn().mockResolvedValue([]) } },
         { provide: GoldService, useValue: { change: vi.fn() } },
         {
           provide: ProgressionService,

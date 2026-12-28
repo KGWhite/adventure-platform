@@ -10,8 +10,10 @@ import type {
   PlayCardResponse,
   PlayerInfo,
 } from '../../types/battle.js';
+import type { OpenedChest } from '../../types/chest.js';
 import type { PromotionStatus } from '../../types/promotion.js';
 import { apiFetch } from '../../utils/apiFetch.js';
+import { chestText } from '../../utils/chestText.js';
 import { promotionStep } from '../../utils/promotionStep.js';
 import { rankLabel } from '../../utils/rankLabel.js';
 import { newRequestId } from '../../utils/requestId.js';
@@ -85,6 +87,7 @@ export function BossActorView({ nodeId, embedded = false, active = true }: BossA
   const [paidTrainingLeft, setPaidTrainingLeft] = useState(0);
   const [activeBattle, setActiveBattle] = useState<BattleState | null>(null);
   // Left open at this station, by a reload or a server restart
+  const [openedChest, setOpenedChest] = useState<OpenedChest | null>(null);
   const [unfinishedBattle, setUnfinishedBattle] = useState<BattleState | null>(null);
   const [actionLog, setActionLog] = useState<string[]>([]);
 
@@ -412,6 +415,7 @@ export function BossActorView({ nodeId, embedded = false, active = true }: BossA
       onDone: (battle: BattleState) => {
         applyBattle(battle);
         setLastCardMessage(null);
+        setOpenedChest(null);
         addLog(`Battle started! ID: ${battle.id}`);
       },
     });
@@ -455,8 +459,16 @@ export function BossActorView({ nodeId, embedded = false, active = true }: BossA
     });
   };
 
+  const openChest = (chestId: string) =>
+    runButtonAction({
+      path: `/api/v1/chests/${chestId}/open?displayId=${encodeURIComponent(stationId)}`,
+      body: { requestId: newRequestId() },
+      onDone: setOpenedChest,
+    });
+
   const handleResetForNext = () => {
     stopCardReaders();
+    setOpenedChest(null);
     setActiveBattle(null);
     setScannedPlayer(null);
     setPromotion(null);
@@ -967,6 +979,24 @@ export function BossActorView({ nodeId, embedded = false, active = true }: BossA
                       </div>
                     )}
                   </div>
+                )}
+
+                {openedChest ? (
+                  <p className="chest-result">🎁 打開寶箱：{chestText(openedChest)}！</p>
+                ) : (
+                  activeBattle.reward?.chestId && (
+                    <>
+                      <button
+                        type="button"
+                        className="actor-btn actor-btn-danger actor-btn-lg"
+                        onClick={() => openChest(activeBattle.reward!.chestId!)}
+                        disabled={isLoading || !!failedAction}
+                      >
+                        🎁 打開寶箱
+                      </button>
+                      <p className="attack-hint">沒時間也沒關係，下次在公會刷卡時可以再開</p>
+                    </>
+                  )
                 )}
 
                 {activeBattle.status === 'completed' && (

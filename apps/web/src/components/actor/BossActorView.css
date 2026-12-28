@@ -739,3 +739,10 @@
   font-size: 1.125rem;
   font-weight: 700;
 }
+
+.chest-result {
+  margin: 1rem 0;
+  font-size: 1.125rem;
+  font-weight: 700;
+  text-align: center;
+}

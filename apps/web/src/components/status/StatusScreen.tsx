@@ -168,6 +168,24 @@ export function StatusScreen({
             {status.skills.map((skill) => (
               <SkillCard key={skill.id} skill={skill} />
             ))}
+            {status.secretSkills.map((skill, i) =>
+              skill.learned ? (
+                <li key={skill.id} className="status-skill pixel-window">
+                  <span className="px-value">
+                    {skill.cards.map((card, k) => (
+                      <PixelIcon key={k} icon={SKILL_CARD_ICONS[card]} size={20} />
+                    ))}
+                  </span>
+                  <span>{skill.name}</span>
+                  <span className="px-6 px-gold">秘技</span>
+                </li>
+              ) : (
+                <li key={`secret-${i}`} className="status-skill pixel-window locked">
+                  <PixelIcon icon="🎁" size={20} />
+                  <span>寶箱秘技</span>
+                </li>
+              ),
+            )}
           </ul>
         </div>
       )}

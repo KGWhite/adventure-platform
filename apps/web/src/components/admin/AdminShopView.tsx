@@ -8,6 +8,7 @@ import DialogContent from '@mui/material/DialogContent';
 import DialogTitle from '@mui/material/DialogTitle';
 import MenuItem from '@mui/material/MenuItem';
 import Paper from '@mui/material/Paper';
+import FormControlLabel from '@mui/material/FormControlLabel';
 import Stack from '@mui/material/Stack';
 import Switch from '@mui/material/Switch';
 import Table from '@mui/material/Table';
@@ -17,6 +18,7 @@ import TableContainer from '@mui/material/TableContainer';
 import TableHead from '@mui/material/TableHead';
 import TableRow from '@mui/material/TableRow';
 import TextField from '@mui/material/TextField';
+import Typography from '@mui/material/Typography';
 import AddOutlinedIcon from '@mui/icons-material/AddOutlined';
 import type { Rank } from '../../types/auth.js';
 import type { AdminShopItem, EquipmentSlot } from '../../types/shop.js';
@@ -26,7 +28,7 @@ import { isWholeNumber } from './payout.js';
 
 // The venue has one shop
 const SHOP_ID = 'shop-01';
-const COLUMNS = ['商品', '類型', '能力', '價格', '階級限制', '擁有人數', '上架', ''];
+const COLUMNS = ['商品', '類型', '能力', '價格', '階級限制', '擁有人數', '寶箱', '上架', ''];
 
 // Same limits as the API
 const MAX_STAT = 99;
@@ -44,6 +46,7 @@ interface ItemForm {
   requiredRankCode: string;
   sortOrder: string;
   enabled: boolean;
+  inChests: boolean;
 }
 
 const toForm = (item: AdminShopItem): ItemForm => ({
@@ -57,6 +60,7 @@ const toForm = (item: AdminShopItem): ItemForm => ({
   requiredRankCode: item.requiredRank?.code ?? '',
   sortOrder: String(item.sortOrder),
   enabled: item.enabled,
+  inChests: item.inChests,
 });
 
 const toBody = (form: ItemForm) => ({
@@ -145,6 +149,7 @@ export function AdminShopView({ apiUrl, token, ranks }: AdminShopViewProps) {
             requiredRankCode: '',
             sortOrder: String(Math.min(lastPosition + 1, MAX_SORT_ORDER)),
             enabled: true,
+            inChests: true,
           },
     );
   };
@@ -179,7 +184,7 @@ export function AdminShopView({ apiUrl, token, ranks }: AdminShopViewProps) {
     }
   };
 
-  const field = (key: Exclude<keyof ItemForm, 'enabled'>, label: string) => ({
+  const field = (key: Exclude<keyof ItemForm, 'enabled' | 'inChests'>, label: string) => ({
     label,
     fullWidth: true,
     value: form?.[key] ?? '',
@@ -246,6 +251,7 @@ export function AdminShopView({ apiUrl, token, ranks }: AdminShopViewProps) {
                   <TableCell>{item.price} 金幣</TableCell>
                   <TableCell>{item.requiredRank ? `${item.requiredRank.name} 以上` : '不限'}</TableCell>
                   <TableCell>{item.ownerCount} 人</TableCell>
+                  <TableCell>{item.inChests ? '會開出' : '不會'}</TableCell>
                   <TableCell>
                     <Switch
                       checked={item.enabled}
@@ -331,6 +337,22 @@ export function AdminShopView({ apiUrl, token, ranks }: AdminShopViewProps) {
                   </MenuItem>
                 ))}
               </TextField>
+              <div>
+                <FormControlLabel
+                  label="可以從寶箱開出"
+                  control={
+                    <Switch
+                      checked={form?.inChests ?? false}
+                      onChange={(e) =>
+                        setForm((current) => current && { ...current, inChests: e.target.checked })
+                      }
+                    />
+                  }
+                />
+                <Typography variant="body2" color="text.secondary">
+                  從寶箱得到時不受階級限制。下架但保留這個選項，就是寶箱限定款。
+                </Typography>
+              </div>
             </Stack>
           </DialogContent>
           <DialogActions>

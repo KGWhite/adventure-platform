@@ -63,6 +63,11 @@ export function AdventurerQuestsView() {
               <span>
                 <PixelIcon icon="🎖️" size={8} /> {quest.rewardMerit} 功績
               </span>
+              {quest.rewardChest && (
+                <span>
+                  <PixelIcon icon="🎁" size={8} /> 寶箱
+                </span>
+              )}
             </p>
           </section>
         ))

@@ -173,7 +173,7 @@ describe('Quest and reward admin (e2e)', () => {
       'post',
       `/player-quests/${held.id}/claim`,
     ).expect(201);
-    expect(claim.body.reward).toEqual({ gold: 70, merit: 7 });
+    expect(claim.body.reward).toEqual({ gold: 70, merit: 7, chestId: null });
   });
 
   it('rejects invalid definitions', async () => {

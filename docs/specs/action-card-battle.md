@@ -109,7 +109,15 @@
 | `fire-tornado` 火焰龍捲 | FIRE + WIND | `base × 2` | 有 |
 | `steam-burst` 蒸氣爆發 | FIRE + WATER | `round(base × 1.5)` | **無**（Boss 暈眩） |
 | `healing-rain` 治癒之雨 | WATER + WIND | 冒險者回復 30 HP（不超過 maxHp），無傷害 | 有 |
-| `fizzle` 魔法失控 | 相同元素 ×2 | 無 | 無 |
+| `fizzle` 魔法失控 | 相同元素 ×2（尚未學會秘技） | 無 | 無 |
+
+後續新增：從寶箱學會秘技後，相同元素 ×2 改為施放秘技。
+
+| 秘技 `skillId` | 組合 | 效果 | Boss 反擊 |
+|---|---|---|---|
+| `flame-burst` 烈焰爆 | FIRE + FIRE | `round(base × 1.75)` | 有 |
+| `water-shield` 水之盾 | WATER + WATER | `base` | 減半 |
+| `gale-step` 疾風步 | WIND + WIND | `base` | **無** |
 
 - 技能表與組合規則以程式常數定義（`battles/skills.ts`），本切片不建立技能資料表或後台管理介面。
 - 卡片刷入時若戰鬥已結束（`status !== 'active'`），回 409 `BATTLE_NOT_ACTIVE`。

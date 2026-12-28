@@ -8,6 +8,7 @@ import DialogContent from '@mui/material/DialogContent';
 import DialogTitle from '@mui/material/DialogTitle';
 import MenuItem from '@mui/material/MenuItem';
 import Paper from '@mui/material/Paper';
+import FormControlLabel from '@mui/material/FormControlLabel';
 import Stack from '@mui/material/Stack';
 import Switch from '@mui/material/Switch';
 import Table from '@mui/material/Table';
@@ -38,6 +39,7 @@ interface QuestForm {
   perPersonLimit: string;
   rewardGold: string;
   rewardMerit: string;
+  rewardChest: boolean;
   requiredRankCode: string;
   enabled: boolean;
 }
@@ -52,6 +54,7 @@ const toForm = (quest: AdminQuest): QuestForm => ({
   perPersonLimit: quest.perPersonLimit === null ? '' : String(quest.perPersonLimit),
   rewardGold: String(quest.rewardGold),
   rewardMerit: String(quest.rewardMerit),
+  rewardChest: quest.rewardChest,
   requiredRankCode: quest.requiredRank?.code ?? '',
   enabled: quest.enabled,
 });
@@ -149,6 +152,7 @@ export function AdminQuestsView({ apiUrl, token, ranks }: AdminQuestsViewProps) 
             perPersonLimit: '1',
             rewardGold: '100',
             rewardMerit: '10',
+            rewardChest: false,
             requiredRankCode: '',
             enabled: true,
           },
@@ -186,7 +190,7 @@ export function AdminQuestsView({ apiUrl, token, ranks }: AdminQuestsViewProps) 
   };
 
   const bossName = (id: string) => bosses.find((boss) => boss.id === id)?.name ?? id;
-  const field = (key: Exclude<keyof QuestForm, 'enabled'>, label: string) => ({
+  const field = (key: Exclude<keyof QuestForm, 'enabled' | 'rewardChest'>, label: string) => ({
     label,
     fullWidth: true,
     value: form?.[key] ?? '',
@@ -256,6 +260,12 @@ export function AdminQuestsView({ apiUrl, token, ranks }: AdminQuestsViewProps) 
                     {quest.rewardGold} 金幣
                     <br />
                     {quest.rewardMerit} 功績
+                    {quest.rewardChest && (
+                      <>
+                        <br />
+                        寶箱 1 個
+                      </>
+                    )}
                   </TableCell>
                   <TableCell>{quest.requiredRank ? `${quest.requiredRank.name} 以上` : '不限'}</TableCell>
                   <TableCell>{quest.activeCount} 人</TableCell>
@@ -331,6 +341,17 @@ export function AdminQuestsView({ apiUrl, token, ranks }: AdminQuestsViewProps) 
                 <TextField {...field('rewardGold', '金幣報酬')} slotProps={numberInput} />
                 <TextField {...field('rewardMerit', '功績報酬')} slotProps={numberInput} />
               </Stack>
+              <FormControlLabel
+                label="另外附一個寶箱"
+                control={
+                  <Switch
+                    checked={form?.rewardChest ?? false}
+                    onChange={(e) =>
+                      setForm((current) => current && { ...current, rewardChest: e.target.checked })
+                    }
+                  />
+                }
+              />
               <TextField
                 {...field('requiredRankCode', '階級限制')}
                 select

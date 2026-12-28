@@ -125,6 +125,7 @@ The platform is designed as a **Modular Monolith** prioritizing simplicity, deve
      - `ActionCardsModule`: Shared venue action cards (`GET /action-cards`) and card value resolution for battles. Requires the database.
      - `ProgressionModule`: Merit-based levels and skill unlocks (`apps/api/src/progression/levels.ts`), level sync after merit gains (used by battles and quests), the `/status` kiosk scan (`POST /status/scan`, requires the database), and the public level guide (`GET /status/levels`: merit thresholds and skill unlock levels) shown on idle status and boss screens.
      - `TrainingModule`: Training rules (`GET /training/settings` public, `PUT` `ADMIN`) and the number of runs that still pay today; the run itself is a `BattlesModule` battle.
+     - `ChestsModule`: Chests from boss victories and quest rewards (`POST /chests/:id/open`), their secret skills, and the chances (`GET` / `PUT /admin/chest-settings`, `ADMIN`). `BattlesModule` and `QuestsModule` add chests in their own transactions.
      - `PromotionsModule`: Rank promotions (`POST /promotions`, `POST /promotions/:id/approve`, `POST /promotions/:id/reject`, `GET /promotions`, `GET /promotions/mine`). Any staff may submit once the promotion exam (a `BattlesModule` battle) is passed or waived by a guild manager; the service limits reviews to `ADMIN` and `STAFF` with `isGuildManager`. Approval updates the request and the rank in one transaction. The guild scan uses it for the promotion status and to play ceremonies approved from the back office.
      - `QuestsModule`: Quest management (admin: `GET /admin/quests`, `POST /quests`, `PUT /quests/:id`; `GET /quests`, `GET /quests/:id`, `POST /player-quests`, `GET /player-quests/player/:id`, `POST /player-quests/:id/claim`, `POST /player-quests/:id/confirm`, `POST /player-quests/:id/abandon`, `POST /guild/scan`). Claiming requires the database: a conditional status update, the payout and the ledger entry share one transaction.
      - `InventoryModule`: Adventurer inventory and equipment (`GET /players/:playerId/inventory`, `POST /players/:playerId/equipment`, `DELETE /players/:playerId/equipment/:slot`).
@@ -217,6 +218,7 @@ To support the physical RPG gameplay where real-world spaces represent the game 
      - `battle.defeat`: Challenger fallen, displays defeat banner.
      - `training.completed`: The last training turn was played (total damage, best hit, whether it pays); `reward.received` follows when it does.
      - `reward.received`: Gold and Merit awarded, reflects server ledger update (the boss's configured gold and merit, Medal; or the training reward, without an item).
+     - `chest.opened`: Staff opened a chest (player and contents: skill, item or gold); published to the display it was opened at.
      - `quest.accepted`, `quest.progress_updated`, `quest.completed`, `quest.reward_claimed`, `quest.abandoned`: Guild quest lifecycle events (currently published to `guild-01`).
      - `quests.changed`: An admin saved a quest; published to every display so the guild quest board reloads.
      - `shops.changed`: An admin saved a shop item; published to every node so the shop display and the shop station reload the catalog.
@@ -259,6 +261,7 @@ To support the physical RPG gameplay where real-world spaces represent the game 
 - **Completed**: Promotion boss battle (promotion exam at the boss station, difficulty at `/admin/ranks`)
 - **Completed**: Gold ledger (history, manual adjustment and audit at `/admin/adventurers`)
 - **Completed**: Saved battles and request IDs (resume or abandon after a restart, automatic resend on the staff phone)
+- **Completed**: Chests with secret skills, gear or gold (boss victories and quest rewards, chances at `/admin/rewards`)
 - **Next Candidates**: Real-device tests and the production domain
 
 See [Game Design Document](../game-design.md) for full scenario descriptions and the Phase 1 Boss Battle POC specification.

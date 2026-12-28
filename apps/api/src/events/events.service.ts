@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Subject } from 'rxjs';
+import type { OpenedChest } from '../chests/chests.types.js';
 import type {
   AdventurerLevelUpData,
   AdventurerRankUpData,
@@ -79,6 +80,10 @@ export class EventsService {
 
   emitRewardReceived(displayId: string, data: RewardReceivedData) {
     return this.emit('reward.received', displayId, data);
+  }
+
+  emitChestOpened(displayId: string, data: OpenedChest) {
+    return this.emit('chest.opened', displayId, data);
   }
 
   emitQuestAccepted(displayId: string, data: QuestAcceptedData) {

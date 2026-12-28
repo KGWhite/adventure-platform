@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useGameEvents } from '../../hooks/useGameEvents.js';
+import { useChestReveal } from '../../hooks/useChestReveal.js';
 import { useLevelGuide } from '../../hooks/useLevelGuide.js';
 import type {
   ActionCardKind,
@@ -13,17 +14,19 @@ import type {
   SkillFizzledData,
   TrainingSettings,
 } from '../../types/battle.js';
+import type { OpenedChest } from '../../types/chest.js';
 import type { AdventurerLevelUpData } from '../../types/progression.js';
 import { sfx } from '../../utils/audioEffects.js';
 import { SKILL_CARD_ICONS } from '../../utils/skillCards.js';
 import { rankLabel } from '../../utils/rankLabel.js';
-import { drawDummy, drawExaminer, drawHero, drawKnight } from '../pixel/art.js';
+import { drawChest, drawDummy, drawExaminer, drawHero, drawKnight } from '../pixel/art.js';
 import { PixelBar } from '../pixel/PixelBar.js';
 import { PixelIcon } from '../pixel/PixelIcon.js';
 import { PixelScreen } from '../pixel/PixelScreen.js';
+import { ChestMoment } from './ChestMoment.js';
 import './BossDisplayView.css';
 
-type DisplayState = 'IDLE' | 'SCANNED' | 'BATTLE' | 'VICTORY' | 'DEFEAT' | 'TRAINED';
+type DisplayState = 'IDLE' | 'SCANNED' | 'BATTLE' | 'VICTORY' | 'DEFEAT' | 'TRAINED' | 'CHEST';
 
 type CardEffect =
   | { id: number; kind: 'cast'; data: SkillCastData }
@@ -42,6 +45,7 @@ const TITLES: Record<DisplayState, string> = {
   VICTORY: '勝利！',
   DEFEAT: '挑戰失敗',
   TRAINED: '練功完成！',
+  CHEST: '打開寶箱！',
 };
 
 const TRAINING_TITLES: Partial<Record<DisplayState, string>> = {
@@ -100,7 +104,11 @@ export function BossDisplayView({ nodeId }: { nodeId?: string } = {}) {
   const guide = useLevelGuide();
   const [challenger, setChallenger] = useState<ChallengerData | null>(null);
   const [battleData, setBattleData] = useState<BattleDisplayData | null>(null);
-  const [rewards, setRewards] = useState<Pick<BattleReward, 'gold' | 'merit' | 'item'> | null>(null);
+  const [rewards, setRewards] = useState<(Pick<BattleReward, 'gold' | 'merit' | 'item'> & { chest: boolean }) | null>(
+    null,
+  );
+  const [chest, setChest] = useState<OpenedChest | null>(null);
+  const chestRevealed = useChestReveal(chest);
   const [feedMessages, setFeedMessages] = useState<string[]>([]);
   const [isShaking, setIsShaking] = useState(false);
   const [resetCountdown, setResetCountdown] = useState<number | null>(null);
@@ -210,6 +218,7 @@ export function BossDisplayView({ nodeId }: { nodeId?: string } = {}) {
     setBattleData(null);
     setRewards(null);
     setLevelUp(null);
+    setChest(null);
     setFeedMessages([]);
   };
 
@@ -360,8 +369,17 @@ export function BossDisplayView({ nodeId }: { nodeId?: string } = {}) {
           gold: r.gold,
           merit: r.merit,
           item: r.item,
+          chest: r.chest,
         });
         addFeed(`獲得 ${r.gold} 金幣和 ${r.merit} 功績`);
+        break;
+      }
+
+      // Staff may open it at once or after this screen went back to idle
+      case 'chest.opened': {
+        setChest(event.data as OpenedChest);
+        setDisplayState('CHEST');
+        startResetTimer(10);
         break;
       }
 
@@ -410,8 +428,7 @@ export function BossDisplayView({ nodeId }: { nodeId?: string } = {}) {
   const heroRank = (challenger?.rank ?? battleData?.playerRank ?? 'F').replace(/^Rank /, '');
   const limit = exam ?? training;
   const isBattle = displayState === 'BATTLE' && battleData !== null;
-  const outcome =
-    displayState === 'VICTORY' || displayState === 'DEFEAT' || displayState === 'TRAINED';
+  const outcome = ['VICTORY', 'DEFEAT', 'TRAINED', 'CHEST'].includes(displayState);
 
   const outOfTurns = exam?.turnsLeft === 0 && (battleData?.playerHp ?? 0) > 0;
   const examTitles: Partial<Record<DisplayState, string>> = {
@@ -450,7 +467,7 @@ export function BossDisplayView({ nodeId }: { nodeId?: string } = {}) {
       hint={<span aria-live="polite">{hint}</span>}
       connected={connected}
       audio={{ enabled: audioEnabled, onToggle: () => setAudioEnabled(!audioEnabled) }}
-      sunset={!isTraining && displayState !== 'VICTORY'}
+      sunset={!isTraining && !['VICTORY', 'CHEST'].includes(displayState)}
       className={isShaking ? 'boss-shake' : ''}
       draw={(g, { width, ground }) => {
         const left = Math.round(width / 4);
@@ -463,6 +480,7 @@ export function BossDisplayView({ nodeId }: { nodeId?: string } = {}) {
           if (exam) drawExaminer(g, width - left, ground, exam.rank.code, 5);
           else drawOpponent(g, width - left, ground, 5);
         }
+        if (displayState === 'CHEST') drawChest(g, side, ground, chestRevealed, 5);
         if (displayState === 'VICTORY' || displayState === 'TRAINED') drawHero(g, side, ground, heroRank, 0, 4);
         if (displayState === 'DEFEAT') {
           if (exam) drawExaminer(g, side, ground, exam.rank.code, 4);
@@ -646,6 +664,7 @@ export function BossDisplayView({ nodeId }: { nodeId?: string } = {}) {
               <p className="px-12 px-gold">+{rewards.gold} 金幣</p>
               <p className="px-12 px-gold">+{rewards.merit} 功績</p>
               {rewards.item && <p>獲得 {NAMES[rewards.item] ?? rewards.item}</p>}
+              {rewards.chest && <p className="px-12">掉了一個寶箱！</p>}
             </>
           ) : (
             <p>獎勵發放中，請稍候</p>
@@ -669,6 +688,8 @@ export function BossDisplayView({ nodeId }: { nodeId?: string } = {}) {
           {levelUpLines}
         </div>
       )}
+
+      {displayState === 'CHEST' && chest && <ChestMoment chest={chest} revealed={chestRevealed} />}
 
       {displayState === 'DEFEAT' && (
         <div className="pixel-window px-moment">
