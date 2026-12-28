@@ -50,7 +50,12 @@ describe('BattlesService (Vertical Slice MVP)', () => {
         {
           provide: PrismaService,
           useValue: {
-            $transaction: vi.fn().mockImplementation(async (cb) => cb({})),
+            $transaction: vi.fn().mockImplementation(async (cb) =>
+              cb({
+                adventurerProfile: { update: vi.fn() },
+                meritLedger: { findFirst: vi.fn().mockResolvedValue(null), create: vi.fn() },
+              }),
+            ),
             credential: {
               findUnique: vi.fn().mockResolvedValue(null), // fallback to demo players
             },

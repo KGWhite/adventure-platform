@@ -8,6 +8,8 @@ export interface BattleReward {
   gold: number;
   merit: number;
   item: string;
+  /** pending: the battle is won but the payout is not saved yet */
+  status: 'pending' | 'granted';
   levelUp?: LevelUp | null;
 }
 

@@ -4,6 +4,7 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import type { ActionCardType } from '@prisma/client';
 import { ActionCardsService } from '../action-cards/action-cards.service.js';
@@ -334,7 +335,12 @@ export class BattlesService {
     if (battle.bossHp <= 0) {
       battle.status = 'victory';
       battle.endedAt = new Date().toISOString();
-      battle.reward = { gold: 120, merit: 10, item: 'Black Knight Medal' };
+      battle.reward = {
+        gold: 120,
+        merit: 10,
+        item: 'Black Knight Medal',
+        status: 'pending',
+      };
     } else if (action.bossCounters) {
       // Boss counter-attacks (12 to 20 damage), reduced by armor defense (min 1)
       bossDamage = Math.max(1, Math.floor(Math.random() * 9) + 12 - battle.playerDefense);
@@ -364,21 +370,12 @@ export class BattlesService {
   private async finishTurn(battle: BattleState, outcome: TurnOutcome) {
     const battleId = battle.id;
 
-    if (battle.status === 'victory' && battle.reward) {
-      // Server authoritative player state update
-      battle.reward.levelUp = await this.grantVictoryRewards(
-        battle.playerId,
-        battle.reward.gold,
-        battle.reward.merit,
-        battleId,
+    // The victory stands even if the payout cannot be saved; staff retry it
+    // with grantPendingReward
+    if (battle.status === 'victory') {
+      await this.settleVictory(battle).catch((err) =>
+        this.logger.error(`Reward for ${battleId} is pending`, err),
       );
-
-      // Trigger Quest Progress Handler (Battle Result -> Player -> Boss ID -> Quest Progress)
-      try {
-        await this.questsService.onBossDefeated(battle.playerId, battle.bossId);
-      } catch (questErr) {
-        this.logger.error(`Failed to update quest progress for player ${battle.playerId}`, questErr);
-      }
     }
 
     this.eventsService.emitBattleDamage(battle.displayId, {
@@ -399,21 +396,7 @@ export class BattlesService {
         bossId: battle.bossId,
         bossName: battle.bossName,
       });
-      const { levelUp, ...reward } = battle.reward;
-      this.eventsService.emitRewardReceived(battle.displayId, {
-        battleId,
-        playerId: battle.playerId,
-        playerName: battle.playerName,
-        ...reward,
-      });
-      if (levelUp) {
-        this.progressionService.emitLevelUp(
-          battle.displayId,
-          { id: battle.playerId, name: battle.playerName },
-          levelUp,
-          'BATTLE_VICTORY',
-        );
-      }
+      if (battle.reward.status === 'granted') this.announceReward(battle);
     } else if (battle.status === 'defeat') {
       this.eventsService.emitBattleDefeat(battle.displayId, {
         battleId,
@@ -424,22 +407,87 @@ export class BattlesService {
       });
     }
 
-    // Update DB if connected
+    await this.saveBattle(battle);
+  }
+
+  /** Pays a victory whose reward could not be saved when the battle ended. */
+  async grantPendingReward(battleId: string): Promise<BattleState> {
+    return this.runExclusive(battleId, async () => {
+      const battle = this.battles.get(battleId);
+      if (!battle) {
+        throw new NotFoundException(`Battle with ID '${battleId}' not found`);
+      }
+      if (battle.status !== 'victory') {
+        throw new BadRequestException('Only a won battle has a reward');
+      }
+      if (battle.reward?.status === 'pending') {
+        try {
+          await this.settleVictory(battle);
+        } catch (err) {
+          this.logger.error(`Reward for ${battleId} is still pending`, err);
+          throw new ServiceUnavailableException({
+            statusCode: 503,
+            code: 'REWARD_PENDING',
+            message: 'The reward could not be saved. Please try again.',
+          });
+        }
+        this.announceReward(battle);
+        await this.saveBattle(battle);
+      }
+      return { ...battle };
+    });
+  }
+
+  /**
+   * Pays the reward and advances the quest. Throws, leaving the reward
+   * pending, unless both are saved; calling it again never pays twice.
+   */
+  private async settleVictory(battle: BattleState) {
+    const reward = battle.reward!;
+    const levelUp = await this.payVictoryReward(battle);
+    reward.levelUp = levelUp ?? reward.levelUp ?? null;
+    await this.questsService.onBossDefeated(battle.playerId, battle.bossId);
+    reward.status = 'granted';
+  }
+
+  private announceReward(battle: BattleState) {
+    const { gold, merit, item, levelUp } = battle.reward!;
+    this.eventsService.emitRewardReceived(battle.displayId, {
+      battleId: battle.id,
+      playerId: battle.playerId,
+      playerName: battle.playerName,
+      gold,
+      merit,
+      item,
+    });
+    if (levelUp) {
+      this.progressionService.emitLevelUp(
+        battle.displayId,
+        { id: battle.playerId, name: battle.playerName },
+        levelUp,
+        'BATTLE_VICTORY',
+      );
+    }
+  }
+
+  /** Keeps the battle record up to date; it is history, not a payout. */
+  private async saveBattle(battle: BattleState) {
+    const paid = battle.reward?.status === 'granted' ? battle.reward : null;
     try {
-      await (this.prisma as any).battle?.update?.({
-        where: { id: battleId },
+      await this.prisma.battle.update({
+        where: { id: battle.id },
         data: {
           playerHp: battle.playerHp,
           bossHp: battle.bossHp,
           status: battle.status,
           endedAt: battle.endedAt ? new Date(battle.endedAt) : null,
-          rewardGold: battle.reward?.gold ?? 0,
-          rewardMerit: battle.reward?.merit ?? 0,
-          rewardItem: battle.reward?.item ?? null,
+          rewardGold: paid?.gold ?? 0,
+          rewardMerit: paid?.merit ?? 0,
+          rewardItem: paid?.item ?? null,
         },
       });
-    } catch {
-      // Ignored if DB not ready
+    } catch (err) {
+      this.logger.warn(`Battle record ${battle.id} was not saved: ${String(err)}`);
     }
   }
 
@@ -508,45 +556,31 @@ export class BattlesService {
     return run;
   }
 
-  private async grantVictoryRewards(
-    playerId: string,
-    gold: number,
-    merit: number,
-    battleId: string,
-  ): Promise<LevelUp | null> {
-    // 1. Update in-memory player
-    this.credentialsService.updateInMemoryPlayerRewards(playerId, gold, merit);
-
-    // 2. Update DB if connected
-    try {
-      return await (this.prisma as any).$transaction(async (tx: any) => {
-        // Update AdventurerProfile
-        await (tx as any).adventurerProfile?.update?.({
-          where: { id: playerId },
-          data: {
-            gold: { increment: gold },
-            merit: { increment: merit },
-          },
-        });
-
-        // Add MeritLedger entry for auditability
-        await tx.meritLedger?.create?.({
-          data: {
-            adventurerId: playerId,
-            amount: merit,
-            reason: `討伐勝利：黑騎士 (Battle ${battleId})`,
-            sourceType: 'BATTLE_VICTORY',
-            sourceId: battleId,
-          },
-        });
-
-        // Merit drives the adventurer level
-        return this.progressionService.syncLevel(playerId, tx);
+  private async payVictoryReward(battle: BattleState): Promise<LevelUp | null> {
+    const { gold, merit } = battle.reward!;
+    return this.prisma.$transaction(async (tx) => {
+      // Already paid by an earlier attempt that failed afterwards
+      const paid = await tx.meritLedger.findFirst({
+        where: { sourceType: 'BATTLE_VICTORY', sourceId: battle.id },
       });
-    } catch {
-      // Ignored if DB not active
-      return null;
-    }
+      if (paid) return null;
+
+      await tx.adventurerProfile.update({
+        where: { id: battle.playerId },
+        data: { gold: { increment: gold }, merit: { increment: merit } },
+      });
+      await tx.meritLedger.create({
+        data: {
+          adventurerId: battle.playerId,
+          amount: merit,
+          reason: `討伐勝利：黑騎士 (Battle ${battle.id})`,
+          sourceType: 'BATTLE_VICTORY',
+          sourceId: battle.id,
+        },
+      });
+      // Merit drives the adventurer level
+      return this.progressionService.syncLevel(battle.playerId, tx);
+    });
   }
 
   async getBattle(battleId: string): Promise<BattleState> {

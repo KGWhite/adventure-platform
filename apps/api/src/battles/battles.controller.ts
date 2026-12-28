@@ -63,6 +63,14 @@ export class BattlesController {
     return this.battlesService.playCard(id, dto.cardValue);
   }
 
+  // Retries a payout that could not be saved when the battle was won
+  @StaffOnly()
+  @Post(':id/reward')
+  @HttpCode(200)
+  async grantReward(@Param('id') id: string) {
+    return this.battlesService.grantPendingReward(id);
+  }
+
   @Get(':id')
   async getBattle(@Param('id') id: string) {
     return this.battlesService.getBattle(id);

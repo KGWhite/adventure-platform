@@ -327,6 +327,7 @@ The platform implements a lightweight token-based authentication mechanism desig
 | `POST` | `/api/v1/battles` | **STAFF / ADMIN** | Start a battle |
 | `POST` | `/api/v1/battles/:id/attack` | **STAFF / ADMIN** | Resolve one attack turn |
 | `POST` | `/api/v1/battles/:id/cards` | **STAFF / ADMIN** | Play an action card (`charged` / `cast` / `fizzled` / `cooldown`) |
+| `POST` | `/api/v1/battles/:id/reward` | **STAFF / ADMIN** | Retry a victory payout that could not be saved (`503` while it still fails) |
 | `GET` | `/api/v1/action-cards` | Public | List enabled action cards |
 | `GET` | `/api/v1/status/levels` | Public | Level merit thresholds and skills with their unlock level (idle status and boss screens) |
 | `POST` | `/api/v1/status/scan` | Public (terminal) | `/status` kiosk and status station scan: level progress, learned / locked skills, NEW flags; marks the level as seen and publishes `status.viewed` |

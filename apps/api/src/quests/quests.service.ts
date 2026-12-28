@@ -37,7 +37,6 @@ export class QuestsService {
   private readonly inMemoryQuests = new Map<string, QuestData>([
     [DEMO_QUEST.id, { ...DEMO_QUEST }],
   ]);
-  private readonly inMemoryPlayerQuests = new Map<string, PlayerQuestData>();
 
   constructor(
     private readonly prisma: PrismaService,
@@ -110,45 +109,25 @@ export class QuestsService {
   }
 
   async findActivePlayerQuest(playerId: string): Promise<PlayerQuestData | null> {
-    // 1. Try DB
-    try {
-      const dbPq = await (this.prisma as any).playerQuest?.findFirst?.({
-        where: {
-          playerId,
-          status: { in: ['ACCEPTED', 'COMPLETED'] },
-        },
-        include: {
-          quest: true,
-        },
-      });
+    const active = await requireDatabase(() =>
+      this.prisma.playerQuest.findFirst({
+        where: { playerId, status: { in: ['ACCEPTED', 'COMPLETED'] } },
+      }),
+    );
+    if (!active) return null;
 
-      if (dbPq) {
-        const quest = await this.findById(dbPq.questId);
-        return {
-          id: dbPq.id,
-          playerId: dbPq.playerId,
-          questId: dbPq.questId,
-          quest,
-          progress: dbPq.progress,
-          targetCount: dbPq.targetCount,
-          status: dbPq.status.toLowerCase() as 'accepted' | 'completed',
-          acceptedAt: dbPq.acceptedAt.toISOString(),
-          completedAt: dbPq.completedAt?.toISOString() ?? null,
-          claimedAt: dbPq.claimedAt?.toISOString() ?? null,
-        };
-      }
-    } catch {
-      // Fallback
-    }
-
-    // 2. In-memory fallback
-    for (const pq of this.inMemoryPlayerQuests.values()) {
-      if (pq.playerId === playerId && (pq.status === 'accepted' || pq.status === 'completed')) {
-        return { ...pq };
-      }
-    }
-
-    return null;
+    return {
+      id: active.id,
+      playerId: active.playerId,
+      questId: active.questId,
+      quest: await this.findById(active.questId),
+      progress: active.progress,
+      targetCount: active.targetCount,
+      status: active.status.toLowerCase() as 'accepted' | 'completed',
+      acceptedAt: active.acceptedAt.toISOString(),
+      completedAt: active.completedAt?.toISOString() ?? null,
+      claimedAt: active.claimedAt?.toISOString() ?? null,
+    };
   }
 
   async acceptQuest(dto: AcceptQuestDto): Promise<PlayerQuestData> {
@@ -198,11 +177,9 @@ export class QuestsService {
       claimedAt: null,
     };
 
-    this.inMemoryPlayerQuests.set(playerQuestId, newPq);
-
-    // Persist to DB if available
-    try {
-      await (this.prisma as any).playerQuest?.create?.({
+    // An unsaved quest could never be completed or claimed, so fail instead
+    await requireDatabase(() =>
+      this.prisma.playerQuest.create({
         data: {
           id: playerQuestId,
           playerId,
@@ -212,10 +189,8 @@ export class QuestsService {
           status: 'ACCEPTED',
           acceptedAt: new Date(newPq.acceptedAt),
         },
-      });
-    } catch {
-      // Fallback
-    }
+      }),
+    );
 
     // 5. Emit quest.accepted event
     this.eventsService.emitQuestAccepted('guild-01', {
@@ -231,6 +206,7 @@ export class QuestsService {
     return { ...newPq };
   }
 
+  /** Throws when progress cannot be saved, so the caller can retry. */
   async onBossDefeated(playerId: string, bossId: string): Promise<PlayerQuestData | null> {
     // 1. Find active quest
     const activeQuest = await this.findActivePlayerQuest(playerId);
@@ -257,65 +233,36 @@ export class QuestsService {
       return null;
     }
 
-    // 3. Advance progress
+    // 3. Advance progress; save before announcing it
     activeQuest.progress += 1;
-
-    if (activeQuest.progress >= activeQuest.targetCount) {
+    const completed = activeQuest.progress >= activeQuest.targetCount;
+    if (completed) {
       activeQuest.status = 'completed';
       activeQuest.completedAt = new Date().toISOString();
-
-      // Update in-memory
-      this.inMemoryPlayerQuests.set(activeQuest.id, { ...activeQuest });
-
-      // Update DB
-      try {
-        await (this.prisma as any).playerQuest?.update?.({
-          where: { id: activeQuest.id },
-          data: {
-            progress: activeQuest.progress,
-            status: 'COMPLETED',
-            completedAt: new Date(activeQuest.completedAt),
-          },
-        });
-      } catch {
-        // Fallback
-      }
-
-      // Emit quest.completed event
-      this.eventsService.emitQuestCompleted('guild-01', {
-        playerQuestId: activeQuest.id,
-        questId: activeQuest.questId,
-        playerId,
+    }
+    await this.prisma.playerQuest.update({
+      where: { id: activeQuest.id },
+      data: {
         progress: activeQuest.progress,
-        targetCount: activeQuest.targetCount,
-        bossId,
-      });
+        ...(completed && {
+          status: 'COMPLETED' as const,
+          completedAt: new Date(activeQuest.completedAt!),
+        }),
+      },
+    });
 
+    const progressEvent = {
+      playerQuestId: activeQuest.id,
+      questId: activeQuest.questId,
+      playerId,
+      progress: activeQuest.progress,
+      targetCount: activeQuest.targetCount,
+    };
+    if (completed) {
+      this.eventsService.emitQuestCompleted('guild-01', { ...progressEvent, bossId });
       this.logger.log(`Quest "${quest.title}" completed by player ${playerId}!`);
     } else {
-      // Update in-memory
-      this.inMemoryPlayerQuests.set(activeQuest.id, { ...activeQuest });
-
-      // Update DB
-      try {
-        await (this.prisma as any).playerQuest?.update?.({
-          where: { id: activeQuest.id },
-          data: {
-            progress: activeQuest.progress,
-          },
-        });
-      } catch {
-        // Fallback
-      }
-
-      // Emit quest.progress_updated event
-      this.eventsService.emitQuestProgressUpdated('guild-01', {
-        playerQuestId: activeQuest.id,
-        questId: activeQuest.questId,
-        playerId,
-        progress: activeQuest.progress,
-        targetCount: activeQuest.targetCount,
-      });
+      this.eventsService.emitQuestProgressUpdated('guild-01', progressEvent);
     }
 
     return { ...activeQuest };
@@ -372,9 +319,6 @@ export class QuestsService {
         return { playerQuest: current, player: profile, levelUp: reached };
       }),
     );
-
-    // Drop the cached copy, or it would show up again as an active quest
-    this.inMemoryPlayerQuests.delete(playerQuestId);
 
     const { rewardGold, rewardMerit } = playerQuest.quest;
     this.eventsService.emitQuestRewardClaimed('guild-01', {

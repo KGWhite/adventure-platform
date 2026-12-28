@@ -15,6 +15,25 @@ describe('QuestsService (Guild + Quest Vertical Slice)', () => {
   let eventsService: EventsService;
   let prisma: { $transaction: ReturnType<typeof vi.fn> };
 
+  // Minimal stand-in for the player_quests table
+  const playerQuestTable = () => {
+    const rows = new Map<string, any>();
+    return {
+      findFirst: vi.fn(async ({ where }: any) => {
+        const row = [...rows.values()].find(
+          (r) => r.playerId === where.playerId && where.status.in.includes(r.status),
+        );
+        return row ? { ...row } : null;
+      }),
+      create: vi.fn(async ({ data }: any) => {
+        rows.set(data.id, { completedAt: null, claimedAt: null, ...data });
+      }),
+      update: vi.fn(async ({ where, data }: any) => {
+        rows.set(where.id, { ...rows.get(where.id), ...data });
+      }),
+    };
+  };
+
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
       imports: [PrismaModule, EventsModule, CredentialsModule],
@@ -36,12 +55,7 @@ describe('QuestsService (Guild + Quest Vertical Slice)', () => {
               findMany: vi.fn().mockResolvedValue([]),
               findUnique: vi.fn().mockResolvedValue(null),
             },
-            playerQuest: {
-              findFirst: vi.fn().mockResolvedValue(null),
-              findUnique: vi.fn().mockResolvedValue(null),
-              create: vi.fn(),
-              update: vi.fn(),
-            },
+            playerQuest: playerQuestTable(),
             adventurerProfile: {
               findUnique: vi.fn().mockResolvedValue(null),
               update: vi.fn(),
