@@ -1,0 +1,60 @@
+/* Status screen (/display/status-01 and /status): additions to PixelScreen.css */
+
+.status-ladder,
+.status-skills {
+  display: grid;
+  gap: calc(7 * var(--px));
+  margin: 0;
+  padding: var(--px);
+  list-style: none;
+}
+
+.status-ladder {
+  grid-template-columns: repeat(auto-fit, minmax(calc(125 * var(--px)), 1fr));
+}
+
+.status-columns {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+}
+
+.status-skills {
+  grid-template-columns: repeat(auto-fill, minmax(calc(76 * var(--px)), 1fr));
+}
+
+.status-skill {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: calc(3 * var(--px));
+  text-align: center;
+}
+
+.status-skill.locked {
+  background: #4a5170;
+}
+
+.status-skill.is-new {
+  border-color: var(--pixel-gold);
+  background: #2f44ad;
+}
+
+.pixel-screen .status-notice {
+  margin-bottom: calc(6 * var(--px));
+  color: var(--pixel-gold);
+}
+
+.status-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(3 * var(--px)) calc(5 * var(--px));
+  padding: calc(4 * var(--px)) 0;
+}
+
+.status-camera {
+  position: fixed;
+  right: calc(8 * var(--px));
+  bottom: calc(8 * var(--px));
+  width: calc(60 * var(--px));
+  border: var(--px) solid #fff;
+}

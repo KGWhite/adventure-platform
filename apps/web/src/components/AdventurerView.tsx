@@ -4,7 +4,7 @@ import { useViewport } from '../hooks/useViewport.js';
 import { canAccess } from '../router/routeAccess.js';
 import { useNavigation } from '../router/Router.js';
 import type { Rank, User } from '../types/auth.js';
-import { InventoryCard } from './adventurer/index.js';
+import { CredentialList, InventoryCard } from './adventurer/index.js';
 import { drawCastle, drawHero, drawLand } from './pixel/art.js';
 import { PixelScene } from './pixel/PixelScene.js';
 import { textEms } from './pixel/textSize.js';
@@ -49,7 +49,6 @@ export function AdventurerView() {
   const rank = profile?.currentRank;
   const rankCode = rank?.code || 'F';
   const merit = profile?.merit ?? 0;
-  const credentials = profile?.credentials || [];
 
   const nextRank = rank ? ranks.find((r) => r.order === rank.order + 1) : undefined;
   const target = nextRank?.promotionThreshold;
@@ -129,18 +128,7 @@ export function AdventurerView() {
 
         <section className="pixel-window">
           <h2>冒險者證</h2>
-          {credentials.length > 0 ? (
-            credentials.map((card) => (
-              <p key={card.id} className="home-line">
-                <span>
-                  {card.type === 'QRCODE' ? 'QR Code' : card.type} {card.value}
-                </span>
-                <span>{card.enabled ? '使用中' : '已停用'}</span>
-              </p>
-            ))
-          ) : (
-            <p>還沒有冒險者證，請到公會櫃檯領取。</p>
-          )}
+          <CredentialList credentials={profile?.credentials ?? []} />
           <p className="home-soft">帳號 {user?.username}</p>
         </section>
       </div>

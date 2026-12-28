@@ -1,37 +1,34 @@
+import type { ReactNode } from 'react';
 import type { LevelGuide, StatusScanResponse, StatusSkill } from '../../types/progression.js';
 import { itemIcon } from '../../utils/itemIcons.js';
+import { rankLabel } from '../../utils/rankLabel.js';
 import { SKILL_CARD_ICONS } from '../../utils/skillCards.js';
+import { drawHero } from '../pixel/art.js';
+import { PixelBar } from '../pixel/PixelBar.js';
+import { PixelIcon } from '../pixel/PixelIcon.js';
+import { PixelScreen } from '../pixel/PixelScreen.js';
 import type { StatusPhase } from './statusPresenter.js';
-
-const SKILL_THEME: Record<string, string> = {
-  strike: 'theme-strike',
-  'element-bolt': 'theme-element',
-  'element-slash': 'theme-element',
-  'fire-tornado': 'theme-fire',
-  'healing-rain': 'theme-water',
-  'steam-burst': 'theme-steam',
-};
+import './StatusScreen.css';
 
 function SkillCard({ skill }: { skill: StatusSkill }) {
   if (!skill.unlocked) {
     return (
-      <div className="status-skill locked">
-        <div className="status-skill-lock">🔒</div>
-        <div className="status-skill-name">？？？</div>
-        <div className="status-skill-unlock">Lv{skill.requiredLevel} 解鎖</div>
-      </div>
+      <li className="status-skill pixel-window locked">
+        <PixelIcon icon="🔒" size={20} />
+        <span>Lv{skill.requiredLevel} 學會</span>
+      </li>
     );
   }
   return (
-    <div className={`status-skill ${SKILL_THEME[skill.id] ?? ''} ${skill.isNew ? 'is-new' : ''}`}>
-      {skill.isNew && <div className="status-skill-new">NEW</div>}
-      <div className="status-skill-cards">
+    <li className={`status-skill pixel-window ${skill.isNew ? 'is-new' : ''}`}>
+      <span className="px-value">
         {skill.cards.map((card, i) => (
-          <span key={i}>{SKILL_CARD_ICONS[card]}</span>
+          <PixelIcon key={i} icon={SKILL_CARD_ICONS[card]} size={20} />
         ))}
-      </div>
-      <div className="status-skill-name">{skill.name}</div>
-    </div>
+      </span>
+      <span>{skill.name}</span>
+      {skill.isNew && <span className="px-6 px-gold">新技能</span>}
+    </li>
   );
 }
 
@@ -40,111 +37,130 @@ interface StatusScreenProps {
   status: StatusScanResponse | null;
   // Level ladder shown while idle, so adventurers see what each level unlocks
   guide?: LevelGuide | null;
+  connected?: boolean;
+  notice?: string | null;
+  /** The kiosk's scanner buttons, on the ground instead of the hint. */
+  controls?: ReactNode;
 }
 
-export function StatusScreen({ phase, status, guide = null }: StatusScreenProps) {
+export function StatusScreen({
+  phase,
+  status,
+  guide = null,
+  connected,
+  notice = null,
+  controls,
+}: StatusScreenProps) {
   const level = status?.level;
-  const progressPercent =
-    level && level.nextLevelMerit !== null
-      ? Math.min(
-          100,
-          ((level.merit - level.currentLevelMerit) / (level.nextLevelMerit - level.currentLevelMerit)) * 100,
-        )
-      : 100;
   const newSkills = status?.skills.filter((skill) => skill.isNew) ?? [];
 
+  const hint =
+    phase === 'idle' ? (
+      '看看你現在幾級、學會了哪些技能。'
+    ) : phase === 'status' && newSkills.length > 0 ? (
+      <span className="px-gold">請到公會領取新的技能卡！</span>
+    ) : null;
+
   return (
-    <>
-      {phase === 'idle' && (
-        <main className={`status-idle ${guide ? 'has-guide' : ''}`}>
-          <div className="status-idle-crest">🛡️</div>
-          <h1 className="status-idle-title">刷你的冒險者卡！</h1>
-          <p className="status-idle-sub">看看你現在幾級、學會了哪些技能</p>
-          {guide && (
-            <div className="status-ladder">
-              {guide.levels.map((step) => (
-                <div key={step.level} className="status-ladder-step">
-                  <div className="status-ladder-level">Lv{step.level}</div>
-                  <div className="status-ladder-merit">🎖️ {step.merit}</div>
-                  <div className="status-ladder-skills">
-                    {guide.skills
-                      .filter((skill) => skill.requiredLevel === step.level)
-                      .map((skill) => (
-                        <span key={skill.id} className={`status-ladder-skill ${SKILL_THEME[skill.id] ?? ''}`}>
-                          {skill.cards.map((card) => SKILL_CARD_ICONS[card]).join('')} {skill.name}
-                        </span>
+    <PixelScreen
+      title={phase === 'levelup' ? '升級了！' : phase === 'status' ? '冒險者狀態' : '刷你的冒險者卡！'}
+      hint={controls ?? hint}
+      connected={connected}
+      draw={(g, { width, ground }) => {
+        if (phase !== 'levelup' || !status) return;
+        drawHero(g, Math.max(40, Math.round(width / 2) - 180), ground, status.player.rank.code, 0, 4);
+      }}
+    >
+      {notice && (
+        <p className="pixel-window status-notice" role="alert">
+          {notice}
+        </p>
+      )}
+
+      {phase === 'idle' && guide && (
+        <ol className="status-ladder">
+          {guide.levels.map((step) => (
+            <li key={step.level} className="pixel-window">
+              <div className="px-row apart">
+                <span className="px-12 px-gold">Lv{step.level}</span>
+                <span>{step.merit} 功績</span>
+              </div>
+              {guide.skills
+                .filter((skill) => skill.requiredLevel === step.level)
+                .map((skill) => (
+                  <div key={skill.id} className="px-row">
+                    <span className="px-value">
+                      {skill.cards.map((card, i) => (
+                        <PixelIcon key={i} icon={SKILL_CARD_ICONS[card]} size={12} />
                       ))}
+                    </span>
+                    {skill.name}
                   </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </main>
+                ))}
+            </li>
+          ))}
+        </ol>
       )}
 
       {phase === 'levelup' && status && (
-        <main className="status-levelup">
-          <div className="status-levelup-banner">LEVEL UP!</div>
-          <div className="status-levelup-level">Lv{status.level.current}</div>
-          <div className="status-levelup-name">{status.player.name}</div>
-          <div className="status-levelup-skills">
-            {newSkills.map((skill) => (
-              <div key={skill.id} className="status-levelup-skill">
-                學會了 {skill.name}！
-              </div>
-            ))}
-          </div>
-        </main>
+        <div className="pixel-window px-moment">
+          <p>{status.player.name}</p>
+          <p className="px-24 px-gold">Lv{status.level.current}</p>
+          {newSkills.map((skill) => (
+            <p key={skill.id}>學會了 {skill.name}！</p>
+          ))}
+        </div>
       )}
 
       {phase === 'status' && status && level && (
-        <main className="status-main">
-          <section className="status-hero">
-            <div className="status-level-badge">
-              <span className="status-level-label">Lv</span>
-              <span className="status-level-number">{level.current}</span>
+        <div className="status-columns px-columns">
+          <section className="pixel-window px-stack">
+            <div className="px-row apart">
+              <span className="px-12">{status.player.name}</span>
+              <span className="px-gold">{rankLabel(status.player.rank.name)}</span>
             </div>
-            <div className="status-hero-info">
-              <div className="status-name">{status.player.name}</div>
-              <div className="status-rank">{status.player.rank.name}</div>
-              <div className="status-progress">
-                <div className="status-progress-track">
-                  <div className="status-progress-fill" style={{ width: `${progressPercent}%` }} />
-                </div>
-                <div className="status-progress-text">
-                  {level.meritToNext === null
-                    ? '已達最高等級 MAX！'
-                    : `再 ${level.meritToNext} 功績升到 Lv${level.current + 1}！`}
-                </div>
-              </div>
-              <div className="status-resources">
-                <span>🪙 {status.player.gold}</span>
-                <span>🎖️ {status.player.merit}</span>
-                <span>
-                  {status.equipment.WEAPON
-                    ? itemIcon(status.equipment.WEAPON.item.iconKey, 'WEAPON')
-                    : '⚔️'}{' '}
-                  {status.equipment.WEAPON?.item.name ?? '沒有武器'}
-                </span>
-                <span>
-                  {status.equipment.ARMOR ? itemIcon(status.equipment.ARMOR.item.iconKey, 'ARMOR') : '🛡️'}{' '}
-                  {status.equipment.ARMOR?.item.name ?? '沒有防具'}
-                </span>
-              </div>
+            <p className="px-24 px-gold">Lv{level.current}</p>
+            <div>
+              <PixelBar
+                value={level.merit - level.currentLevelMerit}
+                max={level.nextLevelMerit === null ? 0 : level.nextLevelMerit - level.currentLevelMerit}
+              />
+              <p>
+                {level.meritToNext === null
+                  ? '已經是最高等級！'
+                  : `再 ${level.meritToNext} 功績升到 Lv${level.current + 1}`}
+              </p>
             </div>
+            <div className="px-row px-gold">
+              <span className="px-value">
+                <PixelIcon icon="🪙" size={10} /> {status.player.gold} 金幣
+              </span>
+              <span className="px-value">
+                <PixelIcon icon="🎖️" size={10} /> {status.player.merit} 功績
+              </span>
+            </div>
+            {(['WEAPON', 'ARMOR'] as const).map((slot) => {
+              const entry = status.equipment[slot];
+              return entry ? (
+                <div key={slot} className="px-row">
+                  <PixelIcon icon={itemIcon(entry.item.iconKey, slot)} size={16} />
+                  {entry.item.name}
+                </div>
+              ) : (
+                <p key={slot} className="px-soft">
+                  還沒有{slot === 'WEAPON' ? '武器' : '防具'}
+                </p>
+              );
+            })}
           </section>
 
-          <section className="status-skills">
-            <h2 className="status-skills-title">我的技能卡</h2>
-            {newSkills.length > 0 && <p className="status-skills-hint">🎁 請到公會領取新的技能卡！</p>}
-            <div className="status-skill-grid">
-              {status.skills.map((skill) => (
-                <SkillCard key={skill.id} skill={skill} />
-              ))}
-            </div>
-          </section>
-        </main>
+          <ul className="status-skills" aria-label="我的技能卡">
+            {status.skills.map((skill) => (
+              <SkillCard key={skill.id} skill={skill} />
+            ))}
+          </ul>
+        </div>
       )}
-    </>
+    </PixelScreen>
   );
 }

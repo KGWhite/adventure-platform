@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import type { EquipmentSlot, Inventory, Item } from '../../types/shop.js';
-import { SLOT_LABELS } from '../../utils/itemIcons.js';
+import type { EquipmentSlot, Inventory } from '../../types/shop.js';
+import { SLOT_LABELS, itemStatText } from '../../utils/itemIcons.js';
 
 interface InventoryCardProps {
   apiUrl: string;
@@ -8,12 +8,6 @@ interface InventoryCardProps {
 }
 
 const SLOTS: EquipmentSlot[] = ['WEAPON', 'ARMOR'];
-
-function itemStats(item: Item) {
-  return [item.attack && `攻擊 +${item.attack}`, item.defense && `防禦 +${item.defense}`]
-    .filter(Boolean)
-    .join(' ');
-}
 
 /** Equipment and backpack, read-only: changed at the guild terminal. */
 export function InventoryCard({ apiUrl, playerId }: InventoryCardProps) {
@@ -42,7 +36,7 @@ export function InventoryCard({ apiUrl, playerId }: InventoryCardProps) {
             return (
               <p key={slot} className="home-line">
                 <span>{entry ? entry.item.name : `還沒有${SLOT_LABELS[slot]}`}</span>
-                {entry && <span>{itemStats(entry.item)}</span>}
+                {entry && <span>{itemStatText(entry.item)}</span>}
               </p>
             );
           })}

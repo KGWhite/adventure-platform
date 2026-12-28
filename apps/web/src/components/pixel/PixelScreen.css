@@ -1,0 +1,183 @@
+/* Big screens in the pixel world. Lengths are in art pixels (--px). */
+
+.pixel-screen {
+  --pixel-line: var(--px);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  overflow: hidden;
+  color: #fff;
+  font-family: var(--pixel-font);
+  font-size: calc(9 * var(--px));
+  line-height: 1.25;
+}
+
+.pixel-screen p,
+.pixel-screen h1,
+.pixel-screen h2 {
+  margin: 0;
+  font-weight: 400;
+}
+
+.pixel-screen-scene {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: calc(var(--w) * var(--px));
+}
+
+.pixel-screen-head,
+.pixel-screen-main,
+.pixel-screen-foot {
+  position: relative;
+}
+
+.pixel-screen-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: calc(8 * var(--px));
+  padding: calc(11 * var(--px)) calc(16 * var(--px)) 0;
+  color: var(--pixel-ink);
+}
+
+.pixel-screen-head h1 {
+  min-width: 0;
+  overflow: hidden;
+  font-size: min(calc(24 * var(--px)), 11vw);
+  line-height: 1.05;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pixel-screen button {
+  padding: calc(2 * var(--px)) calc(4 * var(--px));
+  border: var(--px) solid var(--pixel-ink);
+  background: #fff;
+  color: var(--pixel-ink);
+  font: inherit;
+  font-size: max(calc(6 * var(--px)), 14px);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.pixel-screen button:focus-visible {
+  outline: var(--px) solid var(--pixel-gold);
+}
+
+.pixel-screen-main {
+  flex: 1;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding: calc(9 * var(--px)) calc(16 * var(--px));
+}
+
+.pixel-screen-foot {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  min-height: calc(29 * var(--px));
+  padding: 0 calc(16 * var(--px));
+}
+
+/* Building blocks shared by the screens */
+
+.pixel-screen .pixel-window {
+  padding: calc(7 * var(--px)) calc(9 * var(--px));
+}
+
+.px-6 { font-size: calc(6 * var(--px)); }
+.px-12 { font-size: calc(12 * var(--px)); }
+.px-18 { font-size: calc(18 * var(--px)); line-height: 1.1; }
+.px-24 { font-size: calc(24 * var(--px)); line-height: 1.1; }
+.px-gold { color: var(--pixel-gold); }
+.px-soft { color: var(--pixel-soft); }
+
+.px-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(2 * var(--px)) calc(8 * var(--px));
+}
+
+.px-row.apart {
+  justify-content: space-between;
+}
+
+.px-row.middle {
+  justify-content: center;
+}
+
+.px-value {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(2 * var(--px));
+  white-space: nowrap;
+}
+
+.px-stack {
+  display: flex;
+  flex-direction: column;
+  gap: calc(5 * var(--px));
+}
+
+.px-columns {
+  display: grid;
+  gap: calc(9 * var(--px));
+  align-items: start;
+}
+
+/* Good news in the middle of the screen */
+.px-moment {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: calc(6 * var(--px));
+  width: fit-content;
+  min-width: calc(200 * var(--px));
+  max-width: calc(270 * var(--px));
+  margin: calc(8 * var(--px)) auto 0;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.pixel-screen .pixel-window.px-moment {
+  padding: calc(12 * var(--px)) calc(14 * var(--px));
+  animation: px-open 240ms steps(5);
+}
+
+@keyframes px-open {
+  from {
+    clip-path: inset(48% 0);
+  }
+  to {
+    clip-path: inset(-2% 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pixel-screen *,
+  .pixel-screen *::before {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+@media (orientation: portrait) {
+  .pixel-screen-head h1 {
+    overflow: visible;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+
+  .pixel-screen .px-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .px-moment {
+    min-width: 0;
+    max-width: 100%;
+  }
+}

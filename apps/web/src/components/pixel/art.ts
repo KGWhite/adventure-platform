@@ -31,6 +31,26 @@ const HERO = [
   '...cc..cc...',
   '..kkk..kkk..',
 ];
+const KNIGHT = [
+  '......rr......',
+  '.....rrr......',
+  '....rkkkkk....',
+  '...kkkkkkkk...',
+  '...kkkkkkkk...',
+  '...kyykkyyk...',
+  '...kkkkkkkk...',
+  '....kkkkkk....',
+  '..gggkkkkggg..',
+  '.ggkkkkkkkkgg.',
+  'mgkkkkkkkkkkg.',
+  'mgkkkggggkkkg.',
+  'm.gkkkkkkkkg..',
+  'mggkkkkkkkkg..',
+  'm..kkk..kkk...',
+  'm..kkk..kkk...',
+  '...ggg..ggg...',
+  '..gggg..gggg..',
+];
 export const HERO_SCALE = 3;
 export const HERO_HEIGHT = HERO.length * HERO_SCALE;
 
@@ -39,9 +59,34 @@ function rect(g: Draw, color: string, x: number, y: number, w: number, h: number
   g.fillRect(Math.round(x), Math.round(y), w, h);
 }
 
+/** Draws rows of colour keys so that the figure stands on y. */
+function drawFigure(
+  g: Draw,
+  rows: string[],
+  colors: Record<string, string>,
+  centerX: number,
+  y: number,
+  scale: number,
+) {
+  const left = centerX - (rows[0].length * scale) / 2;
+  const top = y - rows.length * scale;
+  rows.forEach((row, j) =>
+    [...row].forEach((key, i) => {
+      if (colors[key]) rect(g, colors[key], left + i * scale, top + j * scale, scale, scale);
+    }),
+  );
+}
+
 /** An adventurer standing on y, dressed in the colour of their rank. */
-export function drawHero(g: Draw, centerX: number, y: number, rankCode: string, look = 0) {
-  const colors: Record<string, string> = {
+export function drawHero(
+  g: Draw,
+  centerX: number,
+  y: number,
+  rankCode: string,
+  look = 0,
+  scale = HERO_SCALE,
+) {
+  const colors = {
     h: HAIR[look % HAIR.length],
     s: '#ffd2a1',
     k: '#2a1c1c',
@@ -50,14 +95,13 @@ export function drawHero(g: Draw, centerX: number, y: number, rankCode: string, 
     b: '#5a3a22',
     m: '#dfe8f0',
   };
-  const left = centerX - (HERO[0].length * HERO_SCALE) / 2;
-  HERO.forEach((row, j) =>
-    [...row].forEach((key, i) => {
-      if (colors[key]) {
-        rect(g, colors[key], left + i * HERO_SCALE, y - HERO_HEIGHT + j * HERO_SCALE, HERO_SCALE, HERO_SCALE);
-      }
-    }),
-  );
+  drawFigure(g, HERO, colors, centerX, y, scale);
+}
+
+/** The Black Knight standing on y. */
+export function drawKnight(g: Draw, centerX: number, y: number, scale = HERO_SCALE) {
+  const colors = { k: '#26263a', g: '#5b5b78', r: '#d8392b', y: '#ffd23e', m: '#dfe8f0' };
+  drawFigure(g, KNIGHT, colors, centerX, y, scale);
 }
 
 /** A 66 x 70 castle standing on y. */
@@ -92,18 +136,22 @@ export function drawBlock(g: Draw, centerX: number, top: number, ground: number,
   }
 }
 
+const DAY = { sky: '#6cb8f0', cloud: '#ffffff', far: '#4f9ad0', near: '#3f9a4a', grass: '#64c14d' };
+const SUNSET = { sky: '#f2a65a', cloud: '#ffd9a0', far: '#b5606a', near: '#6d4a5e', grass: '#8a9a3c' };
+
 /** Sky, hills, grass and soil. */
-export function drawLand(g: Draw, width: number, height: number, ground: number) {
-  rect(g, '#6cb8f0', 0, 0, width, height);
+export function drawLand(g: Draw, width: number, height: number, ground: number, sunset = false) {
+  const colors = sunset ? SUNSET : DAY;
+  rect(g, colors.sky, 0, 0, width, height);
   for (const [x, y, length] of [[0.62, 0.08, 40], [0.8, 0.24, 30], [0.28, 0.3, 22]]) {
-    rect(g, '#ffffff', x * width, y * ground, length, 5);
-    rect(g, '#ffffff', x * width + 6, y * ground - 4, length - 14, 4);
+    rect(g, colors.cloud, x * width, y * ground, length, 5);
+    rect(g, colors.cloud, x * width + 6, y * ground - 4, length - 14, 4);
   }
   for (let x = 0; x < width; x++) {
-    rect(g, '#4f9ad0', x, ground - 26 - 12 * Math.sin(x / 38) - 7 * Math.sin(x / 17), 1, height);
-    rect(g, '#3f9a4a', x, ground - 9 - 6 * Math.sin(x / 23 + 2), 1, height);
+    rect(g, colors.far, x, ground - 26 - 12 * Math.sin(x / 38) - 7 * Math.sin(x / 17), 1, height);
+    rect(g, colors.near, x, ground - 9 - 6 * Math.sin(x / 23 + 2), 1, height);
   }
-  rect(g, '#64c14d', 0, ground, width, 5);
+  rect(g, colors.grass, 0, ground, width, 5);
   rect(g, '#9a5f33', 0, ground + 5, width, height);
   for (let y = ground + 5, row = 0; y < height; y += 8, row++) {
     for (let x = (row % 2) * 8; x < width; x += 16) rect(g, '#7c4826', x, y + 3, 6, 2);

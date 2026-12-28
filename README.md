@@ -96,7 +96,7 @@ Adventure Platform (`adventure-platform`) 是一個**實體 RPG 遊戲平台／�
   - **登入金鑰檢查**：未開啟測試資料時，`JWT_SECRET` 未設定、沿用範例值或少於 32 個字元，API 會拒絕啟動。
   - **限制連續猜密碼**：同一來源對同一帳號 15 分鐘內錯 10 次，或同一來源合計錯 100 次，會暫時無法登入。
   - **帳號查詢**：`GET /api/v1/users/:id` 僅限 `ADMIN`。
-- **進行中：像素 RPG 風格**：排行榜大螢幕與冒險者手機首頁 `/user` 已改用像素 RPG 風格，其他頁面陸續套用。
+- **已完成：像素 RPG 風格**：所有大螢幕 (`/display`、`/display/*`)、狀態終端 `/status` 與冒險者手機頁面 (`/user` 及其子頁) 皆為像素 RPG 風格；`/admin`、`/staff`、`/guild`、`/actor/*` 等工作畫面維持原樣。
 - **下一步候選**：
   - 晉升 Boss 戰。
 
@@ -214,7 +214,7 @@ Adventure Platform (`adventure-platform`) 是一個**實體 RPG 遊戲平台／�
 | `/display/shop-*` | 公開 / 現場 | **商店呈現終端 (Display Node)**：如 `/display/shop-01`，閒置時顯示完整商品一覽（價格、數值、階級需求），讓冒險者先挑選；刷卡後顯示金幣與該冒險者的商品陳列（含鎖定原因），店員點選商品時同步放大；購得裝備動效與裝備變更提示；下一位時回到商品一覽 |
 | `/display/leaderboard-*` | 公開 / 現場 | **排行榜呈現終端 (Display Node)**：如 `/display/leaderboard-01`，依累計功績顯示前十名冒險者的名稱、階級、等級與功績，即時更新 |
 | `/display/prize-*` | 公開 / 現場 | **兌換所呈現終端 (Display Node)**：如 `/display/prize-01`，閒置時顯示獎品、所需金幣與剩餘數量；刷卡後顯示該冒險者可兌換的獎品，並播放兌換成功畫面 |
-| `/display/:displayId` | 公開 / 現場 | **世界呈現終端 (Display Node)**：以路徑中的 `displayId`（預設情境為 `boss-01`）訂閱即時事件；上列以外的路徑皆渲染 Boss Display。閒置時顯示 Boss 數值與行動卡技能組合表；大螢幕沉浸式 RPG HUD，WebSocket 即時血條動畫、受擊飄字、勝利演出 |
+| `/display/:displayId` | 公開 / 現場 | **世界呈現終端 (Display Node)**：以路徑中的 `displayId`（預設情境為 `boss-01`）訂閱即時事件；上列以外的路徑皆渲染 Boss Display。閒置時顯示 Boss 數值與行動卡技能組合表；戰鬥時冒險者與黑騎士對峙，WebSocket 即時血條動畫、受擊數字、行動卡組合倒數、勝利演出 |
 
 ### 前端 UI 架構基礎 (MUI Shared Design Foundation)
 
@@ -267,7 +267,8 @@ Adventure Platform (`adventure-platform`) 是一個**實體 RPG 遊戲平台／�
      - **失敗處置**：若 API 回應失敗（4xx/5xx）或網路中斷，**嚴格禁止播放成功動畫**，直接於介面呈現標準錯誤警示（Error Alert UI）。
      - **前後端領域邊界隔離**：後端僅回傳客觀領域事實（`success`, `quest`, `questCompletion`, `meritGranted`），嚴格禁止後端深度耦合 CSS 類別名、動畫名稱或前端元件名稱；前端透過 `questCompletionToFeedbackEvent` 轉換器決定視覺呈現。
 9. **像素 RPG 視覺風格 (`src/components/pixel/`)**：
-   - 目前用於排行榜大螢幕、`/user` 首頁與 `UserLayout` 的上下導覽列；其他頁面仍為羊皮紙風格，陸續改用。
+   - 用於所有大螢幕、`/status` 狀態終端、`/user` 各頁與 `UserLayout` 的上下導覽列；工作人員與管理員的畫面仍為羊皮紙風格。
+   - **共用元件**：大螢幕以 `PixelScreen` 為外框（天空中的標題、視窗、地面上的提示與斷線訊息，長度單位為 `--px`）；`/user` 子頁以 `adventurer/AdventurerPage` 為外框。`PixelBar` 為血條與進度條，`PixelIcon` 將 emoji 圖示轉為 16 x 16 點陣。
    - **點陣字型**：Fusion Pixel 12px（`@fontsource/fusion-pixel-12px-proportional-tc`，SIL OFL 授權，隨前端自行提供）。字級使用 12 的倍數，手機最小 24px。
    - **場景與角色**：`art.ts` 以程式在低解析度 Canvas 繪製後放大，不使用圖檔；角色衣服的顏色代表階級。
    - **視窗**：`.pixel-window` 為深藍底白框。
@@ -371,7 +372,7 @@ adventure-platform/
 │       │   ├── components/
 │       │   │   ├── actor/               # 世界角色終端 (/actor/boss、/actor/shop/:shopId)
 │       │   │   ├── admin/               # 管理員元件 (Dashboard、名冊、階級、憑證)
-│       │   │   ├── adventurer/          # 冒險者元件 (RankBadge、CredentialStatusCard、InventoryCard)
+│       │   │   ├── adventurer/          # 冒險者元件 (AdventurerPage、RankBadge、CredentialList、InventoryCard)
 │       │   │   ├── common/              # 共享版面原語 (PageContainer、PageHeader 等)
 │       │   │   ├── display/             # 世界呈現終端 (跟隨模式 /display、Guild / Shop / Boss / Status / Leaderboard / Prize Display)
 │       │   │   ├── feedback/            # 遊戲即時回饋覆蓋層 (GameFeedbackOverlay)

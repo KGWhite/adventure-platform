@@ -8,7 +8,6 @@ import { identityCardProblem, parseScanPayload } from '../../utils/scanPayload.j
 import { stationErrorMessage } from '../../utils/stationError.js';
 import { StatusScreen } from './StatusScreen.js';
 import { NOTICE_MS, STATUS_DEMO_CARDS, useStatusPresenter } from './statusPresenter.js';
-import './StatusTerminalView.css';
 
 export function StatusTerminalView() {
   const displayIdMatch = window.location.pathname.match(/^\/status\/([^/]+)/);
@@ -67,43 +66,38 @@ export function StatusTerminalView() {
   });
   const { nfcSupported, nfcActive, startNfc } = useNfcScanner(handlePayload, 3000);
 
-  return (
-    <div className="status-root">
-      {notice && <div className="status-notice">{notice}</div>}
-
-      <StatusScreen phase={phase} status={status} guide={guide} />
-
-      <footer className="status-footer">
-        {!cameraActive && (
-          <button type="button" className="status-footer-btn" onClick={startCamera}>
-            📷 啟動掃描
-          </button>
-        )}
-        {nfcSupported && !nfcActive && (
-          <button type="button" className="status-footer-btn" onClick={startNfc}>
-            📶 啟用 NFC
-          </button>
-        )}
-        {cameraError && <span className="status-footer-error">{cameraError}</span>}
-        <button type="button" className="status-footer-link" onClick={() => setShowDevCards(!showDevCards)}>
-          測試卡
+  const controls = (
+    <div className="status-controls">
+      {!cameraActive && (
+        <button type="button" onClick={startCamera}>
+          開相機掃描
         </button>
-        {showDevCards &&
-          STATUS_DEMO_CARDS.map((card) => (
-            <button
-              key={card.cred}
-              type="button"
-              className="status-footer-btn"
-              onClick={() => {
-                playScanFeedback();
-                scanCard(card.cred);
-              }}
-            >
-              {card.name}
-            </button>
-          ))}
-        {cameraActive && <video ref={videoRef} playsInline muted autoPlay className="status-camera-preview" />}
-      </footer>
+      )}
+      {nfcSupported && !nfcActive && (
+        <button type="button" onClick={startNfc}>
+          開啟 NFC
+        </button>
+      )}
+      {cameraError && <span className="px-6 px-gold">{cameraError}</span>}
+      <button type="button" onClick={() => setShowDevCards(!showDevCards)} aria-expanded={showDevCards}>
+        測試卡
+      </button>
+      {showDevCards &&
+        STATUS_DEMO_CARDS.map((card) => (
+          <button
+            key={card.cred}
+            type="button"
+            onClick={() => {
+              playScanFeedback();
+              scanCard(card.cred);
+            }}
+          >
+            {card.name}
+          </button>
+        ))}
+      {cameraActive && <video ref={videoRef} playsInline muted autoPlay className="status-camera" />}
     </div>
   );
+
+  return <StatusScreen phase={phase} status={status} guide={guide} notice={notice} controls={controls} />;
 }

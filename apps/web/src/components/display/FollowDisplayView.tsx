@@ -2,6 +2,9 @@ import { useCallback, useEffect, useState } from 'react';
 import { useGameEvents } from '../../hooks/useGameEvents.js';
 import type { GameEvent } from '../../types/battle.js';
 import { STATIONS, type StageChangedData, type StageState, type StationNodeId } from '../../types/stage.js';
+import { drawCastle, drawHero } from '../pixel/art.js';
+import { PixelIcon } from '../pixel/PixelIcon.js';
+import { PixelScreen } from '../pixel/PixelScreen.js';
 import { BossDisplayView } from './BossDisplayView.js';
 import { GuildDisplayView } from './GuildDisplayView.js';
 import { LeaderboardDisplayView } from './LeaderboardDisplayView.js';
@@ -71,20 +74,27 @@ export function FollowDisplayView() {
 
 function FollowIdleScreen({ connected }: { connected: boolean }) {
   return (
-    <div className="follow-idle-root">
-      <div className="follow-idle-crest">🗺️</div>
-      <h1 className="follow-idle-title">冒險者世界</h1>
-      <p className="follow-idle-sub">冒險即將開始⋯⋯</p>
-      <div className="follow-idle-stations">
+    <PixelScreen
+      title="冒險者世界"
+      hint="冒險即將開始"
+      connected={connected}
+      draw={(g, { width, ground }) => {
+        const middle = Math.round(width / 2);
+        drawCastle(g, middle - 32, ground);
+        const outer = Math.min(130, middle - 25);
+        ['E', 'B', 'D', 'S'].forEach((rank, i) => {
+          drawHero(g, middle + [-outer, -outer + 50, outer - 50, outer][i], ground, rank, i);
+        });
+      }}
+    >
+      <ul className="follow-stations pixel-window">
         {STATIONS.map((station) => (
-          <span key={station.nodeId}>
-            {station.icon} {station.label}
-          </span>
+          <li key={station.nodeId}>
+            <PixelIcon icon={station.icon} size={24} />
+            {station.label}
+          </li>
         ))}
-      </div>
-      <span className={`follow-idle-pill ${connected ? 'online' : 'offline'}`}>
-        {connected ? '● 已連線' : '○ 連線中⋯'}
-      </span>
-    </div>
+      </ul>
+    </PixelScreen>
   );
 }
