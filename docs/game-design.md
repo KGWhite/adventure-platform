@@ -510,7 +510,7 @@ $$\text{Adventure ID (QR)} + \text{Actor Device} + \text{Game Server} + \text{Wo
 - [x] **Scanner 雙模式支援**：手機鏡頭掃描 QR Code，內建 Manual Credential Input 開發除錯模式。
 - [x] **Boss Actor Web (`/actor/boss`)**：手機端戰鬥終端，大按鈕單手操作，支援玩家身分解析、戰鬥發起、單手點擊 Attack。
 - [x] **Boss Display Node (`/display/boss-01`)**：TV / 大螢幕沉浸式 RPG HUD，即時血條動畫、受擊飄字、震動動效、勝利與獎勵結算、自動重置計時器。
-- [x] **純 Node.js RFC 6455 WebSocket Gateway**：支援即時雙向連線與 SSE 串流備援，推播標準遊戲事件。
+- [x] **WebSocket Gateway**：每次連線先送出目前畫面，再推播標準遊戲事件。
 - [x] **Server 權威戰鬥與獎勵更新**：Server 計算扣血與勝負，勝利後自動更新 Player `gold` 與 `merit` 並寫入 `merit_ledgers`。
 - [x] **Guild + Quest Vertical Slice MVP (首個完整 RPG Gameplay Loop)**：
   - 完整閉環：**Adventure Card → 公會掃 QR (`/guild`) → 顯示角色狀態 → 接任務 (`Defeat Black Knight`) → 前往 Boss 戰鬥 → 擊敗黑騎士 → Server 權威更新 Quest Progress 至 completed → 回公會再次掃卡 → 顯示 QUEST COMPLETE → Claim Reward 領取報酬 → 寫入 Gold / Merit / MeritLedger**。

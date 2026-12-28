@@ -62,7 +62,7 @@ src/
 ├── router/
 │   └── Router.tsx                # 路由與角色守衛 (RouteGuard)
 ├── hooks/
-│   ├── useGameEvents.ts          # WebSocket / SSE 即時事件訂閱
+│   ├── useGameEvents.ts          # WebSocket 即時事件訂閱與自動重連
 │   ├── useNfcScanner.ts          # Web NFC 行動卡讀取 (Android Chrome)
 │   └── useQrScanner.ts           # 相機 QR 掃描 (/actor/boss、/actor/shop；支援連續掃描)
 ├── types/                        # 型別定義 (auth、battle、feedback、progression、quest、shop)

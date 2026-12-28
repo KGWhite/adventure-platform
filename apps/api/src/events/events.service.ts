@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import type { Response } from 'express';
+import { Subject } from 'rxjs';
 import type {
   AdventurerLevelUpData,
   AdventurerRankUpData,
@@ -27,43 +27,13 @@ import type {
   StageChangedData,
   StationClearedData,
 } from './events.types.js';
-import { PureWebSocketServer } from './websocket.server.js';
-
-interface SseClient {
-  id: string;
-  displayId: string;
-  res: Response;
-}
 
 @Injectable()
 export class EventsService {
   private readonly logger = new Logger(EventsService.name);
-  private readonly wsServer = new PureWebSocketServer();
-  private readonly sseClients = new Map<string, SseClient>();
-
-  getWsServer(): PureWebSocketServer {
-    return this.wsServer;
-  }
-
-  addSseClient(id: string, displayId: string, res: Response) {
-    this.sseClients.set(id, { id, displayId, res });
-    this.logger.log(`SSE client connected: ${id} (display: ${displayId})`);
-
-    // Send connection greeting
-    res.write(
-      `data: ${JSON.stringify({
-        type: 'connection.established',
-        timestamp: new Date().toISOString(),
-        displayId,
-        data: { message: 'SSE connection established', displayId },
-      })}\n\n`,
-    );
-
-    res.on('close', () => {
-      this.sseClients.delete(id);
-      this.logger.log(`SSE client disconnected: ${id}`);
-    });
-  }
+  private readonly events = new Subject<GameEvent>();
+  /** Everything emitted here; ScreensGateway passes it on to the screens */
+  readonly events$ = this.events.asObservable();
 
   emit<T>(type: GameEventType, displayId: string, data: T): GameEvent<T> {
     const event: GameEvent<T> = {
@@ -73,17 +43,7 @@ export class EventsService {
       data,
     };
 
-    // 1. Dispatch to WebSocket
-    this.wsServer.broadcast(event);
-
-    // 2. Dispatch to SSE
-    const ssePayload = `data: ${JSON.stringify(event)}\n\n`;
-    for (const client of this.sseClients.values()) {
-      if (client.displayId === displayId || displayId === 'all') {
-        client.res.write(ssePayload);
-      }
-    }
-
+    this.events.next(event);
     this.logger.log(`[Event ${type}] -> ${displayId} (${JSON.stringify(data)})`);
     return event;
   }

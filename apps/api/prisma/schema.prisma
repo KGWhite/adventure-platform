@@ -489,3 +489,14 @@ model ActionCard {
 
   @@map("action_cards")
 }
+
+/// The station the staff phone is at, so /display follows it again after a
+/// restart. One row.
+model Stage {
+  id        Int      @id @default(1)
+  /// null shows the idle screen
+  nodeId    String?
+  updatedAt DateTime @default(now()) @updatedAt
+
+  @@map("stage")
+}

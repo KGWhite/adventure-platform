@@ -29,7 +29,7 @@ Adventure Platform (`adventure-platform`) 是一個**實體 RPG 遊戲平台／�
   - 驗證完整實體遊戲閉環：**QR Adventure Card → Boss Actor 掃描 → Game Server 辨識玩家 → 建立 Battle → Boss Actor 操作戰鬥 → Server 計算結果 → WebSocket 推送事件 → Boss Display 即時顯示 → Battle 結束 → 更新 Player State → 發放 Gold / Merit**。
   - **世界角色終端 (World Actor)**：`/actor/boss`（支援相機 QR 掃描與 Manual Credential Input 雙模式，大按鈕單手操作）。
   - **世界呈現終端 (Display Node)**：`/display/boss-01`（TV / 大螢幕沉浸式 RPG HUD、HP 動畫、受擊震動、飄字、勝利結算與獎勵顯示、自動重置計時器）。
-  - **即時通訊中樞**：純 Node.js RFC 6455 雙向 WebSocket Gateway + SSE 備援串流，統一規格推播 `player.scanned`、`battle.*`、`reward.*`、`quest.*`（Shop 切片新增 `shop.purchase_completed`、`equipment.changed`；Action Card 切片新增 `card.scanned`、`skill.cast`、`skill.fizzled`；Progression 切片新增 `adventurer.level_up`）。
+  - **即時通訊中樞**：WebSocket Gateway（`@nestjs/platform-ws`），統一規格推播 `player.scanned`、`battle.*`、`reward.*`、`quest.*`（Shop 切片新增 `shop.purchase_completed`、`equipment.changed`；Action Card 切片新增 `card.scanned`、`skill.cast`、`skill.fizzled`；Progression 切片新增 `adventurer.level_up`）。
   - **Server 決定權威**：戰鬥數值、HP 扣減、勝負判定、金幣與功績發放均由後端權威計算與寫入資料庫及 MeritLedger。
 - **已完成：Guild + Quest Vertical Slice MVP (首個完整 RPG Gameplay Loop)**：
   - 串起第一個端到端可玩遊戲循環：**Adventure Card → 公會掃 QR (`/guild`) → 顯示角色狀態 → 接任務 (`POST /api/v1/player-quests`) → 前往 Boss 討伐場 (`/actor/boss` + `/display/boss-01`) → 擊敗黑騎士 → Server 權威自動累加進度並切換至 `completed` (`quest.completed`) → 回公會再次掃卡 (`POST /api/v1/guild/scan`) → 顯示 QUEST COMPLETE → 點擊 Claim Reward (`POST /api/v1/player-quests/:id/claim`) → 獲得 Gold / Merit / MeritLedger 寫入**。
@@ -117,6 +117,10 @@ Adventure Platform (`adventure-platform`) 是一個**實體 RPG 遊戲平台／�
   - **最後一擊與獎勵一起入帳**：HP、金幣、功績與任務進度（考核則是通過紀錄）在同一筆交易寫入。存檔失敗時這一擊不算，大螢幕不播放，按「重試」即可。
   - **防止重複送出**：開戰、攻擊與刷卡都帶編號。手機 5 秒沒收到回應會用同一個編號自動重送，最多 2 次，之後顯示「網路不穩，請重試」；伺服器對同一個編號只算一次，並回傳原本的結果。
   - **資料庫中斷**：各崗位顯示「系統暫時無法使用」，不能開戰；資料庫恢復後 API 會自動重新連線。
+- **已完成：大螢幕同步**：
+  - **連上就顯示現況**：大螢幕每次連線都先收到目前崗位與進行中的戰鬥，整個取代舊畫面，不補播音效與動畫，之後的事件只播放一次。
+  - **斷線自動重連**：伺服器每 10 秒送一次心跳；25 秒沒收到任何訊息就主動重連，並顯示「重新連線中」。只用 WebSocket，已移除 SSE 備援。
+  - **重啟後接續**：目前崗位存進資料庫。API 重啟、斷線或重新整理後，Boss 戰與晉升考核回到打到一半的畫面；商店、公會、狀態與兌換所回到待機，請再刷一次卡。
 - **下一步候選**：
   - 實機測試與正式網域設定。
 
@@ -299,8 +303,8 @@ Adventure Platform (`adventure-platform`) 是一個**實體 RPG 遊戲平台／�
    - **獎勵領域概念可擴充性 (Reward Extensibility)**：
      - `Reward` 模型保持通用領域物件（包含虛擬道具、實體獎勵、裝置動作等），不將獎勵直接等同於動畫；動畫僅為視覺呈現手法之一。
    - **未來跨裝置即時事件擴充點 (Future Event Architecture)**：
-     - 前端視覺回饋層僅依賴 `FeedbackEvent` 資料合約，與事件發起來源解耦。未來新增 WebSocket 或 SSE 等即時通訊管線時，只需將即時事件同樣轉換為 `FeedbackEvent` 即可直接驅動元件，無需重寫遊戲領域邏輯。
-     - **後續已實作之即時能力**：Boss Vertical Slice 已加入 `EventsModule`（RFC 6455 WebSocket `/ws` 與 SSE `GET /api/v1/events/stream`），並由 `/display/:displayId` 大螢幕接收跨裝置事件；本機回饋層仍維持只依賴 `FeedbackEvent`。
+     - 前端視覺回饋層僅依賴 `FeedbackEvent` 資料合約，與事件發起來源解耦。未來新增 WebSocket 等即時通訊管線時，只需將即時事件同樣轉換為 `FeedbackEvent` 即可直接驅動元件，無需重寫遊戲領域邏輯。
+     - **後續已實作之即時能力**：Boss Vertical Slice 已加入 `EventsModule`（WebSocket `/ws`），並由 `/display/:displayId` 大螢幕接收跨裝置事件；本機回饋層仍維持只依賴 `FeedbackEvent`。
      - **目前仍未引入之技術**：
        - ❌ Redis / MQTT / 外部 Event Broker（事件僅於單一 API 程序內廣播）
        - ❌ 微服務拆分
@@ -372,7 +376,7 @@ adventure-platform/
 │   │       ├── credentials/      # 冒險者憑證模組 (QRCODE, RFID, NFC)
 │   │       ├── bosses/           # 世界 Boss 模組 (Black Knight)
 │   │       ├── battles/          # 戰鬥連線、攻擊與行動卡技能組合權威結算模組
-│   │       ├── events/           # 即時 WebSocket Gateway & SSE 串流中樞
+│   │       ├── events/           # 遊戲事件型別與發送中樞
 │   │       ├── health/           # 健康檢查端點 GET /api/v1/health
 │   │       ├── inventory/        # 冒險者背包、裝備與卸下、裝備數值計算模組
 │   │       ├── leaderboard/      # 冒險者功績排行榜模組
@@ -383,8 +387,9 @@ adventure-platform/
 │   │       ├── quests/           # 任務查詢、接取、進度更新與報酬領取模組
 │   │       ├── progression/      # 等級換算、技能解鎖與 /status 掃卡模組
 │   │       ├── ranks/            # 階級模組 (F..S)
+│   │       ├── screens/          # 即時 WebSocket Gateway `/ws`：目前畫面、事件推送與心跳
 │   │       ├── shops/            # 商店目錄、掃卡可購清單與購買交易模組
-│   │       ├── stage/            # 工作人員目前崗位 (記憶體) 與 stage.changed 推送模組
+│   │       ├── stage/            # 工作人員目前崗位 (存於資料庫) 與 stage.changed 推送模組
 │   │       ├── users/            # 使用者與身分模組 (USER, STAFF, ADMIN)
 │   │       ├── app.module.ts
 │   │       └── main.ts
@@ -409,7 +414,7 @@ adventure-platform/
 │       │   ├── context/
 │       │   │   └── AuthContext.tsx      # 全域身分狀態與 Token 管理
 │       │   ├── hooks/
-│       │   │   ├── useGameEvents.ts     # WebSocket / SSE 即時事件訂閱
+│       │   │   ├── useGameEvents.ts     # WebSocket 即時事件訂閱與自動重連
 │       │   │   ├── useLevelGuide.ts     # 等級門檻與技能解鎖表 (狀態查詢與 Boss 待機畫面)
 │       │   │   ├── useNfcScanner.ts     # Web NFC 冒險者卡與行動卡讀取 (Android Chrome)
 │       │   │   ├── useViewport.ts       # 視窗尺寸 (像素場景縮放)
@@ -598,7 +603,7 @@ Host Network (Debian 13)
 | **Gold API** | `GET`／`POST https://localhost/api/v1/admin/adventurers/:id/gold`、`GET /admin/gold-audit` | 金幣紀錄、手動調整與對帳（僅限 ADMIN） |
 | **Prizes API** | [https://localhost/api/v1/prizes](https://localhost/api/v1/prizes) | 開放兌換的獎品（公開）；`POST /prizes/scan`、`/preview`、`/redemptions` 供兌換所刷卡、同步大螢幕與兌換（僅限 STAFF、ADMIN）；`/admin/prizes`、`/admin/prize-redemptions` 管理獎品、庫存與兌換紀錄（僅限 ADMIN） |
 | **Stage API** | [https://localhost/api/v1/stage](https://localhost/api/v1/stage) | 查詢工作人員目前崗位（公開）；`PUT /stage` 切換崗位並推送 `stage.changed`、`POST /stage/clear` 讓崗位大螢幕回到待機（僅限 STAFF、ADMIN） |
-| **Events WebSocket**| `wss://localhost/ws` | 即時通訊雙向閘道（`player.*`, `battle.*`, `quest.*`, `quests.changed`, `shops.changed`, `leaderboard.changed`, `prizes.changed`, `prize.*`, `shop.*`, `equipment.*`, `card.*`, `skill.*`, `adventurer.level_up`, `adventurer.rank_up`, `stage.changed`, `status.viewed`, `guild.scanned`, `station.cleared`） |
+| **Events WebSocket**| `wss://localhost/ws` | 即時事件閘道，以 `?displayId=` 訂閱崗位；每次連上先送 `screen.snapshot`，之後推送事件（`player.*`, `battle.*`, `quest.*`, `quests.changed`, `shops.changed`, `leaderboard.changed`, `prizes.changed`, `prize.*`, `shop.*`, `equipment.*`, `card.*`, `skill.*`, `adventurer.level_up`, `adventurer.rank_up`, `stage.changed`, `status.viewed`, `guild.scanned`, `station.cleared`） |
 | **PostgreSQL** | 內部 `postgres:5432` | 資料庫連接埠（Docker 整合環境僅限內部存取；本機原始碼模式可按需暴露） |
 
 > **瀏覽器自簽憑證警告說明**：本地自簽憑證未經公認 CA 簽署，首次進入瀏覽器會顯示安全警告（如「您的連線不是私人連線」），請點選 **進階** ──► **繼續前往 localhost（不安全）** 即可正常使用。

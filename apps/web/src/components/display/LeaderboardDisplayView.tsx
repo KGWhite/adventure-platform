@@ -122,7 +122,7 @@ export function LeaderboardDisplayView() {
       )}
 
       <p className={`ranking-hint ${connected ? '' : 'offline'}`} role="status">
-        {connected ? '完成公會委託、討伐 Boss 都能累積功績。' : '連線中斷，正在重新連線。'}
+        {connected ? '完成公會委託、討伐 Boss 都能累積功績。' : '重新連線中，請稍候。'}
       </p>
     </div>
   );

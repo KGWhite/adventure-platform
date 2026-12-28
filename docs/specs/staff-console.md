@@ -100,7 +100,7 @@ enum Role {
 
 - Migration：`Role` 新增 `STAFF`。
 - Seed：新增開發用帳號 `staff`（`STAFF`），不建立冒險者檔案。
-- 目前崗位存在 API 記憶體（`StageService`），API 重啟後回到未選崗位；不建資料表。
+- 目前崗位存在 API 記憶體（`StageService`），API 重啟後回到未選崗位；不建資料表。（後續的大螢幕同步切片改為存進 `stage` 資料表。）
 
 ## 5. API
 
@@ -280,7 +280,7 @@ interface StationClearedData {
 ## 9. 風險與後續
 
 - **既有頁面需要登入**：`/guild` 與 `/actor/*` 改為需要登入後，現場平板或手機要先登入工作人員帳號；token 過期時會被導回登入頁。
-- **崗位狀態在記憶體**：API 重啟後大螢幕回到待機畫面，需要工作人員重新選擇崗位；第一版可接受。
+- **崗位狀態在記憶體**（已由大螢幕同步切片解決）：API 重啟後大螢幕回到待機畫面，需要工作人員重新選擇崗位；第一版可接受。
 - **單一舞台**：只有一組「手機 + 大螢幕」。之後要支援多組時，可將崗位狀態改為以舞台或工作人員為鍵，`/display` 改為 `/display/stage/<stageId>`。
 - **既有問題**：`GuildTerminalView` 的 SSE 備援網址為 `/api/v1/events/sse`，但 API 實際路徑是 `/api/v1/events/stream`；拆分公會畫面時改用共用的 `useGameEvents` 一併修正。
 - **後續延伸**：多位工作人員分工、「下一位」與閒置逾時統一規則、工作人員操作稽核、GM 監看所有崗位的控制台。
@@ -301,7 +301,7 @@ interface StationClearedData {
   - **崗位清單前後端各一份**（§2）：`packages/shared` 尚未被任何應用程式引用，為四個字串建立共用套件屬於預先建置基礎設施，因此兩邊各自定義並互相註明。
   - **卸下裝備也需要權限**（§5.3）：`DELETE /players/:playerId/equipment/:slot` 同樣會改變遊戲狀態，一併改為僅限 `STAFF`、`ADMIN`。
 - **權限實作**：受保護端點使用 `@StaffOnly()`（`auth/decorators/staff-only.decorator.ts`，組合 `JwtAuthGuard`、`RolesGuard` 與 `@Roles(STAFF, ADMIN)`）。前端以 `utils/apiFetch.ts` 帶上 token，收到 401 時清除 token 並導回 `/login?next=`；路由權限集中在 `router/routeAccess.ts`。
-- **大螢幕訂閱**：`/display` 以固定頻道 `stage` 接收 `stage.changed`（以 `displayId: 'all'` 廣播），每次 WebSocket 連上後重新呼叫 `GET /stage`；各崗位大畫面各自訂閱自己的 `nodeId`。
+- **大螢幕訂閱**：`/display` 以固定頻道 `stage` 接收 `stage.changed`（以 `displayId: 'all'` 廣播），每次 WebSocket 連上後重新呼叫 `GET /stage`（後續的大螢幕同步切片改為連上時由伺服器送出 `screen.snapshot`，並移除 SSE）；各崗位大畫面各自訂閱自己的 `nodeId`。
 - **公會畫面拆分**：`GuildCounter` 承接原 `GuildTerminalView` 的掃卡、狀態、任務與裝備邏輯，`/guild` 只保留頁首與 `GuildCounter`。即時更新改用共用的 `useGameEvents('guild-01')`，修正原本 SSE 備援網址（`/api/v1/events/sse`）錯誤；原本 WebSocket 未帶 `displayId` 時實際訂閱到 `boss-01` 並依 `battle.victory` 重新整理，現在改依 `guild-01` 的 `quest.progress_updated` 與 `quest.completed`。
 - **背景崗位釋放刷卡器**：首版保留背景崗位後，切走的崗位相機與 NFC 仍在運作，可能搶用鏡頭或處理到別的崗位的刷卡。各操作畫面新增 `active` prop，失去焦點時關閉相機與 NFC。
 - **jsQR 依賴**：選用 jsQR 1.4.0（純 JavaScript、無相依、離線可用）。`barcode-detector` polyfill 預設從 CDN 下載約 1 MB 的 WebAssembly 解碼器，需要另外處理離線部署；jsQR 自 2021 年後沒有新版本，但功能穩定完整。解碼前將畫面縮到最寬 640px 以控制運算量。

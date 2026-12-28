@@ -308,6 +308,13 @@ export function GuildDisplayView({ nodeId }: { nodeId?: string } = {}) {
         break;
       }
 
+      // Changes made while disconnected were missed
+      case 'screen.snapshot': {
+        backToIdle();
+        loadQuests();
+        break;
+      }
+
       case 'station.cleared': {
         backToIdle();
         break;
