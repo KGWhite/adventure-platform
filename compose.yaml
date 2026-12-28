@@ -24,7 +24,7 @@ services:
     environment:
       PORT: ${PORT:-3000}
       DATABASE_URL: postgresql://${POSTGRES_USER:-adventure_user}:${POSTGRES_PASSWORD:-adventure_password}@postgres:5432/${POSTGRES_DB:-adventure_platform}?schema=public
-      JWT_SECRET: ${JWT_SECRET:-adventure-platform-jwt-secret-mvp-key-2026}
+      JWT_SECRET: ${JWT_SECRET:-}
       SEED_DEMO_DATA: ${SEED_DEMO_DATA:-false}
       ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}

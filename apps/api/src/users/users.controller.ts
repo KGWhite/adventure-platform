@@ -98,6 +98,8 @@ export class UsersController {
   }
 
   @Get(':id')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(Role.ADMIN)
   async getUser(@Param('id') id: string): Promise<SafeUser> {
     return this.usersService.findById(id);
   }

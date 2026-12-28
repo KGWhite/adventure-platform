@@ -249,6 +249,7 @@ To support the physical RPG gameplay where real-world spaces represent the game 
 - **Completed**: Shop administration (`/admin/shop`)
 - **Completed**: Leaderboard big screen (`/display/leaderboard-01`, leaderboard station in `/staff`)
 - **Completed**: Prize redemption (`prize-01` station and display, `/admin/prizes`, `/user/rewards`)
+- **Completed**: Production hardening (private `JWT_SECRET` required, login attempt limit, admin-only account lookup)
 - **Next Candidates**: Promotion boss battle
 
 See [Game Design Document](../game-design.md) for full scenario descriptions and the Phase 1 Boss Battle POC specification.
