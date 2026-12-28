@@ -86,6 +86,12 @@ Adventure Platform (`adventure-platform`) 是一個**實體 RPG 遊戲平台／�
 - **已完成：排行榜大螢幕**：
   - **排行榜 `/display/leaderboard-01`**：依累計功績顯示前十名冒險者（前三名放大），同功績並列同名次，尚無功績者不列入；獲得功績或晉升後立即更新。
   - **總控台切換**：`/staff` 新增「排行榜」崗位，選擇後 `/display` 同步顯示排行榜，手機顯示相同名單。
+- **已完成：獎勵兌換所**：
+  - **現場兌換**：`/staff` 新增「兌換所」崗位，工作人員刷冒險者卡、選獎品、確認後當場交出。兌換扣金幣、不扣功績；扣款、庫存與紀錄同時成立，重複送出只算一次。
+  - **兌換限制**：每種獎品可設庫存、每人上限與最低階級；手機與大螢幕都會顯示不能兌換的原因。
+  - **大螢幕 `/display/prize-01`**：待機時顯示獎品、所需金幣與剩餘數量，刷卡後同步手機的選擇並播放兌換成功畫面。
+  - **獎品管理 `/admin/prizes`**：新增、編輯、開關獎品與調整庫存；查詢兌換紀錄，取消時退回當時支付的金幣並加回庫存。
+  - **冒險者頁面 `/user/rewards`**：查看獎品與自己的兌換紀錄。
 - **下一步候選**：
   - 晉升 Boss 戰。
 
@@ -169,8 +175,9 @@ Adventure Platform (`adventure-platform`) 是一個**實體 RPG 遊戲平台／�
 - **後端防護**：管理員專用 API（如 `GET /api/v1/admin/summary`）受 `RolesGuard` 與 `@Roles(Role.ADMIN)` 保護；`USER` 請求將直接遭到拒絕並回傳 `403 Forbidden`。
 - **管理類寫入端點**：`POST /api/v1/users`、`POST /api/v1/adventurers`、`POST /api/v1/credentials` 同樣僅限 `ADMIN`（未帶 Token 回傳 `401`，`USER` 回傳 `403`）。`POST /api/v1/users` 不接受用戶端指定 `role`，新建帳號一律為 `USER`；工作人員帳號由 `POST /api/v1/users/staff` 建立（一律為 `STAFF`，密碼至少 8 個字元），名單以 `GET /api/v1/users/staff` 查詢，「公會管理員」權限以 `PATCH /api/v1/users/staff/:id` 開關（`isGuildManager`，立即生效），三者同樣僅限 `ADMIN`。
 - **任務與獎勵設定端點**：`GET /api/v1/admin/quests`、`POST /api/v1/quests`、`PUT /api/v1/quests/:id`、`PATCH /api/v1/bosses/:id/reward` 與 `/api/v1/admin/shops/:shopId/items`（`GET`、`POST`、`PUT /:itemId`）僅限 `ADMIN`。
+- **獎品與兌換紀錄端點**：`/api/v1/admin/prizes` 與 `/api/v1/admin/prize-redemptions` 僅限 `ADMIN`；`GET /api/v1/prizes/redemptions/mine` 需登入，只回傳自己的紀錄。
 - **晉升審核端點**：`POST /api/v1/promotions` 送出申請僅限 `STAFF` 或 `ADMIN`；核准與退回（`/:id/approve`、`/:id/reject`）僅限 `ADMIN` 或 `isGuildManager` 的 `STAFF`，其他工作人員回傳 `403 GUILD_MANAGER_REQUIRED`；`GET /api/v1/promotions` 僅限 `ADMIN`。
-- **世界節點寫入端點**：會改變遊戲狀態的端點僅限 `STAFF` 或 `ADMIN`（`@StaffOnly()`；未帶 Token 回傳 `401`，`USER` 回傳 `403`）：`POST /battles/scan`、`POST /battles`、`POST /battles/:id/attack`、`POST /battles/:id/cards`、`POST /battles/:id/reward`、`POST /shops/:shopId/scan`、`POST /shops/:shopId/purchases`、`POST /guild/scan`、`POST /player-quests`、`POST /player-quests/:id/claim`、`POST /players/:playerId/equipment`、`DELETE /players/:playerId/equipment/:slot`、`POST /shops/:shopId/preview`、`PUT /stage`、`POST /stage/clear`。`POST /status/scan`、所有 `GET` 查詢端點與即時事件維持公開。
+- **世界節點寫入端點**：會改變遊戲狀態的端點僅限 `STAFF` 或 `ADMIN`（`@StaffOnly()`；未帶 Token 回傳 `401`，`USER` 回傳 `403`）：`POST /battles/scan`、`POST /battles`、`POST /battles/:id/attack`、`POST /battles/:id/cards`、`POST /battles/:id/reward`、`POST /shops/:shopId/scan`、`POST /shops/:shopId/purchases`、`POST /guild/scan`、`POST /player-quests`、`POST /player-quests/:id/claim`、`POST /players/:playerId/equipment`、`DELETE /players/:playerId/equipment/:slot`、`POST /shops/:shopId/preview`、`POST /prizes/scan`、`POST /prizes/preview`、`POST /prizes/redemptions`、`PUT /stage`、`POST /stage/clear`。`POST /status/scan`、所有 `GET` 查詢端點與即時事件維持公開。
 - **請求驗證**：API 啟用全域 `ValidationPipe`（`whitelist` + `forbidNonWhitelisted` + `transform`），所有 Request Body DTO 以 `class-validator` 宣告規則；缺漏必填欄位或夾帶未宣告欄位一律回傳 `400 Bad Request`。
 - **前端路由守衛**：
   - 未登入使用者訪問 `/user`、`/admin`、`/staff`、`/guild` 或 `/actor/*` 自動跳轉至 `/login`；工作人員頁面會帶上 `?next=`，登入後回到原頁。
@@ -188,19 +195,20 @@ Adventure Platform (`adventure-platform`) 是一個**實體 RPG 遊戲平台／�
 | `/user` | `USER` | 行動優先冒險者儀表板：稱號、階級、功績晉升進度條、資格證卡片、裝備與背包（唯讀）、公會公告事項 |
 | `/user/profile` | `USER` | 冒險者個人詳細檔案：帳號 ID、階級詳細門檻、綁定憑證清單與登出功能 |
 | `/user/quests` | `USER` | 公會委託告示欄（唯讀）：讀取 `GET /api/v1/quests` 顯示任務與金幣／功績報酬，並提示前往 `/guild` 掃卡接取與領獎 |
-| `/user/rewards` | `USER` | 公會獎勵兌換所：功績兌換獎勵（Coming soon 整備中） |
+| `/user/rewards` | `USER` | 公會獎勵兌換所：可用金幣兌換的獎品與自己的兌換紀錄（現場兌換） |
 | `/admin` | `ADMIN` | 公會管理控制台：總覽數據卡片、冒險者名冊、階級門檻清單、憑證管理、工作人員、任務管理、晉升審核與獎勵設定 |
 | `/c/player/:value`、`/c/action/:value` | 公開 | **卡片網址**：手機直接開啟 NFC 或 QR 卡片時顯示的說明頁，不讀取冒險者資料 |
 | `/status` | 公開 / 現場 | **冒險者狀態終端 (Status Terminal)**：給小朋友自助刷 ID 卡的平板／大螢幕畫面，待機時顯示各等級解鎖的技能，顯示等級徽章、升級進度、技能卡牆（已學會／未解鎖），升級後播放 LEVEL UP 演出；20 秒無操作回到待機 |
-| `/staff` | `STAFF`、`ADMIN` | **工作人員總控台 (Staff Console)**：一支手機扮演所有崗位，上方崗位切換列（公會、商店、Boss、狀態、排行榜），切換時大螢幕 `/display` 同步切換；各崗位保留畫面狀態（進行中的 Boss 戰不中斷），內建測試卡，兼作統一測試入口 |
+| `/staff` | `STAFF`、`ADMIN` | **工作人員總控台 (Staff Console)**：一支手機扮演所有崗位，上方崗位切換列（公會、商店、Boss、狀態、排行榜、兌換所），切換時大螢幕 `/display` 同步切換；各崗位保留畫面狀態（進行中的 Boss 戰不中斷），內建測試卡，兼作統一測試入口 |
 | `/guild` | `STAFF`、`ADMIN` | **公會實體終端機 (Guild Terminal)**：平板/Kiosk 終端，QR 或 NFC 掃卡、檢視冒險者狀態、接取委託、任務完成領獎結算、階級晉升申請與審核、裝備與卸下裝備 |
 | `/actor/boss` | `STAFF`、`ADMIN` | **世界角色終端 (World Actor)**：Boss 操偶師專用，手機單手操作，相機或 NFC 掃卡辨識、發起戰鬥；可切換按鈕攻擊或行動卡攻擊（相機連續掃描、Web NFC、手動卡片） |
 | `/actor/shop/:shopId` | `STAFF`、`ADMIN` | **商店店主終端 (World Actor)**：店主手機以 QR 或 NFC 掃卡（預設 `shop-01`），顯示可購清單與鎖定原因、確認購買並可立即裝備 |
-| `/display` | 公開 / 現場 | **跟隨模式大螢幕 (Follow Display)**：依 `/staff` 目前崗位切換為公會、商店、Boss、狀態查詢或排行榜大畫面；未選崗位時顯示「冒險者世界」待機畫面 |
+| `/display` | 公開 / 現場 | **跟隨模式大螢幕 (Follow Display)**：依 `/staff` 目前崗位切換為公會、商店、Boss、狀態查詢、排行榜或兌換所大畫面；未選崗位時顯示「冒險者世界」待機畫面 |
 | `/display/guild-*` | 公開 / 現場 | **公會呈現終端 (Display Node)**：如 `/display/guild-01`，閒置顯示委託告示板；刷卡後同步櫃台手機的冒險者狀態、裝備與委託（可接取、進行中進度、可領獎）；接任務、完成委託與升級演出；換卡時回到告示板 |
 | `/display/status-*` | 公開 / 現場 | **狀態查詢呈現終端 (Display Node)**：如 `/display/status-01`，閒置時顯示各等級功績門檻與解鎖技能，刷卡後顯示該節點刷卡結果的等級、技能卡牆與 LEVEL UP 演出 |
 | `/display/shop-*` | 公開 / 現場 | **商店呈現終端 (Display Node)**：如 `/display/shop-01`，閒置時顯示完整商品一覽（價格、數值、階級需求），讓冒險者先挑選；刷卡後顯示金幣與該冒險者的商品陳列（含鎖定原因），店員點選商品時同步放大；購得裝備動效與裝備變更提示；下一位時回到商品一覽 |
 | `/display/leaderboard-*` | 公開 / 現場 | **排行榜呈現終端 (Display Node)**：如 `/display/leaderboard-01`，依累計功績顯示前十名冒險者的名稱、階級、等級與功績，即時更新 |
+| `/display/prize-*` | 公開 / 現場 | **兌換所呈現終端 (Display Node)**：如 `/display/prize-01`，閒置時顯示獎品、所需金幣與剩餘數量；刷卡後顯示該冒險者可兌換的獎品，並播放兌換成功畫面 |
 | `/display/:displayId` | 公開 / 現場 | **世界呈現終端 (Display Node)**：以路徑中的 `displayId`（預設情境為 `boss-01`）訂閱即時事件；上列以外的路徑皆渲染 Boss Display。閒置時顯示 Boss 數值與行動卡技能組合表；大螢幕沉浸式 RPG HUD，WebSocket 即時血條動畫、受擊飄字、勝利演出 |
 
 ### 前端 UI 架構基礎 (MUI Shared Design Foundation)
@@ -231,6 +239,7 @@ Adventure Platform (`adventure-platform`) 是一個**實體 RPG 遊戲平台／�
    - `AdminPromotionsView`：晉升申請查詢、核准與退回（`/admin/promotions`）。
    - `AdminQuestsView`：公會委託的新增、編輯與開關（`/admin/quests`）。
    - `AdminShopView`：商店商品的新增、編輯與上下架（`/admin/shop`）。
+   - `AdminPrizesView`：獎品與庫存管理、兌換紀錄查詢與取消（`/admin/prizes`）。
    - `AdminRewardsView`：擊敗 Boss 的金幣與功績設定（`/admin/rewards`）。
 6. **體驗版面隔離與主題一致性 (`src/layouts/`)**：
    - `UserLayout`：專屬冒險者消費端遊戲化體驗，支援行動優先觸控與底部導覽。
@@ -337,6 +346,7 @@ adventure-platform/
 │   │       ├── inventory/        # 冒險者背包、裝備與卸下、裝備數值計算模組
 │   │       ├── leaderboard/      # 冒險者功績排行榜模組
 │   │       ├── prisma/           # PrismaService / PrismaModule
+│   │       ├── prizes/           # 獎品、金幣兌換與兌換紀錄模組
 │   │       ├── promotions/       # 階級晉升申請、審核與晉升儀式模組
 │   │       ├── quests/           # 任務查詢、接取、進度更新與報酬領取模組
 │   │       ├── progression/      # 等級換算、技能解鎖與 /status 掃卡模組
@@ -355,7 +365,7 @@ adventure-platform/
 │       │   │   ├── admin/               # 管理員元件 (Dashboard、名冊、階級、憑證)
 │       │   │   ├── adventurer/          # 冒險者元件 (RankBadge、MeritProgress、CredentialStatusCard、InventoryCard)
 │       │   │   ├── common/              # 共享版面原語 (PageContainer、PageHeader 等)
-│       │   │   ├── display/             # 世界呈現終端 (跟隨模式 /display、Guild / Shop / Boss / Status / Leaderboard Display)
+│       │   │   ├── display/             # 世界呈現終端 (跟隨模式 /display、Guild / Shop / Boss / Status / Leaderboard / Prize Display)
 │       │   │   ├── feedback/            # 遊戲即時回饋覆蓋層 (GameFeedbackOverlay)
 │       │   │   ├── guild/               # 公會櫃台 (GuildCounter) 與 /guild 終端機，含裝備面板
 │       │   │   ├── staff/               # 工作人員總控台 (/staff) 與狀態查詢崗位
@@ -549,8 +559,9 @@ Host Network (Debian 13)
 | **Level Guide API** | [https://localhost/api/v1/status/levels](https://localhost/api/v1/status/levels) | 各等級功績門檻與技能解鎖等級（公開；供狀態查詢與 Boss 待機畫面） |
 | **Status Scan API** | `POST https://localhost/api/v1/status/scan` | `/status` 終端與狀態查詢崗位刷卡：等級進度、已學會與未解鎖技能、NEW 標記（公開；同時推送 `status.viewed`） |
 | **Leaderboard API** | [https://localhost/api/v1/leaderboard](https://localhost/api/v1/leaderboard) | 累計功績前十名（公開；只含名次、顯示名稱、階級、等級與功績） |
+| **Prizes API** | [https://localhost/api/v1/prizes](https://localhost/api/v1/prizes) | 開放兌換的獎品（公開）；`POST /prizes/scan`、`/preview`、`/redemptions` 供兌換所刷卡、同步大螢幕與兌換（僅限 STAFF、ADMIN）；`/admin/prizes`、`/admin/prize-redemptions` 管理獎品、庫存與兌換紀錄（僅限 ADMIN） |
 | **Stage API** | [https://localhost/api/v1/stage](https://localhost/api/v1/stage) | 查詢工作人員目前崗位（公開）；`PUT /stage` 切換崗位並推送 `stage.changed`、`POST /stage/clear` 讓崗位大螢幕回到待機（僅限 STAFF、ADMIN） |
-| **Events WebSocket**| `wss://localhost/ws` | 即時通訊雙向閘道（`player.*`, `battle.*`, `quest.*`, `quests.changed`, `shops.changed`, `leaderboard.changed`, `shop.*`, `equipment.*`, `card.*`, `skill.*`, `adventurer.level_up`, `adventurer.rank_up`, `stage.changed`, `status.viewed`, `guild.scanned`, `station.cleared`） |
+| **Events WebSocket**| `wss://localhost/ws` | 即時通訊雙向閘道（`player.*`, `battle.*`, `quest.*`, `quests.changed`, `shops.changed`, `leaderboard.changed`, `prizes.changed`, `prize.*`, `shop.*`, `equipment.*`, `card.*`, `skill.*`, `adventurer.level_up`, `adventurer.rank_up`, `stage.changed`, `status.viewed`, `guild.scanned`, `station.cleared`） |
 | **PostgreSQL** | 內部 `postgres:5432` | 資料庫連接埠（Docker 整合環境僅限內部存取；本機原始碼模式可按需暴露） |
 
 > **瀏覽器自簽憑證警告說明**：本地自簽憑證未經公認 CA 簽署，首次進入瀏覽器會顯示安全警告（如「您的連線不是私人連線」），請點選 **進階** ──► **繼續前往 localhost（不安全）** 即可正常使用。
@@ -579,6 +590,7 @@ PWA 功能（Web App Manifest 安裝、Service Worker 快取）嚴格要求在�
 - **（測試）冒險者個人檔案**：名稱 `Rookie Adventurer`，預設階級為 `Rank F`。
 - **（測試）Demo 冒險者**：`aria`（Aria）與 `leon`（Leon），密碼同為 `adventurer123`（角色: `USER`）。
 - **（測試）憑證**：`ADV-DEV-001-QR` (`QRCODE`) 與 `ADV-DEV-001-NFC` (`NFC`) 屬於 Rookie Adventurer；`cred-demo-001` 屬於 Aria、`cred-demo-002` 屬於 Leon（皆為 `QRCODE`）。
+- **（測試）獎品**：冒險貼紙（150 金幣）、公會徽章（400 金幣）、小龍玩偶（900 金幣）。
 - **世界 Boss**：`boss-01` Black Knight（HP 150，勝利獎勵 120 Gold / 10 功績）。
 - **任務**：`First Steps in the Guild`（`quest-starter-001`，50 功績）與 `討伐黑騎士 (Defeat the Black Knight)`（`quest-defeat-black-knight`，目標 `boss-01`，報酬 200 Gold / 20 功績）。
 - **初始獎勵骨架**：`Guild Welcome Badge`（`virtual_item` 類型，演示擴充點）。

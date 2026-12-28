@@ -12,6 +12,7 @@ import type {
 import { SLOT_LABELS, itemIcon, itemStatLabel } from '../../utils/itemIcons.js';
 import { apiFetch } from '../../utils/apiFetch.js';
 import { SHOP_LOCK_LABELS, relockOffers } from '../../utils/shopOffers.js';
+import { newRequestId } from '../../utils/requestId.js';
 import { playScanFeedback } from '../../utils/scanFeedback.js';
 import { identityCardProblem, parseScanPayload } from '../../utils/scanPayload.js';
 import { stationErrorMessage } from '../../utils/stationError.js';
@@ -25,13 +26,6 @@ const DEMO_CARDS = [
   { name: 'Leon', cred: 'cred-demo-002' },
   { name: 'Rookie', cred: 'ADV-DEV-001-QR' },
 ];
-
-function newRequestId(): string {
-  if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) {
-    return crypto.randomUUID();
-  }
-  return `req-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
-}
 
 interface ShopActorViewProps {
   // Shop to operate when embedded in the /staff console; defaults to the URL

@@ -62,6 +62,8 @@ model User {
   questApprovals    QuestCompletion[]  @relation("QuestApprover")
   promotionReviews  PromotionRequest[] @relation("PromotionReviewer")
   promotionSubmits  PromotionRequest[] @relation("PromotionRequester")
+  prizeHandovers    PrizeRedemption[]  @relation("PrizeRedeemer")
+  prizeCancels      PrizeRedemption[]  @relation("PrizeCanceller")
 
   @@map("users")
 }
@@ -79,6 +81,7 @@ model Rank {
   promotionsFrom     PromotionRequest[]  @relation("PromotionFrom")
   promotionsTo       PromotionRequest[]  @relation("PromotionTo")
   shopItems          ShopItem[]
+  prizes             Prize[]
 
   @@map("ranks")
 }
@@ -106,6 +109,7 @@ model AdventurerProfile {
   playerQuests       PlayerQuest[]
   playerItems        PlayerItem[]
   purchases          Purchase[]
+  prizeRedemptions   PrizeRedemption[]
 
   @@map("adventurer_profiles")
 }
@@ -331,6 +335,47 @@ model Purchase {
   item       Item              @relation(fields: [itemId], references: [id])
 
   @@map("purchases")
+}
+
+// Physical prizes adventurers exchange gold for
+model Prize {
+  id             String            @id @default(cuid())
+  name           String
+  description    String?
+  iconKey        String?
+  price          Int
+  stock          Int
+  perPersonLimit Int               @default(1)
+  requiredRankId String?
+  sortOrder      Int               @default(0)
+  enabled        Boolean           @default(true)
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+  requiredRank   Rank?             @relation(fields: [requiredRankId], references: [id])
+  redemptions    PrizeRedemption[]
+
+  @@map("prizes")
+}
+
+// prizeName and price are kept as they were when the prize was handed over
+model PrizeRedemption {
+  id            String            @id @default(cuid())
+  prizeId       String
+  adventurerId  String
+  prizeName     String
+  price         Int
+  requestId     String            @unique
+  redeemedById  String?
+  createdAt     DateTime          @default(now())
+  cancelledAt   DateTime?
+  cancelledById String?
+  prize         Prize             @relation(fields: [prizeId], references: [id])
+  adventurer    AdventurerProfile @relation(fields: [adventurerId], references: [id], onDelete: Cascade)
+  redeemedBy    User?             @relation("PrizeRedeemer", fields: [redeemedById], references: [id], onDelete: SetNull)
+  cancelledBy   User?             @relation("PrizeCanceller", fields: [cancelledById], references: [id], onDelete: SetNull)
+
+  @@index([adventurerId, prizeId])
+  @@map("prize_redemptions")
 }
 
 model ActionCard {

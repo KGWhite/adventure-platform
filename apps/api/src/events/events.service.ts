@@ -13,6 +13,7 @@ import type {
   GameEvent,
   GameEventType,
   PlayerScannedData,
+  PrizePreviewedData,
   QuestAcceptedData,
   QuestCompletedData,
   QuestProgressUpdatedData,
@@ -171,6 +172,23 @@ export class EventsService {
   /** An adventurer's merit or rank went up; leaderboards reload. */
   emitLeaderboardChanged() {
     return this.emit('leaderboard.changed', 'all', {});
+  }
+
+  /** Prizes or stock were edited; the prize station and its display reload. */
+  emitPrizesChanged() {
+    return this.emit('prizes.changed', 'all', {});
+  }
+
+  emitPrizeScanned<T>(displayId: string, data: T) {
+    return this.emit('prize.scanned', displayId, data);
+  }
+
+  emitPrizePreviewed(displayId: string, data: PrizePreviewedData) {
+    return this.emit('prize.previewed', displayId, data);
+  }
+
+  emitPrizeRedeemed<T>(displayId: string, data: T) {
+    return this.emit('prize.redeemed', displayId, data);
   }
 
   emitStageChanged(data: StageChangedData) {

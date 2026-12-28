@@ -6,7 +6,7 @@ This document defines the core domain model established in Phase 2 and extended 
 
 The system models an **Adventurer Guild**:
 - **USER** (`Role.USER`): An adventurer who registers credentials, accepts quests, and progresses through guild ranks.
-- **STAFF** (`Role.STAFF`): On-site staff who operate world node stations (guild counter, shop, boss, status, leaderboard) from the `/staff` console. No adventurer profile.
+- **STAFF** (`Role.STAFF`): On-site staff who operate world node stations (guild counter, shop, boss, status, leaderboard, prizes) from the `/staff` console. No adventurer profile.
 - **ADMIN** (`Role.ADMIN`): A guild administrator who creates and manages quests, approves promotions, and configures guild ranks and rewards. Can also use the staff console.
 
 ```text
@@ -31,7 +31,7 @@ The system models an **Adventurer Guild**:
 └──────────────────┘
 ```
 
-> The diagram shows the Phase 4 identity and progression entities. `PlayerQuest` (AdventurerProfile ↔ Quest progress), `Boss`, `Battle` (AdventurerProfile ↔ Boss), and the Shop + Equipment entities (`Item`, `Shop`, `ShopItem`, `PlayerItem`, `Purchase`) are described in [Core Entities](#2-core-entities).
+> The diagram shows the Phase 4 identity and progression entities. `PlayerQuest` (AdventurerProfile ↔ Quest progress), `Boss`, `Battle` (AdventurerProfile ↔ Boss), and the Shop + Equipment entities (`Item`, `Shop`, `ShopItem`, `PlayerItem`, `Purchase`) and prize redemption (`Prize`, `PrizeRedemption`) are described in [Core Entities](#2-core-entities).
 
 ### Intended MVP Gameplay & Progression Loop
 The end-to-end progression loop designed for the MVP is:
@@ -47,7 +47,7 @@ Adventurer (User)
                                             └─► Rank Up (Upgraded to next Rank)
 ```
 > [!NOTE]
-> Phase 4 established the **database and domain skeleton** for this loop. The Boss and Guild + Quest vertical slices then implemented quest acceptance, automatic progress on boss defeat, and reward claiming via `PlayerQuest` (merit is written to `MeritLedger` on claim). Rank Up added promotion requests, review and the `requiredRankId` check when accepting a quest. `Reward` fulfillment is still not implemented.
+> Phase 4 established the **database and domain skeleton** for this loop. The Boss and Guild + Quest vertical slices then implemented quest acceptance, automatic progress on boss defeat, and reward claiming via `PlayerQuest` (merit is written to `MeritLedger` on claim). Rank Up added promotion requests, review and the `requiredRankId` check when accepting a quest. Physical prizes are redeemed with gold through `Prize` and `PrizeRedemption`; the extensible `Reward` catalog is still not used.
 
 ---
 
@@ -240,6 +240,14 @@ Immutable audit record of a gold purchase.
 - `createdAt`: Timestamp
 - **Transaction Rule**: Debit, `PlayerItem` creation and `Purchase` creation run in one transaction. Gold is debited with a conditional update (`gold >= price`), so concurrent purchases can never overdraw an adventurer.
 
+### Prize (`prizes` table) & PrizeRedemption (`prize_redemptions` table)
+Physical prizes handed over on site in exchange for gold. Merit is never spent.
+- `Prize`: `name`, `description`, `iconKey`, `price` (gold), `stock`, `perPersonLimit` (default 1), optional `requiredRankId`, `sortOrder`, `enabled`
+- `PrizeRedemption`: `prizeId`, `adventurerId` (cascade delete), `prizeName` and `price` as they were at the time, unique `requestId`, `redeemedById` (staff), `createdAt`, `cancelledAt`, `cancelledById` (admin)
+- **Transaction Rule**: Redeeming locks the adventurer row, then the prize row, checks limit, stock, rank and gold, and saves the debit, the stock change and the record together. Replaying a `requestId` returns the original redemption.
+- **Stock**: Changed by a relative amount (`POST /admin/prizes/:id/stock`), never overwritten by the edit form, so edits are safe while prizes are handed over.
+- **Cancelling**: Only admins, once per redemption. Returns the gold paid, puts one prize back in stock and frees the per-person limit.
+
 ### ActionCard (`action_cards` table)
 A shared venue action card — "what am I doing", as opposed to `Credential` — "who am I". Not owned by any adventurer.
 - `id`: Unique identifier (CUID)
@@ -262,7 +270,7 @@ While the current UI theme is styled as an **Adventurer Guild**, all backend dat
     - *Actor Control*: Live staff mobile operation terminal (`Actor Mode`).
     - *Output*: Presentation endpoints (`Display Node`, expanding to `World Output Node` with audio/light/mechanics).
   - **Interaction & Rule**: Implemented today via Guild quest acceptance / reward claiming and server-authoritative Boss battles. Future nodes will support dynamic interactions (purchases, Boss duels, buff acquisitions) evaluated by a dynamic Rule Engine.
-  - **Dual-Track Economy**: `MeritLedger` models enduring status (**Merit**). Expendable currency (**Coins**) is stored as `AdventurerProfile.gold`, granted by battles and quests and spent at shops (each spend recorded in `Purchase`); minigame spending is not implemented yet.
+  - **Dual-Track Economy**: `MeritLedger` models enduring status (**Merit**). Expendable currency (**Coins**) is stored as `AdventurerProfile.gold`, granted by battles and quests and spent at shops and on prizes (each spend recorded in `Purchase` or `PrizeRedemption`); minigame spending is not implemented yet.
 - Core business logic and database tables remain reusable for future alternative game templates (e.g., sci-fi, corporate onboarding, school treasure hunts, live camp RPGs).
 
 ---
@@ -350,9 +358,20 @@ The platform implements a lightweight token-based authentication mechanism desig
 | `GET` | `/api/v1/action-cards` | Public | List enabled action cards |
 | `GET` | `/api/v1/status/levels` | Public | Level merit thresholds and skills with their unlock level (idle status and boss screens) |
 | `POST` | `/api/v1/status/scan` | Public (terminal) | `/status` kiosk and status station scan: level progress, learned / locked skills, NEW flags; marks the level as seen and publishes `status.viewed` |
+| `GET` | `/api/v1/prizes` | Public | Prizes open for redemption, with price and stock |
+| `POST` | `/api/v1/prizes/scan` | **STAFF / ADMIN** | Resolve an adventurer and list prizes with the reason a prize is locked; publishes `prize.scanned` |
+| `POST` | `/api/v1/prizes/preview` | **STAFF / ADMIN** | Highlight a prize on the prize display (`prizeId` or `null`) |
+| `POST` | `/api/v1/prizes/redemptions` | **STAFF / ADMIN** | Redeem a prize for gold; idempotent by `requestId`; publishes `prize.redeemed` |
+| `GET` | `/api/v1/prizes/redemptions/mine` | **Authenticated** | The signed-in adventurer's own redemptions |
+| `GET` | `/api/v1/admin/prizes` | **ADMIN only** | Every prize, closed ones included, with `redeemedCount` |
+| `POST` | `/api/v1/admin/prizes` | **ADMIN only** | Create a prize; publishes `prizes.changed` |
+| `PUT` | `/api/v1/admin/prizes/:id` | **ADMIN only** | Edit, open or close a prize (stock is not changed) |
+| `POST` | `/api/v1/admin/prizes/:id/stock` | **ADMIN only** | Add to or take from the stock (`change`) |
+| `GET` | `/api/v1/admin/prize-redemptions` | **ADMIN only** | Latest 200 redemptions, optionally by adventurer name (`search`) |
+| `POST` | `/api/v1/admin/prize-redemptions/:id/cancel` | **ADMIN only** | Cancel a redemption: gold and stock are returned |
 | `GET` | `/api/v1/leaderboard` | Public | Top ten adventurers by accumulated merit (place, display name, rank, level, merit) |
 | `GET` | `/api/v1/stage` | Public | Station the staff console is operating (`nodeId` or `null`) |
-| `PUT` | `/api/v1/stage` | **STAFF / ADMIN** | Switch station (`guild-01`, `shop-01`, `boss-01`, `status-01`, `leaderboard-01` or `null`); broadcasts `stage.changed` |
+| `PUT` | `/api/v1/stage` | **STAFF / ADMIN** | Switch station (`guild-01`, `shop-01`, `boss-01`, `status-01`, `leaderboard-01`, `prize-01` or `null`); broadcasts `stage.changed` |
 | `POST` | `/api/v1/stage/clear` | **STAFF / ADMIN** | Return one station's big screen to idle (`station.cleared`); does not change the current station |
 | `GET` | `/api/v1/battles/:id` | Public (terminal) | Get battle state |
 | `GET` | `/api/v1/events/stream` | Public | SSE event stream (WebSocket at `/ws`) |
@@ -372,11 +391,11 @@ The platform implements a lightweight token-based authentication mechanism desig
 
 - `/login`: Public login form with quick demo autofill buttons.
 - `/user`: Mobile-first Adventurer Dashboard. Displays display name, rank, guild merit, credential status, and read-only equipment / backpack.
-- `/user/profile`, `/user/quests`, `/user/rewards`: Adventurer sub-pages (rewards is Coming soon).
+- `/user/profile`, `/user/quests`, `/user/rewards`: Adventurer sub-pages (rewards lists prizes and the adventurer's own redemptions).
 - `/admin`: Guild Administration Console with sidebar navigation for Dashboard, Adventurers, Ranks, Credentials, Staff, Quests, Promotions, and Rewards.
-- `/staff`: Staff console (`STAFF` / `ADMIN`): one phone switches between the guild, shop, boss, status and leaderboard stations.
+- `/staff`: Staff console (`STAFF` / `ADMIN`): one phone switches between the guild, shop, boss, status, leaderboard and prize stations.
 - `/guild`, `/actor/boss`, `/actor/shop/:shopId`: On-site staff terminals (`STAFF` / `ADMIN`).
-- `/status`, `/display`, `/display/:displayId`: Public on-site screens (no login required). `/display` follows the staff console's station; `/display/guild-01`, `/display/status-01` and `/display/leaderboard-01` are the guild, status and leaderboard big screens.
+- `/status`, `/display`, `/display/:displayId`: Public on-site screens (no login required). `/display` follows the staff console's station; `/display/guild-01`, `/display/status-01`, `/display/leaderboard-01` and `/display/prize-01` are the guild, status, leaderboard and prize big screens.
 
 ### Routing Guard Logic
 - Unauthenticated users accessing `/user`, `/admin`, `/staff`, `/guild` or `/actor/*` are redirected to `/login`; staff pages add `?next=` so login returns there.

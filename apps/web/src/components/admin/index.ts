@@ -7,3 +7,4 @@ export * from './AdminPromotionsView.js';
 export * from './AdminQuestsView.js';
 export * from './AdminRewardsView.js';
 export * from './AdminShopView.js';
+export * from './AdminPrizesView.js';

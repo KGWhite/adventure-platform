@@ -39,6 +39,7 @@ async function main() {
 
   if (seedDemoData) {
     await seedDemoAccounts(rankF.id);
+    await seedDemoPrizes();
   }
   await ensureAdminAccount();
 
@@ -293,6 +294,22 @@ async function seedDemoAccounts(rankId: string) {
         create: { ...credential, adventurerId },
       });
     }
+  }
+}
+
+/** Real prizes depend on the venue, so only development gets examples. */
+async function seedDemoPrizes() {
+  const prizes = [
+    { id: 'prize-demo-sticker', name: '冒險貼紙', iconKey: 'sticker', price: 150, stock: 50 },
+    { id: 'prize-demo-badge', name: '公會徽章', iconKey: 'badge', price: 400, stock: 20 },
+    { id: 'prize-demo-plush', name: '小龍玩偶', iconKey: 'toy', price: 900, stock: 3 },
+  ];
+  for (const [index, prize] of prizes.entries()) {
+    await prisma.prize.upsert({
+      where: { id: prize.id },
+      update: {},
+      create: { ...prize, sortOrder: index + 1 },
+    });
   }
 }
 

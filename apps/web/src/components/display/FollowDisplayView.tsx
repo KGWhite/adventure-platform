@@ -5,6 +5,7 @@ import { STATIONS, type StageChangedData, type StageState, type StationNodeId } 
 import { BossDisplayView } from './BossDisplayView.js';
 import { GuildDisplayView } from './GuildDisplayView.js';
 import { LeaderboardDisplayView } from './LeaderboardDisplayView.js';
+import { PrizeDisplayView } from './PrizeDisplayView.js';
 import { ShopDisplayView } from './ShopDisplayView.js';
 import { StatusDisplayView } from './StatusDisplayView.js';
 import './FollowDisplayView.css';
@@ -21,6 +22,8 @@ function StationDisplay({ nodeId }: { nodeId: StationNodeId }) {
       return <StatusDisplayView nodeId={nodeId} />;
     case 'leaderboard-01':
       return <LeaderboardDisplayView />;
+    case 'prize-01':
+      return <PrizeDisplayView />;
   }
 }
 
