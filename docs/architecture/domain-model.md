@@ -299,6 +299,8 @@ The platform implements a lightweight token-based authentication mechanism desig
 - Administrative write endpoints (`POST /api/v1/users`, `POST /api/v1/users/staff`, `POST /api/v1/adventurers`, `POST /api/v1/adventurers/register`, `POST /api/v1/credentials`) are also `ADMIN`-only. `POST /api/v1/users` never accepts a client-supplied `role`; new accounts are always `USER`, and `POST /api/v1/users/staff` always creates `STAFF`.
 - Card tokens act as the adventurer's password at every station, so reading adventurers or credentials requires `STAFF` or `ADMIN`, and the public events never include `credentialValue`.
 - Access tokens carry the user's `tokenVersion`. Resetting or changing a password increments it, so older tokens are refused; `PUT /auth/password` returns a new one for the caller.
+- The API refuses to start when `JWT_SECRET` is missing, shorter than 32 characters or the public example, unless `SEED_DEMO_DATA=true`.
+- Wrong passwords are limited over 15 minutes: 10 per account from one address and 100 per address (an IPv6 /64 counts as one). Successful logins do not count. The counters live in API memory. The address is the one Nginx sees, so another proxy or CDN in front makes all visitors share one address until Nginx is configured to restore it.
 - World node write endpoints (battles, shops, guild scan, quest accept / claim, equipment, stage, shop preview, station clear) accept `STAFF` or `ADMIN` only, via the `@StaffOnly()` decorator; `USER` gets `403`, a missing token `401`.
 - Frontend route hiding provides user experience separation, but is backed by server-side authorization.
 
@@ -309,7 +311,7 @@ The platform implements a lightweight token-based authentication mechanism desig
 | Method | Endpoint | Access | Description |
 | :--- | :--- | :--- | :--- |
 | `GET` | `/api/v1/health` | Public | Health check |
-| `POST` | `/api/v1/auth/login` | Public | Authenticate with username and password |
+| `POST` | `/api/v1/auth/login` | Public | Authenticate with username and password; `429 TOO_MANY_LOGIN_ATTEMPTS` after repeated failures |
 | `GET` | `/api/v1/auth/me` | Authenticated | Retrieve current user profile, rank, and credentials |
 | `PUT` | `/api/v1/auth/password` | **ADMIN only** | Change the caller's own password (`currentPassword`, `newPassword`) and return a new access token; every other session is signed out |
 | `POST` | `/api/v1/auth/logout` | Public | Stateless logout acknowledgement (client discards the token) |
@@ -318,7 +320,7 @@ The platform implements a lightweight token-based authentication mechanism desig
 | `POST` | `/api/v1/users/staff` | **ADMIN only** | Create a `STAFF` account (password of at least 8 characters) |
 | `GET` | `/api/v1/users/staff` | **ADMIN only** | List staff accounts |
 | `PUT` | `/api/v1/users/staff/:id/password` | **ADMIN only** | Set a new password (at least 8 characters) and sign the account out everywhere |
-| `GET` | `/api/v1/users/:id` | Public | Get a sanitized user by ID |
+| `GET` | `/api/v1/users/:id` | **ADMIN only** | Get a sanitized user by ID |
 | `GET` | `/api/v1/ranks` | Public | List all ranks sorted by order |
 | `GET` | `/api/v1/ranks/:id` | Public | Get rank details |
 | `GET` | `/api/v1/adventurers` | **STAFF / ADMIN** | List adventurers (with rank, sanitized user, credentials) |

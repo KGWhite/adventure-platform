@@ -19,7 +19,7 @@ The fastest and primary way to run the entire integrated stack is Docker Compose
 ```bash
 cp .env.example .env
 ```
-The example enables `SEED_DEMO_DATA`, which creates the demo accounts below. In production set it to `false`, set `ADMIN_PASSWORD` (creates the first administrator when none exists), set `CARD_BASE_URL` to the production site, and replace `JWT_SECRET` and `POSTGRES_PASSWORD`; see the table in [README.md](../../README.md#1-環境變數設定).
+The example enables `SEED_DEMO_DATA`, which creates the demo accounts below. In production set it to `false`, set `ADMIN_PASSWORD` (creates the first administrator when none exists), set `CARD_BASE_URL` to the production site, and replace `JWT_SECRET` (at least 32 characters; otherwise the API refuses to start) and `POSTGRES_PASSWORD`; see the table in [README.md](../../README.md#1-環境變數設定).
 
 ### 2. Generate Development TLS Certificate
 Generate a local self-signed certificate for HTTPS before launching the stack:
@@ -162,10 +162,11 @@ You can run services individually using pnpm workspace filtering:
 
 - **Start API service in watch mode**:
   ```bash
-  pnpm dev:api
+  SEED_DEMO_DATA=true pnpm dev:api
   # or
-  pnpm --filter @adventure-platform/api start:dev
+  SEED_DEMO_DATA=true pnpm --filter @adventure-platform/api start:dev
   ```
+  > `SEED_DEMO_DATA=true` lets the API start with the public example `JWT_SECRET`. Without it, set your own `JWT_SECRET` of at least 32 characters.
 
 - **Start Web service in watch mode**:
   ```bash
@@ -181,7 +182,7 @@ You can run services individually using pnpm workspace filtering:
   # or
   pnpm --filter @adventure-platform/api test
   ```
-- **API Integration Tests** (Shop + Equipment, Action Card Battle, Adventurer Progression, Staff Console, Quest Claim, Staff Accounts, Boss Reward, Rank Up, Quest Admin, Adventurer Registration, Lost Cards, Shop Admin, Leaderboard, Prizes; requires a migrated database seeded with `SEED_DEMO_DATA=true`, including the `staff` account the suites log in with):
+- **API Integration Tests** (Shop + Equipment, Action Card Battle, Adventurer Progression, Staff Console, Quest Claim, Staff Accounts, Boss Reward, Rank Up, Quest Admin, Adventurer Registration, Lost Cards, Shop Admin, Leaderboard, Prizes, Production Hardening; requires a migrated database seeded with `SEED_DEMO_DATA=true`, including the `staff` account the suites log in with):
   ```bash
   DATABASE_URL=postgresql://adventure_user:adventure_password@localhost:5432/adventure_platform_test \
     pnpm --filter @adventure-platform/api test:e2e

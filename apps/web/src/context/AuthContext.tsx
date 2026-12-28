@@ -90,6 +90,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
     const data = await res.json().catch(() => ({}));
     if (data.code === 'WRONG_PASSWORD') throw new Error('目前的密碼不正確');
+    if (data.code === 'TOO_MANY_LOGIN_ATTEMPTS') throw new Error(data.message);
     if (!res.ok) throw new Error(`更改失敗 (HTTP ${res.status})`);
 
     // The old token stopped working; continue with the new one

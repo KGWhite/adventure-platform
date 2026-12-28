@@ -92,6 +92,10 @@ Adventure Platform (`adventure-platform`) 是一個**實體 RPG 遊戲平台／�
   - **大螢幕 `/display/prize-01`**：待機時顯示獎品、所需金幣與剩餘數量，刷卡後同步手機的選擇並播放兌換成功畫面。
   - **獎品管理 `/admin/prizes`**：新增、編輯、開關獎品與調整庫存；查詢兌換紀錄，取消時退回當時支付的金幣並加回庫存。
   - **冒險者頁面 `/user/rewards`**：查看獎品與自己的兌換紀錄。
+- **上線前安全加強**：
+  - **登入金鑰檢查**：未開啟測試資料時，`JWT_SECRET` 未設定、沿用範例值或少於 32 個字元，API 會拒絕啟動。
+  - **限制連續猜密碼**：同一來源對同一帳號 15 分鐘內錯 10 次，或同一來源合計錯 100 次，會暫時無法登入。
+  - **帳號查詢**：`GET /api/v1/users/:id` 僅限 `ADMIN`。
 - **下一步候選**：
   - 晉升 Boss 戰。
 
@@ -167,13 +171,13 @@ Adventure Platform (`adventure-platform`) 是一個**實體 RPG 遊戲平台／�
 
 ### 2. 身分驗證流程 (Authentication Flow)
 1. 前端向 `POST /api/v1/auth/login` 提交帳號密碼。
-2. 後端透過 `bcryptjs` 驗證 `passwordHash`，成功則簽發 JWT accessToken。
+2. 後端透過 `bcryptjs` 驗證 `passwordHash`，成功則簽發 JWT accessToken。同一來源位址對同一帳號 15 分鐘內錯 10 次，或同一來源合計錯 100 次，回傳 `429 TOO_MANY_LOGIN_ATTEMPTS`；登入成功的次數不計。更改密碼時輸入的目前密碼也適用。紀錄存在 API 記憶體中，重新啟動即清除。
 3. 取得 Token 後儲存於瀏覽器，後續請求透過 HTTP Header `Authorization: Bearer <accessToken>` 攜帶。
 4. 前端透過 `GET /api/v1/auth/me` 取得當前使用者角色與完整冒險者檔案。
 
 ### 3. 安全性與權限保護 (Authorization & Protection)
 - **後端防護**：管理員專用 API（如 `GET /api/v1/admin/summary`）受 `RolesGuard` 與 `@Roles(Role.ADMIN)` 保護；`USER` 請求將直接遭到拒絕並回傳 `403 Forbidden`。
-- **管理類寫入端點**：`POST /api/v1/users`、`POST /api/v1/adventurers`、`POST /api/v1/credentials` 同樣僅限 `ADMIN`（未帶 Token 回傳 `401`，`USER` 回傳 `403`）。`POST /api/v1/users` 不接受用戶端指定 `role`，新建帳號一律為 `USER`；工作人員帳號由 `POST /api/v1/users/staff` 建立（一律為 `STAFF`，密碼至少 8 個字元），名單以 `GET /api/v1/users/staff` 查詢，「公會管理員」權限以 `PATCH /api/v1/users/staff/:id` 開關（`isGuildManager`，立即生效），三者同樣僅限 `ADMIN`。
+- **管理類寫入端點**：`POST /api/v1/users`、`POST /api/v1/adventurers`、`POST /api/v1/credentials` 與帳號查詢 `GET /api/v1/users/:id` 同樣僅限 `ADMIN`（未帶 Token 回傳 `401`，`USER` 回傳 `403`）。`POST /api/v1/users` 不接受用戶端指定 `role`，新建帳號一律為 `USER`；工作人員帳號由 `POST /api/v1/users/staff` 建立（一律為 `STAFF`，密碼至少 8 個字元），名單以 `GET /api/v1/users/staff` 查詢，「公會管理員」權限以 `PATCH /api/v1/users/staff/:id` 開關（`isGuildManager`，立即生效），三者同樣僅限 `ADMIN`。
 - **任務與獎勵設定端點**：`GET /api/v1/admin/quests`、`POST /api/v1/quests`、`PUT /api/v1/quests/:id`、`PATCH /api/v1/bosses/:id/reward` 與 `/api/v1/admin/shops/:shopId/items`（`GET`、`POST`、`PUT /:itemId`）僅限 `ADMIN`。
 - **獎品與兌換紀錄端點**：`/api/v1/admin/prizes` 與 `/api/v1/admin/prize-redemptions` 僅限 `ADMIN`；`GET /api/v1/prizes/redemptions/mine` 需登入，只回傳自己的紀錄。
 - **晉升審核端點**：`POST /api/v1/promotions` 送出申請僅限 `STAFF` 或 `ADMIN`；核准與退回（`/:id/approve`、`/:id/reject`）僅限 `ADMIN` 或 `isGuildManager` 的 `STAFF`，其他工作人員回傳 `403 GUILD_MANAGER_REQUIRED`；`GET /api/v1/promotions` 僅限 `ADMIN`。
@@ -440,7 +444,8 @@ cp .env.example .env
 | `SEED_DEMO_DATA` | `true`：建立測試帳號與測試卡，登入頁顯示一鍵代入按鈕 | `false`（未設定時也是 `false`） |
 | `ADMIN_USERNAME` / `ADMIN_PASSWORD` | 可留空 | 必填（密碼至少 8 個字元）。僅在資料庫沒有任何 `ADMIN` 帳號時用來建立第一位管理員，之後請在管理後台更改密碼 |
 | `CARD_BASE_URL` | 可留空：使用目前開啟的網址 | 正式網域，例如 `https://adventure.example.com`。會寫在每張實體卡片上，大量製卡前請先確定 |
-| `JWT_SECRET`、`POSTGRES_PASSWORD` | 可用範例值 | 必須換成自己的隨機值；範例值公開在原始碼中 |
+| `JWT_SECRET` | 可用範例值 | 必填自己的隨機值（至少 32 個字元，可用 `openssl rand -hex 32` 產生），否則 API 不會啟動 |
+| `POSTGRES_PASSWORD` | 可用範例值 | 必須換成自己的隨機值；範例值公開在原始碼中 |
 
 > 變更 `SEED_DEMO_DATA` 或 `CARD_BASE_URL` 後需以 `docker compose up --build` 重新建置 Web 映像檔。曾以測試資料啟動過的資料庫會保留測試帳號，正式環境請使用全新的資料庫。
 
@@ -637,7 +642,7 @@ SEED_DEMO_DATA=true pnpm --filter @adventure-platform/api db:seed
 
 - **後端開發模式 (NestJS Watch)**：
   ```bash
-  pnpm dev:api
+  SEED_DEMO_DATA=true pnpm dev:api
   ```
 
 ### 5. 執行測試與建置

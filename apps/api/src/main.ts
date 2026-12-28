@@ -3,11 +3,14 @@ import type { IncomingMessage } from 'node:http';
 import type { Socket } from 'node:net';
 import { ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module.js';
 import { EventsService } from './events/events.service.js';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  // Nginx is the only proxy in front; take the client address it saw
+  app.set('trust proxy', 1);
   app.setGlobalPrefix('api/v1');
   app.enableCors();
   app.useGlobalPipes(
