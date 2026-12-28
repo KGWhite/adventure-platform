@@ -3,7 +3,6 @@ import type { MockInstance } from 'vitest';
 import { BattlesService } from './battles.service.js';
 import { BossesModule } from '../bosses/bosses.module.js';
 import { CredentialsModule } from '../credentials/credentials.module.js';
-import { CredentialsService } from '../credentials/credentials.service.js';
 import { EventsModule } from '../events/events.module.js';
 import { PrismaModule } from '../prisma/prisma.module.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -14,15 +13,40 @@ import { InventoryService } from '../inventory/inventory.service.js';
 import { ProgressionService } from '../progression/progression.service.js';
 import { PromotionsService } from '../promotions/promotions.service.js';
 import { QuestsService } from '../quests/quests.service.js';
+import { demoCredentialTable } from '../../test/helpers/demo-credentials.js';
+
+// Minimal stand-in for the battles and battle_actions tables. Restarts, lost
+// answers and failed writes run against a real database in
+// test/battle-recovery.e2e-spec.ts
+const battleTables = () => {
+  const battles = new Map<string, any>();
+  const actions = new Map<string, any>();
+  return {
+    battle: {
+      create: vi.fn(async ({ data }: any) => void battles.set(data.id, { turnNumber: 0, ...data })),
+      update: vi.fn(async ({ where, data }: any) => void Object.assign(battles.get(where.id), data)),
+      findUnique: vi.fn(async ({ where }: any) => battles.get(where.id) ?? null),
+      findUniqueOrThrow: vi.fn(async ({ where }: any) => battles.get(where.id)),
+      findFirst: vi.fn().mockResolvedValue(null),
+    },
+    battleAction: {
+      create: vi.fn(async ({ data }: any) => void actions.set(data.requestId, data)),
+      findUnique: vi.fn(async ({ where }: any) => actions.get(where.requestId) ?? null),
+    },
+  };
+};
 
 describe('BattlesService (Vertical Slice MVP)', () => {
+  let requests = 0;
+  const newId = () => `request-${++requests}`;
+  let credentials: ReturnType<typeof demoCredentialTable>;
+  let prisma: any;
   let battlesService: BattlesService;
   let eventsService: EventsService;
   let questsService: QuestsService;
   let inventoryService: { getEquipmentStats: ReturnType<typeof vi.fn> };
   let actionCardsService: { resolve: ReturnType<typeof vi.fn> };
   let progressionService: { syncLevel: ReturnType<typeof vi.fn>; emitLevelUp: ReturnType<typeof vi.fn> };
-  let credentialsService: CredentialsService;
 
   beforeEach(async () => {
     actionCardsService = {
@@ -35,6 +59,15 @@ describe('BattlesService (Vertical Slice MVP)', () => {
     progressionService = { syncLevel: vi.fn().mockResolvedValue(null), emitLevelUp: vi.fn() };
     inventoryService = {
       getEquipmentStats: vi.fn().mockResolvedValue({ attack: 0, defense: 0 }),
+    };
+    credentials = demoCredentialTable();
+    prisma = {
+      $transaction: vi.fn(async (run) => run(prisma)),
+      credential: credentials,
+      adventurerProfile: { update: vi.fn() },
+      meritLedger: { create: vi.fn() },
+      boss: { findUnique: vi.fn().mockResolvedValue(null) },
+      ...battleTables(),
     };
     const module: TestingModule = await Test.createTestingModule({
       imports: [PrismaModule, EventsModule, CredentialsModule, BossesModule],
@@ -51,37 +84,14 @@ describe('BattlesService (Vertical Slice MVP)', () => {
             onBossDefeated: vi.fn().mockResolvedValue(null),
           },
         },
-        {
-          provide: PrismaService,
-          useValue: {
-            $transaction: vi.fn().mockImplementation(async (cb) =>
-              cb({
-                adventurerProfile: { update: vi.fn() },
-                meritLedger: { findFirst: vi.fn().mockResolvedValue(null), create: vi.fn() },
-              }),
-            ),
-            credential: {
-              findUnique: vi.fn().mockResolvedValue(null), // fallback to demo players
-            },
-            adventurerProfile: {
-              findUnique: vi.fn().mockResolvedValue(null),
-              update: vi.fn(),
-            },
-            boss: {
-              findUnique: vi.fn().mockResolvedValue(null),
-            },
-            battle: {
-              create: vi.fn(),
-              update: vi.fn(),
-            },
-          },
-        },
       ],
-    }).compile();
+    })
+      .overrideProvider(PrismaService)
+      .useValue(prisma)
+      .compile();
 
     battlesService = module.get<BattlesService>(BattlesService);
     eventsService = module.get<EventsService>(EventsService);
-    credentialsService = module.get<CredentialsService>(CredentialsService);
   });
 
   it('should scan and resolve player identity from demo credential', async () => {
@@ -107,6 +117,7 @@ describe('BattlesService (Vertical Slice MVP)', () => {
       credentialValue: 'cred-demo-001',
       bossId: 'boss-01',
       displayId: 'boss-01',
+      requestId: newId(),
     });
 
     expect(battle.status).toBe('active');
@@ -126,12 +137,13 @@ describe('BattlesService (Vertical Slice MVP)', () => {
       credentialValue: 'cred-demo-001',
       bossId: 'boss-01',
       displayId: 'boss-01',
+      requestId: newId(),
     });
 
     // Execute turns until victory
     let currentBattle = battle;
     while (currentBattle.status === 'active') {
-      currentBattle = await battlesService.attack(currentBattle.id);
+      currentBattle = await battlesService.attack(currentBattle.id, newId());
     }
 
     expect(['victory', 'defeat']).toContain(currentBattle.status);
@@ -155,9 +167,10 @@ describe('BattlesService (Vertical Slice MVP)', () => {
         credentialValue: 'cred-demo-001',
         bossId: 'boss-01',
         displayId: 'boss-01',
+        requestId: newId(),
       });
       vi.spyOn(Math, 'random').mockReturnValue(roll);
-      const updated = await battlesService.attack(battle.id);
+      const updated = await battlesService.attack(battle.id, newId());
       return { battle, turn: updated.lastTurn! };
     }
 
@@ -193,20 +206,22 @@ describe('BattlesService (Vertical Slice MVP)', () => {
         credentialValue: 'cred-demo-001',
         bossId: 'boss-01',
         displayId: 'boss-01',
+        requestId: newId(),
       });
       expect(emitSpy).toHaveBeenCalledWith('boss-01', expect.objectContaining({
         player: expect.objectContaining({ attack: 8, defense: 6 }),
       }));
     });
 
-    it('falls back to zero stats when inventory is unavailable', async () => {
+    it('does not start a battle when equipment cannot be read', async () => {
       inventoryService.getEquipmentStats.mockRejectedValue(new Error('db down'));
-      const battle = await battlesService.createBattle({
+      const start = battlesService.createBattle({
         credentialValue: 'cred-demo-001',
         bossId: 'boss-01',
         displayId: 'boss-01',
+        requestId: newId(),
       });
-      expect(battle).toMatchObject({ playerAttack: 0, playerDefense: 0 });
+      await expect(start).rejects.toThrow('db down');
     });
   });
 
@@ -214,7 +229,7 @@ describe('BattlesService (Vertical Slice MVP)', () => {
     let battleId: string;
     let emitSpy: MockInstance<EventsService['emit']>;
 
-    const play = (cardValue: string) => battlesService.playCard(battleId, cardValue);
+    const play = (cardValue: string) => battlesService.playCard(battleId, cardValue, newId());
     const emittedTypes = () => emitSpy.mock.calls.map((call) => call[0]);
 
     beforeEach(async () => {
@@ -223,6 +238,7 @@ describe('BattlesService (Vertical Slice MVP)', () => {
         credentialValue: 'cred-demo-001',
         bossId: 'boss-01',
         displayId: 'boss-01',
+        requestId: newId(),
       });
       battleId = battle.id;
       // Combo rules are tested with every skill learned; level locks are tested below
@@ -335,7 +351,7 @@ describe('BattlesService (Vertical Slice MVP)', () => {
 
     it('keeps the cast slot when the button attack is used', async () => {
       await play('card-fire-001');
-      const battle = await battlesService.attack(battleId);
+      const battle = await battlesService.attack(battleId, newId());
       expect(battle.castSlot.map((entry) => entry.type)).toEqual(['FIRE']);
       expect(battle.bossHp).toBe(118);
     });
@@ -343,7 +359,7 @@ describe('BattlesService (Vertical Slice MVP)', () => {
 
   describe('skill level locks', () => {
     const start = async (credentialValue: string) => {
-      const battle = await battlesService.createBattle({ credentialValue, bossId: 'boss-01', displayId: 'boss-01' });
+      const battle = await battlesService.createBattle({ credentialValue, bossId: 'boss-01', displayId: 'boss-01', requestId: newId() });
       return battle.id;
     };
 
@@ -367,8 +383,8 @@ describe('BattlesService (Vertical Slice MVP)', () => {
     it('replaces an unlearned combo with element bolt and reports the locked skill', async () => {
       const castSpy = vi.spyOn(eventsService, 'emitSkillCast');
       const battleId = await start('ADV-DEV-001-QR'); // Rookie, merit 0 -> Lv1
-      await battlesService.playCard(battleId, 'card-fire-001');
-      const res = await battlesService.playCard(battleId, 'card-wind-001');
+      await battlesService.playCard(battleId, 'card-fire-001', newId());
+      const res = await battlesService.playCard(battleId, 'card-wind-001', newId());
 
       expect(res.skill).toMatchObject({
         id: 'element-bolt',
@@ -381,30 +397,30 @@ describe('BattlesService (Vertical Slice MVP)', () => {
         lockedSkill: expect.objectContaining({ id: 'fire-tornado' }),
       }));
 
-      await battlesService.playCard(battleId, 'card-water-001');
-      const slash = await battlesService.playCard(battleId, 'card-strike-001');
+      await battlesService.playCard(battleId, 'card-water-001', newId());
+      const slash = await battlesService.playCard(battleId, 'card-strike-001', newId());
       expect(slash.skill).toMatchObject({ id: 'element-bolt', lockedSkill: { id: 'element-slash', requiredLevel: 2 } });
     });
 
     it('keeps strike, fizzle and timeout bolt available at Lv1', async () => {
       const battleId = await start('ADV-DEV-001-QR');
-      expect((await battlesService.playCard(battleId, 'card-strike-001')).skill).toMatchObject({
+      expect((await battlesService.playCard(battleId, 'card-strike-001', newId())).skill).toMatchObject({
         id: 'strike',
         lockedSkill: null,
       });
-      await battlesService.playCard(battleId, 'card-fire-001');
-      expect((await battlesService.playCard(battleId, 'card-fire-002')).result).toBe('fizzled');
+      await battlesService.playCard(battleId, 'card-fire-001', newId());
+      expect((await battlesService.playCard(battleId, 'card-fire-002', newId())).result).toBe('fizzled');
     });
 
     it('allows learned combos and locks higher ones at Lv3', async () => {
       const battleId = await start('cred-demo-002'); // Leon, Lv3
-      await battlesService.playCard(battleId, 'card-fire-001');
-      expect((await battlesService.playCard(battleId, 'card-wind-001')).skill).toMatchObject({
+      await battlesService.playCard(battleId, 'card-fire-001', newId());
+      expect((await battlesService.playCard(battleId, 'card-wind-001', newId())).skill).toMatchObject({
         id: 'fire-tornado',
         lockedSkill: null,
       });
-      await battlesService.playCard(battleId, 'card-water-001');
-      expect((await battlesService.playCard(battleId, 'card-wind-002')).skill).toMatchObject({
+      await battlesService.playCard(battleId, 'card-water-001', newId());
+      expect((await battlesService.playCard(battleId, 'card-wind-002', newId())).skill).toMatchObject({
         id: 'element-bolt',
         lockedSkill: { id: 'healing-rain', requiredLevel: 4 },
       });
@@ -412,9 +428,9 @@ describe('BattlesService (Vertical Slice MVP)', () => {
 
     it('does not change the level snapshot when merit grows mid-battle', async () => {
       const battleId = await start('ADV-DEV-001-QR');
-      credentialsService.updateInMemoryPlayerRewards('adv-rookie', 0, 500);
-      await battlesService.playCard(battleId, 'card-fire-001');
-      const res = await battlesService.playCard(battleId, 'card-wind-001');
+      credentials.rows.find((row) => row.adventurer.id === 'adv-rookie')!.adventurer.merit = 500;
+      await battlesService.playCard(battleId, 'card-fire-001', newId());
+      const res = await battlesService.playCard(battleId, 'card-wind-001', newId());
       expect(res.skill?.lockedSkill?.id).toBe('fire-tornado');
     });
 
@@ -430,7 +446,7 @@ describe('BattlesService (Vertical Slice MVP)', () => {
 
       let battle = await battlesService.getBattle(battleId);
       while (battle.status === 'active') {
-        battle = await battlesService.attack(battleId);
+        battle = await battlesService.attack(battleId, newId());
       }
 
       expect(battle.status).toBe('victory');

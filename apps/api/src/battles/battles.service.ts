@@ -1,12 +1,12 @@
+import { randomUUID } from 'node:crypto';
 import {
-  BadRequestException,
   ConflictException,
   Injectable,
   Logger,
   NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
-import type { ActionCardType } from '@prisma/client';
+import type { ActionCardType, Battle, BattleActionType, Prisma } from '@prisma/client';
 import { ActionCardsService } from '../action-cards/action-cards.service.js';
 import type { BossData } from '../bosses/bosses.types.js';
 import { BossesService } from '../bosses/bosses.service.js';
@@ -17,17 +17,20 @@ import { InventoryService } from '../inventory/inventory.service.js';
 import { SKILL_REQUIRED_LEVEL, isSkillUnlocked, levelForMerit } from '../progression/levels.js';
 import { ProgressionService } from '../progression/progression.service.js';
 import { PromotionsService } from '../promotions/promotions.service.js';
+import { isUniqueViolation, requireDatabase } from '../prisma/database-errors.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { QuestsService } from '../quests/quests.service.js';
-import type { LevelUp } from '../progression/levels.js';
+import type { BossQuestProgress } from '../quests/quests.types.js';
 import type {
   BattleExam,
   BattleState,
+  BattleTurn,
   CardPlayResult,
   CastSkillView,
   CastSlotEntry,
   CreateBattleInput,
   PlayCardResponse,
+  SavedBattleState,
   ScanPlayerInput,
   ScanPlayerResult,
   StartExamInput,
@@ -51,19 +54,38 @@ interface TurnAction {
   skillId: SkillId | null;
 }
 
-interface TurnOutcome {
-  playerDamage: number;
-  bossDamage: number;
-  healed: number;
+interface NewAction {
+  type: BattleActionType;
+  /** null when the server acts by itself */
+  requestId: string | null;
+  result: object;
 }
 
+function battleConflict(code: string, message: string) {
+  return new ConflictException({ statusCode: 409, code, message });
+}
+
+/** The battle as it is stored; what an element card was charging is left out. */
+function toSavedState(battle: BattleState): Prisma.InputJsonObject {
+  const { castSlot: _castSlot, comboDeadline: _comboDeadline, ...saved } = battle;
+  return saved as unknown as Prisma.InputJsonObject;
+}
+
+function fromSavedState(state: Prisma.JsonValue): BattleState {
+  return { ...(state as unknown as SavedBattleState), castSlot: [], comboDeadline: null };
+}
+
+/**
+ * Every turn is computed on a copy, saved, and only then shown: a turn that
+ * cannot be saved never happened. The database is the authority; active
+ * battles are also kept in memory, with the element card being charged.
+ */
 @Injectable()
 export class BattlesService {
   private readonly logger = new Logger(BattlesService.name);
   private readonly battles = new Map<string, BattleState>();
-  // Staff member who started each battle, for the gold ledger
-  private readonly operators = new Map<string, string>();
-  private readonly turnCounters = new Map<string, number>();
+  // Battles whose last save failed, so the database may be ahead of memory
+  private readonly unconfirmed = new Set<string>();
   private readonly cardCooldowns = new Map<string, Map<string, number>>();
   private readonly comboTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private readonly battleLocks = new Map<string, Promise<unknown>>();
@@ -101,8 +123,7 @@ export class BattlesService {
       },
     });
 
-    // Normal battles also work without the database
-    const promotion = await this.promotionsService.getStatus(player.id).catch(() => null);
+    const promotion = await this.promotionsService.getStatus(player.id);
 
     return {
       success: true,
@@ -115,30 +136,55 @@ export class BattlesService {
   async createBattle(input: CreateBattleInput, operatorId?: string): Promise<BattleState> {
     const displayId = input.displayId || 'boss-01';
 
-    // 1. Resolve player from credential
-    const player = await this.credentialsService.resolvePlayerByCredential(
-      input.credentialValue,
-    );
+    return this.startOnce(displayId, 'START', input.requestId, async () => {
+      // 1. Resolve player from credential
+      const player = await this.credentialsService.resolvePlayerByCredential(
+        input.credentialValue,
+      );
 
-    // 2. Validate boss
-    const boss = await this.bossesService.findById(input.bossId);
+      // 2. Validate boss
+      const boss = await this.bossesService.findById(input.bossId);
 
-    const battle = await this.startBattle(player, boss, displayId, null);
-    if (operatorId) this.operators.set(battle.id, operatorId);
-    return battle;
+      return this.startBattle(player, boss, displayId, null, input.requestId, operatorId);
+    });
   }
 
   /** Battle for the adventurer's next rank, limited in turns and without reward. */
-  async startExam(input: StartExamInput): Promise<BattleState> {
-    const player = await this.credentialsService.resolvePlayerByCredential(input.credentialValue);
-    const { hp, turnLimit, rankId, rank } = await this.promotionsService.findExam(player.id);
+  async startExam(input: StartExamInput, operatorId?: string): Promise<BattleState> {
+    const displayId = input.displayId || 'boss-01';
 
-    return this.startBattle(
-      player,
-      { ...EXAMINER, hp, maxHp: hp, rewardGold: 0, rewardMerit: 0 },
-      input.displayId || 'boss-01',
-      { rankId, rank, turnLimit, turnsLeft: turnLimit, passSaved: false },
-    );
+    return this.startOnce(displayId, 'START_EXAM', input.requestId, async () => {
+      const player = await this.credentialsService.resolvePlayerByCredential(input.credentialValue);
+      const { hp, turnLimit, rankId, rank } = await this.promotionsService.findExam(player.id);
+
+      return this.startBattle(
+        player,
+        { ...EXAMINER, hp, maxHp: hp, rewardGold: 0, rewardMerit: 0 },
+        displayId,
+        { rankId, rank, turnLimit, turnsLeft: turnLimit },
+        input.requestId,
+        operatorId,
+      );
+    });
+  }
+
+  /** A repeated request gets the battle it started; a busy station is refused. */
+  private async startOnce(
+    displayId: string,
+    type: BattleActionType,
+    requestId: string,
+    start: () => Promise<BattleState>,
+  ): Promise<BattleState> {
+    return this.runExclusive(`station:${displayId}`, async () => {
+      const replay = await this.findAction(requestId, type);
+      if (replay) return this.getBattle(replay.battleId);
+      if (await this.findActiveBattle(displayId)) throw this.stationBusy();
+      return start();
+    });
+  }
+
+  private stationBusy() {
+    return battleConflict('BATTLE_IN_PROGRESS', '這一站還有沒打完的戰鬥，請先繼續或放棄。');
   }
 
   private async startBattle(
@@ -146,14 +192,14 @@ export class BattlesService {
     boss: Omit<BossData, 'attackPower'>,
     displayId: string,
     exam: BattleExam | null,
+    requestId: string,
+    operatorId?: string,
   ): Promise<BattleState> {
-    // 3. Snapshot equipment stats; in-memory demo players have no inventory
-    const equipmentStats = await this.inventoryService
-      .getEquipmentStats(player.id)
-      .catch(() => ({ attack: 0, defense: 0 }));
+    // 3. Snapshot equipment stats
+    const equipmentStats = await this.inventoryService.getEquipmentStats(player.id);
 
     // 4. Create battle instance
-    const battleId = `battle-${Date.now()}`;
+    const battleId = `battle-${randomUUID()}`;
     const battle: BattleState = {
       id: battleId,
       playerId: player.id,
@@ -180,25 +226,27 @@ export class BattlesService {
       comboDeadline: null,
     };
 
-    this.battles.set(battleId, battle);
-    this.turnCounters.set(battleId, 0);
-
-    // Persist to DB if connected; of an exam only the pass is kept
     try {
-      if (!exam) await (this.prisma as any).battle?.create?.({
+      await this.prisma.battle.create({
         data: {
           id: battle.id,
           playerId: battle.playerId,
-          bossId: battle.bossId,
+          bossId: exam ? null : battle.bossId,
+          displayId,
+          operatorId,
           playerHp: battle.playerHp,
           bossHp: battle.bossHp,
           status: battle.status,
+          state: toSavedState(battle),
           startedAt: new Date(battle.startedAt),
+          actions: { create: { type: exam ? 'START_EXAM' : 'START', requestId, result: {} } },
         },
       });
-    } catch {
-      // Ignored if DB not ready
+    } catch (err) {
+      if (isUniqueViolation(err, 'displayId')) throw this.stationBusy();
+      throw this.notSaved(battleId, err);
     }
+    this.battles.set(battleId, battle);
 
     // 5. Emit battle.started event
     this.eventsService.emitBattleStarted(displayId, {
@@ -226,97 +274,153 @@ export class BattlesService {
     return battle;
   }
 
-  async attack(battleId: string): Promise<BattleState> {
+  /** The unfinished battle at a station, if any. */
+  async findActiveBattle(displayId: string): Promise<BattleState | null> {
+    const row = await requireDatabase(() =>
+      this.prisma.battle.findFirst({ where: { displayId, status: 'active' } }),
+    );
+    return row?.state ? (this.battles.get(row.id) ?? fromSavedState(row.state)) : null;
+  }
+
+  async getBattle(battleId: string): Promise<BattleState> {
+    return this.battles.get(battleId) ?? fromSavedState((await this.findSaved(battleId)).state);
+  }
+
+  /** Gives up an unfinished battle. It pays nothing and costs nothing. */
+  async abandonBattle(battleId: string): Promise<BattleState> {
     return this.runExclusive(battleId, async () => {
-      const battle = this.battles.get(battleId);
-      if (!battle) {
-        throw new NotFoundException(`Battle with ID '${battleId}' not found`);
+      const battle = await this.loadBattle(battleId);
+      if (battle.status === 'abandoned') return battle;
+      this.assertActive(battle);
+
+      const abandoned: BattleState = {
+        ...battle,
+        status: 'abandoned',
+        endedAt: new Date().toISOString(),
+        castSlot: [],
+        comboDeadline: null,
+      };
+      try {
+        await this.prisma.battle.update({
+          where: { id: battleId, status: 'active' },
+          data: {
+            status: abandoned.status,
+            endedAt: new Date(abandoned.endedAt!),
+            state: toSavedState(abandoned),
+          },
+        });
+      } catch (err) {
+        throw this.notSaved(battleId, err);
       }
+      this.keep(abandoned);
+      this.eventsService.emitStationCleared({ nodeId: battle.displayId });
+      this.logger.log(`Battle ${battleId} abandoned`);
+      return abandoned;
+    });
+  }
 
-      if (battle.status !== 'active') {
-        throw new BadRequestException(
-          `Battle is already finished with status '${battle.status}'`,
-        );
+  async attack(battleId: string, requestId: string): Promise<BattleState> {
+    return this.runExclusive(battleId, async () => {
+      const battle = await this.loadBattle(battleId);
+      const replay = await this.findAction(requestId, 'ATTACK', battleId);
+      if (replay) {
+        return { ...battle, lastTurn: (replay.result as unknown as { lastTurn: BattleTurn }).lastTurn };
       }
+      this.assertActive(battle);
 
-      // 1. Emit battle.attack
-      this.eventsService.emitBattleAttack(battle.displayId, {
-        battleId,
-        attacker: 'player',
-        attackerName: battle.playerName,
-      });
-
-      // 2. Resolve the turn with base damage
-      const outcome = this.applyTurn(battle, {
+      const next = this.applyTurn(battle, {
         playerDamage: this.rollBaseDamage(battle),
         heal: 0,
         bossCounters: true,
         skillId: null,
       });
-      await this.finishTurn(battle, outcome);
-      return { ...battle };
+      const quest = await this.saveTurn(next, {
+        type: 'ATTACK',
+        requestId,
+        result: { lastTurn: next.lastTurn },
+      });
+
+      this.eventsService.emitBattleAttack(battle.displayId, {
+        battleId,
+        attacker: 'player',
+        attackerName: battle.playerName,
+      });
+      this.announceTurn(next, quest);
+      return next;
     });
   }
 
-  async playCard(battleId: string, cardValue: string): Promise<PlayCardResponse> {
-    if (!this.battles.has(battleId)) {
-      throw new NotFoundException({
-        statusCode: 404,
-        code: 'BATTLE_NOT_FOUND',
-        message: `Battle with ID '${battleId}' not found`,
-      });
-    }
-    const card = await this.actionCardsService.resolve(cardValue);
-
+  async playCard(battleId: string, cardValue: string, requestId: string): Promise<PlayCardResponse> {
     return this.runExclusive(battleId, async () => {
-      const battle = this.battles.get(battleId)!;
-      if (battle.status !== 'active') {
-        throw new ConflictException({
-          statusCode: 409,
-          code: 'BATTLE_NOT_ACTIVE',
-          message: `Battle is already finished with status '${battle.status}'`,
-        });
+      const battle = await this.loadBattle(battleId);
+      const replay = await this.findAction(requestId, 'CARD', battleId);
+      if (replay) {
+        const { result, skill } = replay.result as unknown as Pick<PlayCardResponse, 'result' | 'skill'>;
+        return this.toPlayCardResponse(battle, result, skill);
       }
+      this.assertActive(battle);
+      const card = await this.actionCardsService.resolve(cardValue);
 
       const cooldowns = this.cardCooldowns.get(battleId) ?? new Map<string, number>();
       this.cardCooldowns.set(battleId, cooldowns);
       const now = Date.now();
       const lastPlayed = cooldowns.get(card.value);
       if (lastPlayed !== undefined && now - lastPlayed < CARD_COOLDOWN_MS) {
+        await this.saveCardResult(battleId, requestId, 'cooldown');
         return this.toPlayCardResponse(battle, 'cooldown', null);
       }
-      cooldowns.set(card.value, now);
 
       const pending = (battle.castSlot[0]?.type as ElementCardType | undefined) ?? null;
       const outcome = resolveCard(pending, card.type);
 
       if (outcome.kind === 'charge') {
+        await this.saveCardResult(battleId, requestId, 'charged');
+        cooldowns.set(card.value, now);
         const entry = { type: card.type, cardValue: card.value, scannedAt: new Date(now).toISOString() };
-        battle.castSlot = [entry];
-        battle.comboDeadline = new Date(now + COMBO_WINDOW_MS).toISOString();
-        this.scheduleComboExpiry(battle, entry);
-        this.emitCardScanned(battle, card.type, [card.type]);
-        return this.toPlayCardResponse(battle, 'charged', null);
+        const charged: BattleState = {
+          ...battle,
+          castSlot: [entry],
+          comboDeadline: new Date(now + COMBO_WINDOW_MS).toISOString(),
+        };
+        this.battles.set(battleId, charged);
+        this.scheduleComboExpiry(battleId, entry);
+        this.emitCardScanned(charged, card.type, [card.type]);
+        return this.toPlayCardResponse(charged, 'charged', null);
       }
 
       const cards = [...battle.castSlot.map((entry) => entry.type), card.type];
-      this.clearCombo(battle);
-      this.emitCardScanned(battle, card.type, cards);
+      const cleared = this.withoutCombo(battle);
+      try {
+        if (outcome.kind === 'fizzle') {
+          await this.saveCardResult(battleId, requestId, 'fizzled');
+          cooldowns.set(card.value, now);
+          this.keep(cleared);
+          this.emitCardScanned(cleared, card.type, cards);
+          this.eventsService.emitSkillFizzled(battle.displayId, {
+            battleId,
+            playerId: battle.playerId,
+            cards,
+          });
+          return this.toPlayCardResponse(cleared, 'fizzled', null);
+        }
 
-      if (outcome.kind === 'fizzle') {
-        this.eventsService.emitSkillFizzled(battle.displayId, {
-          battleId,
-          playerId: battle.playerId,
+        // Combos the adventurer has not learned yet fall back to element bolt
+        const unlocked = isSkillUnlocked(outcome.skill.id, battle.playerLevel);
+        const cast = await this.castSkill(cleared, unlocked ? outcome.skill : SKILLS['element-bolt'], {
           cards,
+          replacedSkill: unlocked ? null : outcome.skill,
+          requestId,
         });
-        return this.toPlayCardResponse(battle, 'fizzled', null);
+        cooldowns.set(card.value, now);
+        return this.toPlayCardResponse(cast.battle, 'cast', cast.skill);
+      } catch (err) {
+        if (err instanceof ServiceUnavailableException) {
+          // Keep the first card charged until staff retry
+          this.clearComboTimer(battleId);
+          this.battles.set(battleId, { ...battle, comboDeadline: null });
+        }
+        throw err;
       }
-
-      // Combos the adventurer has not learned yet fall back to element bolt
-      const skill = isSkillUnlocked(outcome.skill.id, battle.playerLevel)
-        ? await this.castSkill(battle, outcome.skill, cards)
-        : await this.castSkill(battle, SKILLS['element-bolt'], cards, outcome.skill);
-      return this.toPlayCardResponse(battle, 'cast', skill);
     });
   }
 
@@ -325,32 +429,44 @@ export class BattlesService {
     return Math.floor(Math.random() * 14) + 32 + battle.playerAttack;
   }
 
+  /** Casts from a battle whose charged card was already taken out. */
   private async castSkill(
     battle: BattleState,
     skill: SkillDefinition,
-    cards: ActionCardType[],
-    replacedSkill: SkillDefinition | null = null,
-  ): Promise<CastSkillView> {
+    {
+      cards,
+      replacedSkill = null,
+      requestId,
+    }: { cards: ActionCardType[]; replacedSkill?: SkillDefinition | null; requestId: string | null },
+  ): Promise<{ battle: BattleState; skill: CastSkillView }> {
     const lockedSkill = replacedSkill
       ? { id: replacedSkill.id, name: replacedSkill.name, requiredLevel: SKILL_REQUIRED_LEVEL[replacedSkill.id] }
       : null;
     const playerDamage =
       skill.damageMultiplier > 0 ? Math.round(this.rollBaseDamage(battle) * skill.damageMultiplier) : 0;
-    const outcome = this.applyTurn(battle, {
+    const next = this.applyTurn(battle, {
       playerDamage,
       heal: skill.heal,
       bossCounters: skill.bossCounters,
       skillId: skill.id,
     });
+    const turn = next.lastTurn!;
     const view: CastSkillView = {
       id: skill.id,
       name: skill.name,
-      damage: outcome.playerDamage,
-      heal: outcome.healed,
-      bossCountered: outcome.bossDamage > 0,
+      damage: turn.playerDamage,
+      heal: turn.heal,
+      bossCountered: turn.bossDamage > 0,
       lockedSkill,
     };
+    const quest = await this.saveTurn(next, {
+      type: requestId ? 'CARD' : 'COMBO_EXPIRY',
+      requestId,
+      result: { result: 'cast', skill: view, lastTurn: turn },
+    });
 
+    // A lone element card was already shown when it was scanned
+    if (requestId) this.emitCardScanned(next, cards[cards.length - 1], cards);
     this.eventsService.emitSkillCast(battle.displayId, {
       battleId: battle.id,
       playerId: battle.playerId,
@@ -362,16 +478,18 @@ export class BattlesService {
       bossCountered: view.bossCountered,
       lockedSkill,
     });
-    await this.finishTurn(battle, outcome);
+    this.announceTurn(next, quest);
     this.logger.log(`${battle.playerName} cast ${skill.name} (${cards.join('+')}) in ${battle.id}`);
-    return view;
+    return { battle: next, skill: view };
   }
 
-  /** Applies damage, healing and the boss counter to the in-memory battle. */
-  private applyTurn(battle: BattleState, action: TurnAction): TurnOutcome {
-    const turnNumber = (this.turnCounters.get(battle.id) ?? 0) + 1;
-    this.turnCounters.set(battle.id, turnNumber);
-    if (battle.exam) battle.exam.turnsLeft = battle.exam.turnLimit - turnNumber;
+  /** The battle after damage, healing and the boss counter; the given one is not changed. */
+  private applyTurn(current: BattleState, action: TurnAction): BattleState {
+    const turnNumber = (current.lastTurn?.turnNumber ?? 0) + 1;
+    const battle: BattleState = {
+      ...current,
+      exam: current.exam && { ...current.exam, turnsLeft: current.exam.turnLimit - turnNumber },
+    };
 
     const healed = Math.min(action.heal, battle.playerMaxHp - battle.playerHp);
     battle.playerHp += healed;
@@ -386,7 +504,6 @@ export class BattlesService {
           gold: battle.bossRewardGold,
           merit: battle.bossRewardMerit,
           item: 'Black Knight Medal',
-          status: 'pending',
         };
       }
     } else if (action.bossCounters) {
@@ -411,108 +528,105 @@ export class BattlesService {
       turnNumber,
       timestamp: new Date().toISOString(),
     };
-    if (battle.status !== 'active') {
-      this.clearCombo(battle);
-      this.cardCooldowns.delete(battle.id);
-    }
-    return { playerDamage: action.playerDamage, bossDamage, healed };
+    return battle.status === 'active' ? battle : this.withoutCombo(battle);
   }
 
-  /** Grants rewards, emits HP / outcome events and persists the battle. */
-  private async finishTurn(battle: BattleState, outcome: TurnOutcome) {
-    const battleId = battle.id;
-
-    // The victory stands even if the payout cannot be saved; staff retry it
-    // with grantPendingReward
-    if (battle.status === 'victory') {
-      await this.settleVictory(battle).catch((err) =>
-        this.logger.error(`Reward for ${battleId} is pending`, err),
-      );
+  /**
+   * Saves a turn together with everything it pays: all of it or nothing.
+   * Returns the quest progress to announce.
+   */
+  private async saveTurn(next: BattleState, action: NewAction): Promise<BossQuestProgress | null> {
+    const { turnNumber } = next.lastTurn!;
+    let quest: BossQuestProgress | null = null;
+    try {
+      await this.prisma.$transaction(async (tx) => {
+        if (next.status === 'victory') quest = await this.settleVictory(tx, next);
+        await tx.battle.update({
+          // Fails when this turn does not follow the saved one
+          where: { id: next.id, status: 'active', turnNumber: turnNumber - 1 },
+          data: {
+            playerHp: next.playerHp,
+            bossHp: next.bossHp,
+            turnNumber,
+            status: next.status,
+            state: toSavedState(next),
+            endedAt: next.endedAt ? new Date(next.endedAt) : null,
+            rewardGold: next.reward?.gold ?? 0,
+            rewardMerit: next.reward?.merit ?? 0,
+            rewardItem: next.reward?.item ?? null,
+          },
+        });
+        await tx.battleAction.create({ data: { ...action, battleId: next.id } });
+      });
+    } catch (err) {
+      throw this.notSaved(next.id, err);
     }
+    this.keep(next);
+    return quest;
+  }
 
-    this.eventsService.emitBattleDamage(battle.displayId, {
+  /** Records a card that changes no HP. */
+  private async saveCardResult(battleId: string, requestId: string, result: CardPlayResult) {
+    try {
+      await this.prisma.battleAction.create({
+        data: { battleId, type: 'CARD', requestId, result: { result, skill: null } },
+      });
+    } catch (err) {
+      throw this.notSaved(battleId, err);
+    }
+  }
+
+  private notSaved(battleId: string, err: unknown) {
+    this.logger.error(`Battle ${battleId} was not saved`, err);
+    this.unconfirmed.add(battleId);
+    return new ServiceUnavailableException({
+      statusCode: 503,
+      code: 'BATTLE_NOT_SAVED',
+      message: '這一步沒有存成功，不算數。請按重試。',
+    });
+  }
+
+  /** Pays the reward and advances the quest, or records the exam pass. */
+  private async settleVictory(
+    tx: Prisma.TransactionClient,
+    battle: BattleState,
+  ): Promise<BossQuestProgress | null> {
+    if (battle.exam) {
+      const { rankId, turnLimit, turnsLeft } = battle.exam;
+      await this.promotionsService.recordExamPass(tx, battle.playerId, rankId, turnLimit - turnsLeft);
+      return null;
+    }
+    battle.reward!.levelUp = await this.payVictoryReward(tx, battle);
+    return this.questsService.onBossDefeated(tx, battle.playerId, battle.bossId);
+  }
+
+  /** Shows a saved turn on the big screen. */
+  private announceTurn(battle: BattleState, quest: BossQuestProgress | null) {
+    const { id: battleId, displayId, playerId, playerName, bossId, bossName, exam } = battle;
+    this.eventsService.emitBattleDamage(displayId, {
       battleId,
-      playerDamageDealt: outcome.playerDamage,
-      bossDamageDealt: outcome.bossDamage,
+      playerDamageDealt: battle.lastTurn!.playerDamage,
+      bossDamageDealt: battle.lastTurn!.bossDamage,
       playerHp: battle.playerHp,
       playerMaxHp: battle.playerMaxHp,
       bossHp: battle.bossHp,
       bossMaxHp: battle.bossMaxHp,
-      exam: battle.exam,
+      exam,
     });
 
+    const result = { battleId, playerId, playerName, bossId, bossName, exam };
     if (battle.status === 'victory') {
-      this.eventsService.emitBattleVictory(battle.displayId, {
-        battleId,
-        playerId: battle.playerId,
-        playerName: battle.playerName,
-        bossId: battle.bossId,
-        bossName: battle.bossName,
-        exam: battle.exam,
-      });
-      if (battle.reward?.status === 'granted') this.announceReward(battle);
+      this.eventsService.emitBattleVictory(displayId, result);
+      if (battle.reward) this.announceReward(battle);
+      if (quest) this.questsService.announceBossProgress(quest, bossId);
     } else if (battle.status === 'defeat') {
-      this.eventsService.emitBattleDefeat(battle.displayId, {
-        battleId,
-        playerId: battle.playerId,
-        playerName: battle.playerName,
-        bossId: battle.bossId,
-        bossName: battle.bossName,
-        exam: battle.exam,
-      });
+      this.eventsService.emitBattleDefeat(displayId, result);
     }
-
-    await this.saveBattle(battle);
-  }
-
-  /** Pays a victory whose reward, or exam pass, could not be saved when the battle ended. */
-  async grantPendingReward(battleId: string): Promise<BattleState> {
-    return this.runExclusive(battleId, async () => {
-      const battle = this.battles.get(battleId);
-      if (!battle) {
-        throw new NotFoundException(`Battle with ID '${battleId}' not found`);
-      }
-      if (battle.status !== 'victory') {
-        throw new BadRequestException('Only a won battle has a reward');
-      }
-      if (battle.exam ? !battle.exam.passSaved : battle.reward?.status === 'pending') {
-        try {
-          await this.settleVictory(battle);
-        } catch (err) {
-          this.logger.error(`Reward for ${battleId} is still pending`, err);
-          throw new ServiceUnavailableException({
-            statusCode: 503,
-            code: 'REWARD_PENDING',
-            message: 'The result could not be saved. Please try again.',
-          });
-        }
-        if (!battle.exam) this.announceReward(battle);
-        await this.saveBattle(battle);
-      }
-      return { ...battle };
-    });
-  }
-
-  /**
-   * Pays the reward and advances the quest. Throws, leaving the reward
-   * pending, unless both are saved; calling it again never pays twice.
-   */
-  private async settleVictory(battle: BattleState) {
-    if (battle.exam) {
-      const { rankId, turnLimit, turnsLeft } = battle.exam;
-      await this.promotionsService.recordExamPass(battle.playerId, rankId, turnLimit - turnsLeft);
-      battle.exam.passSaved = true;
-      return;
-    }
-    const reward = battle.reward!;
-    const levelUp = await this.payVictoryReward(battle);
-    reward.levelUp = levelUp ?? reward.levelUp ?? null;
-    await this.questsService.onBossDefeated(battle.playerId, battle.bossId);
-    reward.status = 'granted';
   }
 
   private announceReward(battle: BattleState) {
     const { gold, merit, item, levelUp } = battle.reward!;
+    this.eventsService.emitLeaderboardChanged();
     this.eventsService.emitRewardReceived(battle.displayId, {
       battleId: battle.id,
       playerId: battle.playerId,
@@ -531,46 +645,94 @@ export class BattlesService {
     }
   }
 
-  /** Keeps the battle record up to date; it is history, not a payout. */
-  private async saveBattle(battle: BattleState) {
-    if (battle.exam) return;
-    const paid = battle.reward?.status === 'granted' ? battle.reward : null;
-    try {
-      await this.prisma.battle.update({
-        where: { id: battle.id },
-        data: {
-          playerHp: battle.playerHp,
-          bossHp: battle.bossHp,
-          status: battle.status,
-          endedAt: battle.endedAt ? new Date(battle.endedAt) : null,
-          rewardGold: paid?.gold ?? 0,
-          rewardMerit: paid?.merit ?? 0,
-          rewardItem: paid?.item ?? null,
-        },
+  private async findSaved(battleId: string): Promise<Battle> {
+    const row = await requireDatabase(() =>
+      this.prisma.battle.findUnique({ where: { id: battleId } }),
+    );
+    if (!row?.state) {
+      throw new NotFoundException({
+        statusCode: 404,
+        code: 'BATTLE_NOT_FOUND',
+        message: `Battle with ID '${battleId}' not found`,
       });
-    } catch (err) {
-      this.logger.warn(`Battle record ${battle.id} was not saved: ${String(err)}`);
+    }
+    return row;
+  }
+
+  /** The battle to act on, read back from the database when memory cannot be trusted. */
+  private async loadBattle(battleId: string): Promise<BattleState> {
+    const cached = this.battles.get(battleId);
+    if (cached && !this.unconfirmed.has(battleId)) return cached;
+
+    const row = await this.findSaved(battleId);
+    this.unconfirmed.delete(battleId);
+    if (cached && row.status === cached.status && row.turnNumber === (cached.lastTurn?.turnNumber ?? 0)) {
+      return cached;
+    }
+    const saved = fromSavedState(row.state);
+    this.keep(saved);
+    // The turn was saved after all, although the database reported an error
+    if (cached && saved.status !== 'abandoned') this.announceTurn(saved, null);
+    return saved;
+  }
+
+  /** Takes over a saved battle; finished ones are only kept in the database. */
+  private keep(battle: BattleState) {
+    if (battle.castSlot.length === 0) this.clearComboTimer(battle.id);
+    if (battle.status === 'active') {
+      this.battles.set(battle.id, battle);
+    } else {
+      this.battles.delete(battle.id);
+      this.cardCooldowns.delete(battle.id);
+      this.unconfirmed.delete(battle.id);
     }
   }
 
-  private scheduleComboExpiry(battle: BattleState, entry: CastSlotEntry) {
-    this.clearComboTimer(battle.id);
-    const timer = setTimeout(() => {
-      this.runExclusive(battle.id, async () => {
-        // A later card may already have resolved this combo
-        if (battle.status !== 'active' || battle.castSlot[0] !== entry) return;
-        this.clearCombo(battle);
-        await this.castSkill(battle, SKILLS['element-bolt'], [entry.type]);
-      }).catch((err) => this.logger.error(`Combo expiry failed for ${battle.id}`, err));
-    }, COMBO_WINDOW_MS);
-    timer.unref?.();
-    this.comboTimers.set(battle.id, timer);
+  private async findAction(requestId: string, type: BattleActionType, battleId?: string) {
+    const action = await requireDatabase(() =>
+      this.prisma.battleAction.findUnique({ where: { requestId } }),
+    );
+    if (action && (action.type !== type || (battleId && action.battleId !== battleId))) {
+      throw battleConflict('REQUEST_ID_REUSED', 'This requestId was already used for a different action');
+    }
+    return action;
   }
 
-  private clearCombo(battle: BattleState) {
-    battle.castSlot = [];
-    battle.comboDeadline = null;
-    this.clearComboTimer(battle.id);
+  private assertActive(battle: BattleState) {
+    if (battle.status !== 'active') {
+      throw battleConflict('BATTLE_NOT_ACTIVE', `Battle is already finished with status '${battle.status}'`);
+    }
+  }
+
+  private scheduleComboExpiry(battleId: string, entry: CastSlotEntry) {
+    this.clearComboTimer(battleId);
+    const timer = setTimeout(() => {
+      this.runExclusive(battleId, async () => {
+        const battle = this.battles.get(battleId);
+        // A later card may already have resolved this combo, or be waiting for a retry
+        if (battle?.castSlot[0] !== entry || !battle.comboDeadline) return;
+        const cleared = this.withoutCombo(battle);
+        const cards = [entry.type];
+        try {
+          await this.castSkill(cleared, SKILLS['element-bolt'], { cards, requestId: null });
+        } catch (err) {
+          // Nobody can retry this one: the card is spent without a turn
+          this.keep(cleared);
+          this.eventsService.emitSkillFizzled(battle.displayId, {
+            battleId,
+            playerId: battle.playerId,
+            cards,
+          });
+          throw err;
+        }
+      }).catch((err) => this.logger.error(`Combo expiry failed for ${battleId}`, err));
+    }, COMBO_WINDOW_MS);
+    timer.unref?.();
+    this.comboTimers.set(battleId, timer);
+  }
+
+  private withoutCombo(battle: BattleState): BattleState {
+    return { ...battle, castSlot: [], comboDeadline: null };
   }
 
   private clearComboTimer(battleId: string) {
@@ -599,7 +761,7 @@ export class BattlesService {
       skill,
       castSlot: battle.castSlot.map(({ type }) => ({ type })),
       comboDeadline: battle.comboDeadline,
-      battle: { ...battle, castSlot: [...battle.castSlot] },
+      battle,
     };
   }
 
@@ -618,48 +780,34 @@ export class BattlesService {
     return run;
   }
 
-  private async payVictoryReward(battle: BattleState): Promise<LevelUp | null> {
+  private async payVictoryReward(tx: Prisma.TransactionClient, battle: BattleState) {
     const { gold, merit } = battle.reward!;
-    const levelUp = await this.prisma.$transaction(async (tx) => {
-      // Already paid by an earlier attempt that failed afterwards
-      const paid = await tx.meritLedger.findFirst({
-        where: { sourceType: 'BATTLE_VICTORY', sourceId: battle.id },
-      });
-      if (paid) return null;
-
-      await this.goldService.change(tx, {
+    const { operatorId } = await tx.battle.findUniqueOrThrow({
+      where: { id: battle.id },
+      select: { operatorId: true },
+    });
+    await this.goldService.change(tx, {
+      adventurerId: battle.playerId,
+      amount: gold,
+      sourceType: 'BATTLE_VICTORY',
+      sourceId: battle.id,
+      note: battle.bossName,
+      operatorId: operatorId ?? undefined,
+    });
+    await tx.adventurerProfile.update({
+      where: { id: battle.playerId },
+      data: { merit: { increment: merit } },
+    });
+    await tx.meritLedger.create({
+      data: {
         adventurerId: battle.playerId,
-        amount: gold,
+        amount: merit,
+        reason: `討伐勝利：黑騎士 (Battle ${battle.id})`,
         sourceType: 'BATTLE_VICTORY',
         sourceId: battle.id,
-        note: battle.bossName,
-        operatorId: this.operators.get(battle.id),
-      });
-      await tx.adventurerProfile.update({
-        where: { id: battle.playerId },
-        data: { merit: { increment: merit } },
-      });
-      await tx.meritLedger.create({
-        data: {
-          adventurerId: battle.playerId,
-          amount: merit,
-          reason: `討伐勝利：黑騎士 (Battle ${battle.id})`,
-          sourceType: 'BATTLE_VICTORY',
-          sourceId: battle.id,
-        },
-      });
-      // Merit drives the adventurer level
-      return this.progressionService.syncLevel(battle.playerId, tx);
+      },
     });
-    this.eventsService.emitLeaderboardChanged();
-    return levelUp;
-  }
-
-  async getBattle(battleId: string): Promise<BattleState> {
-    const battle = this.battles.get(battleId);
-    if (!battle) {
-      throw new NotFoundException(`Battle with ID '${battleId}' not found`);
-    }
-    return { ...battle };
+    // Merit drives the adventurer level
+    return this.progressionService.syncLevel(battle.playerId, tx);
   }
 }

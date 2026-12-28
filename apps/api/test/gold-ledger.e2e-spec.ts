@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
@@ -93,12 +94,12 @@ describe('Gold ledger (e2e)', () => {
       await call(staff, 'post', '/battles', {
         credentialValue: kid.card,
         bossId: 'boss-01',
+        requestId: newId(),
       }).expect(201)
     ).body;
     vi.spyOn(app.get(BattlesService) as any, 'rollBaseDamage').mockReturnValue(9999);
-    const won = await call(staff, 'post', `/battles/${battle.id}/attack`).expect(201);
+    const won = await call(staff, 'post', `/battles/${battle.id}/attack`, { requestId: newId() }).expect(201);
     const bossGold = won.body.reward.gold as number;
-    expect(won.body.reward.status).toBe('granted');
 
     const quest = await prisma.playerQuest.create({
       data: { playerId: kid.id, questId: QUEST, status: 'COMPLETED' },

@@ -147,17 +147,16 @@ export class PromotionsService {
 
   /** Safe to repeat; the first pass is kept. */
   async recordExamPass(
+    tx: Prisma.TransactionClient,
     adventurerId: string,
     rankId: string,
     turnsUsed: number,
   ): Promise<void> {
-    await requireDatabase(() =>
-      this.prisma.promotionExamPass.upsert({
-        where: { adventurerId_rankId: { adventurerId, rankId } },
-        update: {},
-        create: { adventurerId, rankId, turnsUsed },
-      }),
-    );
+    await tx.promotionExamPass.upsert({
+      where: { adventurerId_rankId: { adventurerId, rankId } },
+      update: {},
+      create: { adventurerId, rankId, turnsUsed },
+    });
   }
 
   async submit(

@@ -36,7 +36,7 @@ Adventure Platform (`adventure-platform`) 是一個**實體 RPG 遊戲平台／�
   - **公會實體終端機 (Guild Terminal)**：`/guild`（適合平板、筆電與固定 Kiosk 終端，相機 QR 掃描與測試卡片切換、冒險者狀態、任務接取、進度條與華麗任務完成領獎動效）。
   - **Server 決定權威與解耦架構**：Boss 戰鬥模組、Boss Actor 與 Boss Display 完全不包含 Quest 規則；戰鬥勝利經由 Domain Handler 自動更新任務進度並推播 WebSocket 事件。
   - **獎勵所有權明確分離 (Reward Ownership)**：明確劃分 Battle Reward（擊敗 Boss 直接獲得）與 Quest Reward（公會委託達成領取）。
-  - **防重複完成與重複領獎保護 (Double Claim Protection)**：領獎以資料庫條件更新（`COMPLETED` → `CLAIMED`）與發放金幣、功績、帳本紀錄在同一筆交易完成，並行請求只會發放一次；寫入失敗時整筆還原、不推送事件，任務仍可再次領獎。領獎不使用記憶體 fallback，資料庫不可用時回 `503`。
+  - **防重複完成與重複領獎保護 (Double Claim Protection)**：領獎以資料庫條件更新（`COMPLETED` → `CLAIMED`）與發放金幣、功績、帳本紀錄在同一筆交易完成，並行請求只會發放一次，重複領取會顯示「已領取」；寫入失敗時整筆還原、不推送事件，任務仍可再次領獎。領獎不使用記憶體 fallback，資料庫不可用時回 `503`。
 - **已完成：Shop + Equipment Vertical Slice MVP (首個金幣消費閉環)**：規格見 [docs/specs/shop-equipment.md](docs/specs/shop-equipment.md)。
   - 閉環：**戰鬥／任務取得金幣 → 店主 `/actor/shop/shop-01` 掃卡 → 依階級、金幣與持有狀態顯示可購清單 → 確認購買（可立即裝備）→ `/display/shop-01` 播放購得動效 → 於 `/guild` 換裝 → 下一場 Boss 戰套用裝備數值**。
   - **裝備欄位**：武器（`WEAPON`，加攻擊）與防具（`ARMOR`，減少 Boss 反擊傷害，最低 1 點）；裝備數值於開戰時快照。
@@ -112,6 +112,11 @@ Adventure Platform (`adventure-platform`) 是一個**實體 RPG 遊戲平台／�
   - **每筆增減都有紀錄**：打贏 Boss、任務獎勵、商店購買、兌換獎品、取消兌換與手動調整，都會記下數量、餘額、原因與經手人；餘額與帳本在同一筆交易更新，同一個來源只會入帳一次，餘額不會低於 0。
   - **金幣紀錄與手動調整**：`/admin/adventurers` 的冒險者詳細檔案顯示最近 200 筆紀錄；`ADMIN` 可填寫原因後增減金幣。
   - **金幣對帳**：`/admin/adventurers` 可列出餘額與帳本合計不符的冒險者，正常時應為零位。
+- **已完成：戰鬥儲存與防止重複送出**：
+  - **每回合都存進資料庫**：一般戰鬥與晉升考核的 HP、回合數、裝備與等級快照，每回合先存檔再更新大螢幕。API 重啟或手機重新整理後，Boss 崗位會顯示沒打完的戰鬥，可以「繼續」或「放棄」；放棄不發獎勵，也不扣任何東西。蓄力中的元素卡不保留，請再刷一次。每個崗位同時只有一場戰鬥。
+  - **最後一擊與獎勵一起入帳**：HP、金幣、功績與任務進度（考核則是通過紀錄）在同一筆交易寫入。存檔失敗時這一擊不算，大螢幕不播放，按「重試」即可。
+  - **防止重複送出**：開戰、攻擊與刷卡都帶編號。手機 5 秒沒收到回應會用同一個編號自動重送，最多 2 次，之後顯示「網路不穩，請重試」；伺服器對同一個編號只算一次，並回傳原本的結果。
+  - **資料庫中斷**：各崗位顯示「系統暫時無法使用」，不能開戰；資料庫恢復後 API 會自動重新連線。
 - **下一步候選**：
   - 實機測試與正式網域設定。
 
@@ -198,7 +203,7 @@ Adventure Platform (`adventure-platform`) 是一個**實體 RPG 遊戲平台／�
 - **獎品與兌換紀錄端點**：`/api/v1/admin/prizes` 與 `/api/v1/admin/prize-redemptions` 僅限 `ADMIN`；`GET /api/v1/prizes/redemptions/mine` 需登入，只回傳自己的紀錄。
 - **金幣帳本端點**：`/api/v1/admin/adventurers/:id/gold` 與 `/api/v1/admin/gold-audit` 僅限 `ADMIN`。
 - **晉升審核端點**：`POST /api/v1/promotions` 送出申請僅限 `STAFF` 或 `ADMIN`；核准與退回（`/:id/approve`、`/:id/reject`）僅限 `ADMIN` 或 `isGuildManager` 的 `STAFF`，其他工作人員回傳 `403 GUILD_MANAGER_REQUIRED`；`GET /api/v1/promotions` 僅限 `ADMIN`，`GET /api/v1/promotions/mine` 需登入，只回傳自己的晉升進度。需要考核而未通過時回傳 `409 EXAM_REQUIRED`；免考核（`examWaiverReason`）需有審核權限。考核難度 `PATCH /api/v1/ranks/:id/exam` 僅限 `ADMIN`。
-- **世界節點寫入端點**：會改變遊戲狀態的端點僅限 `STAFF` 或 `ADMIN`（`@StaffOnly()`；未帶 Token 回傳 `401`，`USER` 回傳 `403`）：`POST /battles/scan`、`POST /battles`、`POST /battles/exam`、`POST /battles/:id/attack`、`POST /battles/:id/cards`、`POST /battles/:id/reward`、`POST /shops/:shopId/scan`、`POST /shops/:shopId/purchases`、`POST /guild/scan`、`POST /player-quests`、`POST /player-quests/:id/claim`、`POST /player-quests/:id/confirm`、`POST /player-quests/:id/abandon`、`POST /players/:playerId/equipment`、`DELETE /players/:playerId/equipment/:slot`、`POST /shops/:shopId/preview`、`POST /prizes/scan`、`POST /prizes/preview`、`POST /prizes/redemptions`、`PUT /stage`、`POST /stage/clear`。`POST /status/scan`、所有 `GET` 查詢端點與即時事件維持公開。
+- **世界節點寫入端點**：會改變遊戲狀態的端點僅限 `STAFF` 或 `ADMIN`（`@StaffOnly()`；未帶 Token 回傳 `401`，`USER` 回傳 `403`）：`POST /battles/scan`、`POST /battles`、`POST /battles/exam`、`POST /battles/:id/attack`、`POST /battles/:id/cards`、`POST /battles/:id/abandon`、`POST /shops/:shopId/scan`、`POST /shops/:shopId/purchases`、`POST /guild/scan`、`POST /player-quests`、`POST /player-quests/:id/claim`、`POST /player-quests/:id/confirm`、`POST /player-quests/:id/abandon`、`POST /players/:playerId/equipment`、`DELETE /players/:playerId/equipment/:slot`、`POST /shops/:shopId/preview`、`POST /prizes/scan`、`POST /prizes/preview`、`POST /prizes/redemptions`、`PUT /stage`、`POST /stage/clear`。`POST /status/scan`、`GET` 查詢端點（`GET /battles/active` 除外，僅限 `STAFF`、`ADMIN`）與即時事件維持公開。
 - **請求驗證**：API 啟用全域 `ValidationPipe`（`whitelist` + `forbidNonWhitelisted` + `transform`），所有 Request Body DTO 以 `class-validator` 宣告規則；缺漏必填欄位或夾帶未宣告欄位一律回傳 `400 Bad Request`。
 - **前端路由守衛**：
   - 未登入使用者訪問 `/user`、`/admin`、`/staff`、`/guild` 或 `/actor/*` 自動跳轉至 `/login`；工作人員頁面會帶上 `?next=`，登入後回到原頁。
@@ -585,7 +590,7 @@ Host Network (Debian 13)
 | **Shops API** | `POST https://localhost/api/v1/shops/:shopId/scan`、`/purchases`、`/preview` | 商店掃卡（可購清單與鎖定原因）、購買交易與同步選中商品到大螢幕；`GET /shops/:shopId` 取得商品目錄；`/admin/shops/:shopId/items` 查詢全部商品、新增與編輯（僅限 ADMIN） |
 | **Inventory API** | `GET https://localhost/api/v1/players/:playerId/inventory` | 冒險者背包與裝備；`POST /players/:playerId/equipment` 裝備、`DELETE /players/:playerId/equipment/:slot` 卸下 |
 | **Bosses API** | [https://localhost/api/v1/bosses](https://localhost/api/v1/bosses) | 查詢世界 Boss 列表、數值與勝利獎勵；`PATCH /bosses/:id/reward` 設定獎勵（僅限 ADMIN） |
-| **Battles API** | `POST https://localhost/api/v1/battles` | 發起 Boss 戰鬥與攻擊結算 (`/attack`)；行動卡刷入 `POST /battles/:id/cards`；獎勵寫入失敗時（`reward.status` 為 `pending`）以 `POST /battles/:id/reward` 重新發放 |
+| **Battles API** | `POST https://localhost/api/v1/battles` | 發起 Boss 戰鬥與攻擊結算 (`/attack`)；行動卡刷入 `POST /battles/:id/cards`；`GET /battles/active` 查詢崗位上沒打完的戰鬥，`POST /battles/:id/abandon` 放棄。開戰、攻擊與刷卡需帶 `requestId`，重複送出只算一次；存檔失敗回 `503`，這一步不算 |
 | **Action Cards API** | [https://localhost/api/v1/action-cards](https://localhost/api/v1/action-cards) | 查詢啟用中的行動卡（手動模式與列印 QR 使用） |
 | **Level Guide API** | [https://localhost/api/v1/status/levels](https://localhost/api/v1/status/levels) | 各等級功績門檻與技能解鎖等級（公開；供狀態查詢與 Boss 待機畫面） |
 | **Status Scan API** | `POST https://localhost/api/v1/status/scan` | `/status` 終端與狀態查詢崗位刷卡：等級進度、已學會與未解鎖技能、NEW 標記（公開；同時推送 `status.viewed`） |

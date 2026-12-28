@@ -1,7 +1,7 @@
 import type { LevelUp } from './progression.js';
 import type { RankSummary } from './promotion.js';
 
-export type BattleStatus = 'active' | 'victory' | 'defeat';
+export type BattleStatus = 'active' | 'victory' | 'defeat' | 'abandoned';
 
 export type ActionCardKind = 'STRIKE' | 'FIRE' | 'WATER' | 'WIND';
 
@@ -32,8 +32,6 @@ export interface BattleReward {
   gold: number;
   merit: number;
   item: string;
-  /** pending: the battle is won but the payout is not saved yet */
-  status: 'pending' | 'granted';
   levelUp?: LevelUp | null;
 }
 
@@ -42,8 +40,6 @@ export interface BattleExam {
   rank: RankSummary;
   turnLimit: number;
   turnsLeft: number;
-  /** false while a won exam is not saved yet */
-  passSaved: boolean;
 }
 
 export interface BattleTurn {

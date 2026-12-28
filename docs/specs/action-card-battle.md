@@ -28,7 +28,7 @@
 - 消耗品卡（藥水）與 Boss 技能 AI。
 - USB／藍牙讀卡機、原生 App 外殼。
 - 燈光、音響、機關等 World Output。
-- 戰鬥中卡槽狀態的持久化（沿用現有「戰鬥狀態存在 API 記憶體」的限制）。
+- 戰鬥中卡槽狀態的持久化（戰鬥本身每回合存檔，重啟後蓄力中的元素卡要再刷一次）。
 
 ## 1. 已定案決策
 
@@ -154,7 +154,7 @@ interface BattleState {
 }
 ```
 
-- 結算結果仍寫入既有 `battles` 表（HP、狀態）。本切片不新增技能施放紀錄表。
+- 結算結果寫入 `battles` 表，每張卡的結果另記在 `battle_actions` 表（後續的戰鬥儲存切片新增）。
 
 **Seed**：每種卡 3 張，共 12 張，值為 `card-strike-001`～`003`、`card-fire-001`～`003`、`card-water-001`～`003`、`card-wind-001`～`003`。
 
@@ -175,7 +175,7 @@ interface BattleState {
 
 ```json
 // request
-{ "cardValue": "card-fire-001" }
+{ "cardValue": "card-fire-001", "requestId": "3f0c…" }
 ```
 
 ```json
@@ -191,11 +191,13 @@ interface BattleState {
 
 - `result`：`charged` | `cast` | `fizzled` | `cooldown`。
 - `result = "cast"` 時，`skill` 為 `{ id, name, damage, heal, bossCountered }`，`battle.lastTurn` 更新。
+- `requestId` 必填；同一個編號重複送出只算一次，並回傳原本的結果。
 - 錯誤：
   - 戰鬥不存在 → 404 `BATTLE_NOT_FOUND`
   - 戰鬥已結束 → 409 `BATTLE_NOT_ACTIVE`
   - 卡片不存在或停用 → 404 `CARD_NOT_FOUND` / 400 `CARD_DISABLED`
   - 資料庫不可用 → 503 `DATABASE_UNAVAILABLE`（查卡需要資料庫，不使用記憶體 fallback）
+  - 存檔失敗 → 503 `BATTLE_NOT_SAVED`，這張卡不算；以同一個 `requestId` 重試，已蓄力的元素卡會保留
 - 逾時結算（元素彈）由 Server 計時器觸發，只透過事件推播，終端收到 `skill.cast` 後更新畫面。
 
 ### 6.2 `GET /api/v1/action-cards`
@@ -204,7 +206,7 @@ interface BattleState {
 
 ### 6.3 既有端點
 
-- `POST /battles/:id/attack` 保留，行為不變（D5）。按鈕攻擊不受卡槽影響，也不會清空卡槽。
+- `POST /battles/:id/attack` 保留（D5），需帶 `requestId`。按鈕攻擊不受卡槽影響，也不會清空卡槽。
 
 ## 7. 即時事件
 

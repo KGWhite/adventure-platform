@@ -4,14 +4,13 @@ import type { LevelUp } from '../progression/levels.js';
 import type { ResolvedPlayer } from '../credentials/credentials.service.js';
 import type { SkillId } from './skills.js';
 
-export type BattleStatus = 'active' | 'victory' | 'defeat';
+/** abandoned: given up by staff; pays nothing */
+export type BattleStatus = 'active' | 'victory' | 'defeat' | 'abandoned';
 
 export interface BattleReward {
   gold: number;
   merit: number;
   item: string;
-  /** pending: the battle is won but the payout is not saved yet */
-  status: 'pending' | 'granted';
   levelUp?: LevelUp | null;
 }
 
@@ -21,8 +20,6 @@ export interface BattleExam {
   rank: RankSummary;
   turnLimit: number;
   turnsLeft: number;
-  /** false while a won exam is not saved yet */
-  passSaved: boolean;
 }
 
 export interface BattleTurn {
@@ -62,6 +59,9 @@ export interface BattleState {
   comboDeadline: string | null;
 }
 
+/** Saved after every turn. A charging element card is not: a restart cancels it. */
+export type SavedBattleState = Omit<BattleState, 'castSlot' | 'comboDeadline'>;
+
 export interface CastSlotEntry {
   type: ActionCardType;
   cardValue: string;
@@ -92,11 +92,13 @@ export interface CreateBattleInput {
   credentialValue: string;
   bossId: string;
   displayId?: string;
+  requestId: string;
 }
 
 export interface StartExamInput {
   credentialValue: string;
   displayId?: string;
+  requestId: string;
 }
 
 export interface ScanPlayerResult {

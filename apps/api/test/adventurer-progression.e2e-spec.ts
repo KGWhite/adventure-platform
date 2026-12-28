@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { CredentialType } from '@prisma/client';
@@ -105,11 +106,14 @@ describe('Adventurer Progression (e2e)', () => {
     const battle = await request(server)
       .post('/api/v1/battles')
       .set(staff)
-      .send({ credentialValue: ARIA, bossId: 'boss-01', displayId: 'boss-e2e' })
+      .send({ credentialValue: ARIA, bossId: 'boss-01', displayId: 'boss-progression', requestId: randomUUID() })
       .expect(201);
     let state = battle.body;
     while (state.status === 'active') {
-      const attack = request(server).post(`/api/v1/battles/${state.id}/attack`).set(staff);
+      const attack = request(server)
+        .post(`/api/v1/battles/${state.id}/attack`)
+        .set(staff)
+        .send({ requestId: randomUUID() });
       state = (await attack.expect(201)).body;
     }
     expect(state.status).toBe('victory');

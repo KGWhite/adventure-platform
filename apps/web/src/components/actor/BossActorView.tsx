@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useGameEvents } from '../../hooks/useGameEvents.js';
 import { useNfcScanner } from '../../hooks/useNfcScanner.js';
 import { useQrScanner } from '../../hooks/useQrScanner.js';
@@ -14,12 +14,14 @@ import type { PromotionStatus } from '../../types/promotion.js';
 import { apiFetch } from '../../utils/apiFetch.js';
 import { promotionStep } from '../../utils/promotionStep.js';
 import { rankLabel } from '../../utils/rankLabel.js';
+import { newRequestId } from '../../utils/requestId.js';
 import { playScanFeedback } from '../../utils/scanFeedback.js';
 import {
   actionCardProblem,
   identityCardProblem,
   parseScanPayload,
 } from '../../utils/scanPayload.js';
+import { ActionError, sendAction } from '../../utils/sendAction.js';
 import { stationErrorMessage } from '../../utils/stationError.js';
 import './BossActorView.css';
 
@@ -49,6 +51,13 @@ const CARD_ICONS: Record<ActionCardKind, string> = {
   WIND: '🌪️',
 };
 
+// Sent again unchanged on a retry, so it never counts twice
+interface StationAction {
+  path: string;
+  body: { requestId: string; [key: string]: unknown };
+  onDone: (data: any) => void;
+}
+
 interface BossActorViewProps {
   // Fixed boss post when embedded in the /staff console
   nodeId?: string;
@@ -65,10 +74,15 @@ export function BossActorView({ nodeId, embedded = false, active = true }: BossA
 
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [isResending, setIsResending] = useState(false);
+  // Waits for the retry button; nothing else can be sent until then
+  const [failedAction, setFailedAction] = useState<StationAction | null>(null);
 
   const [scannedPlayer, setScannedPlayer] = useState<PlayerInfo | null>(null);
   const [promotion, setPromotion] = useState<PromotionStatus | null>(null);
   const [activeBattle, setActiveBattle] = useState<BattleState | null>(null);
+  // Left open at this station, by a reload or a server restart
+  const [unfinishedBattle, setUnfinishedBattle] = useState<BattleState | null>(null);
   const [actionLog, setActionLog] = useState<string[]>([]);
 
   const [attackMode, setAttackMode] = useState<'button' | 'card'>('button');
@@ -81,6 +95,7 @@ export function BossActorView({ nodeId, embedded = false, active = true }: BossA
     WIND: ['card-wind-001', 'card-wind-002'],
   });
   const manualCardIndexRef = useRef<Record<ActionCardKind, number>>({ STRIKE: 0, FIRE: 0, WATER: 0, WIND: 0 });
+  const cardQueueRef = useRef<string[]>([]);
   const [castSlot, setCastSlot] = useState<ActionCardKind[]>([]);
   const [comboDeadline, setComboDeadline] = useState<string | null>(null);
   const [clock, setClock] = useState(0);
@@ -118,6 +133,54 @@ export function BossActorView({ nodeId, embedded = false, active = true }: BossA
         // Keep seed defaults
       });
   }, []);
+
+  const loadUnfinishedBattle = useCallback(async () => {
+    try {
+      const res = await apiFetch(
+        `/api/v1/battles/active?displayId=${encodeURIComponent(selectedBossId)}`,
+      );
+      if (res.ok) setUnfinishedBattle((await res.json()).battle);
+    } catch {
+      // Starting a battle is refused while one is unfinished, which asks again
+    }
+  }, [selectedBossId]);
+
+  useEffect(() => {
+    loadUnfinishedBattle();
+  }, [loadUnfinishedBattle]);
+
+  /** Resolves to the answer, or null after a failure that is shown to staff. */
+  const runAction = async (action: StationAction) => {
+    setErrorMsg(null);
+    setFailedAction(null);
+    try {
+      const data = await sendAction<any>(action.path, action.body, () => setIsResending(true));
+      action.onDone(data);
+      return data;
+    } catch (err: any) {
+      setErrorMsg(err.message || '操作失敗，請再試一次。');
+      if (err instanceof ActionError && err.retryable) setFailedAction(action);
+      if (err instanceof ActionError && err.code === 'BATTLE_IN_PROGRESS') loadUnfinishedBattle();
+      return null;
+    } finally {
+      setIsResending(false);
+    }
+  };
+
+  const runButtonAction = async (action: StationAction) => {
+    setIsLoading(true);
+    await runAction(action);
+    setIsLoading(false);
+  };
+
+  // The unanswered action may have counted, so show where things stand now
+  const dismissError = () => {
+    setErrorMsg(null);
+    if (!failedAction) return;
+    setFailedAction(null);
+    if (activeBattle) refreshBattle(activeBattle.id);
+    else loadUnfinishedBattle();
+  };
 
   // Common Credential Validation Flow (Used by both Camera and Manual)
   const validateAndScan = async (credValue?: string) => {
@@ -197,77 +260,66 @@ export function BossActorView({ nodeId, embedded = false, active = true }: BossA
     if (battle.status !== 'active') stopCardReaders();
   };
 
-  // Play an action card (camera, NFC or manual button)
+  const refreshBattle = (battleId: string) =>
+    fetch(`/api/v1/battles/${battleId}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((battle: BattleState | null) => battle && applyBattle(battle))
+      .catch(() => {});
+
+  // Play an action card (camera, NFC or manual button). Cards go out one at a
+  // time and in order, so a slow answer never mixes up a combo.
   const playCard = async (cardValue: string) => {
-    if (!activeBattle || activeBattle.status !== 'active') return;
-    setErrorMsg(null);
+    if (!activeBattle || activeBattle.status !== 'active' || failedAction) return;
+    const queue = cardQueueRef.current;
+    if (queue.includes(cardValue)) return;
+    queue.push(cardValue);
+    if (queue.length > 1) return;
 
-    try {
-      const res = await apiFetch(`/api/v1/battles/${activeBattle.id}/cards`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ cardValue }),
+    while (queue.length > 0) {
+      const result: PlayCardResponse | null = await runAction({
+        path: `/api/v1/battles/${activeBattle.id}/cards`,
+        body: { requestId: newRequestId(), cardValue: queue[0] },
+        onDone: showCardResult,
       });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.message || `刷卡失敗 (${res.status})`);
-
-      const result = data as PlayCardResponse;
-      if (result.result === 'cooldown') return;
-      applyBattle(result.battle);
-
-      if (result.result === 'charged') {
-        setLastCardMessage('🔮 蓄力中！再刷一張卡組合技能');
-      } else if (result.result === 'fizzled') {
-        setLastCardMessage('💨 魔法失控！相同元素互相抵消');
-      } else if (result.skill) {
-        const effect =
-          result.skill.heal > 0 ? `回復 ${result.skill.heal} HP` : `造成 ${result.skill.damage} 傷害`;
-        setLastCardMessage(
-          result.skill.lockedSkill
-            ? `🔒 還沒學會${result.skill.lockedSkill.name}（Lv${result.skill.lockedSkill.requiredLevel}），先用${result.skill.name}！${effect}`
-            : `✨ ${result.skill.name}！${effect}`,
-        );
-      }
-      addLog(`Card ${cardValue}: ${result.result}${result.skill ? ` (${result.skill.name})` : ''}`);
-
-      if (result.battle.status === 'victory') {
-        logVictory(result.battle);
-      } else if (result.battle.status === 'defeat') {
-        addLog('💀 DEFEAT! Challenger has fallen.');
-      }
-    } catch (err: any) {
-      setErrorMsg(err.message || '刷卡失敗。');
+      if (result?.battle.status === 'active') queue.shift();
+      else queue.length = 0;
     }
   };
 
-  const logVictory = (battle: BattleState) => {
-    if (battle.exam) {
-      addLog(battle.exam.passSaved ? '🎉 通過晉升考核！' : '⚠️ 通過晉升考核，但結果還沒儲存。');
-      return;
+  const showCardResult = (result: PlayCardResponse) => {
+    if (result.result === 'cooldown') return;
+    applyBattle(result.battle);
+
+    if (result.result === 'charged') {
+      setLastCardMessage(
+        result.castSlot.length > 0
+          ? '🔮 蓄力中！再刷一張卡組合技能'
+          : '蓄力已經取消，請再刷一次卡',
+      );
+    } else if (result.result === 'fizzled') {
+      setLastCardMessage('💨 魔法失控！相同元素互相抵消');
+    } else if (result.skill) {
+      const effect =
+        result.skill.heal > 0 ? `回復 ${result.skill.heal} HP` : `造成 ${result.skill.damage} 傷害`;
+      setLastCardMessage(
+        result.skill.lockedSkill
+          ? `🔒 還沒學會${result.skill.lockedSkill.name}（Lv${result.skill.lockedSkill.requiredLevel}），先用${result.skill.name}！${effect}`
+          : `✨ ${result.skill.name}！${effect}`,
+      );
     }
-    addLog(
-      battle.reward?.status === 'granted'
-        ? `🎉 VICTORY! Granted +${battle.reward.gold} Gold, +${battle.reward.merit} Merit!`
-        : '⚠️ VICTORY, but the reward is not saved yet.',
-    );
+    addLog(`Card: ${result.result}${result.skill ? ` (${result.skill.name})` : ''}`);
+    logOutcome(result.battle);
   };
 
-  // Saves a reward or exam pass that could not be saved when the battle was won
-  const handleRetryReward = async () => {
-    if (!activeBattle) return;
-    const resultName = activeBattle.exam ? '考核結果' : '獎勵';
-    setIsLoading(true);
-    setErrorMsg(null);
-    try {
-      const res = await apiFetch(`/api/v1/battles/${activeBattle.id}/reward`, { method: 'POST' });
-      if (!res.ok) throw new Error(`${resultName}仍未儲存成功，請稍後再試。`);
-      const updated: BattleState = await res.json();
-      applyBattle(updated);
-      logVictory(updated);
-    } catch (err: any) {
-      setErrorMsg(err.message || `${resultName}仍未儲存成功，請稍後再試。`);
-    } finally {
-      setIsLoading(false);
+  const logOutcome = (battle: BattleState) => {
+    if (battle.status === 'defeat') {
+      addLog('💀 DEFEAT! Challenger has fallen.');
+    } else if (battle.status === 'victory') {
+      addLog(
+        battle.reward
+          ? `🎉 VICTORY! Granted +${battle.reward.gold} Gold, +${battle.reward.merit} Merit!`
+          : '🎉 通過晉升考核！',
+      );
     }
   };
 
@@ -318,86 +370,83 @@ export function BossActorView({ nodeId, embedded = false, active = true }: BossA
 
   // A lone element card resolves on the server when its combo window expires
   useGameEvents(selectedBossId, (event: GameEvent) => {
-    if (event.type !== 'skill.cast' || event.data?.skillId !== 'element-bolt') return;
-    if (!activeBattle || event.data.battleId !== activeBattle.id) return;
-    fetch(`/api/v1/battles/${activeBattle.id}`)
-      .then((res) => (res.ok ? res.json() : null))
-      .then((battle: BattleState | null) => battle && applyBattle(battle))
-      .catch(() => {});
-    setLastCardMessage(`✨ ${event.data.skillName}！造成 ${event.data.damage} 傷害`);
-    addLog(`Combo window expired: ${event.data.skillName} dealt ${event.data.damage} dmg.`);
+    if (!activeBattle || event.data?.battleId !== activeBattle.id) return;
+    if (event.type === 'skill.cast' && event.data.skillId === 'element-bolt') {
+      setLastCardMessage(`✨ ${event.data.skillName}！造成 ${event.data.damage} 傷害`);
+      addLog(`Combo window expired: ${event.data.skillName} dealt ${event.data.damage} dmg.`);
+    } else if (event.type === 'skill.fizzled' && event.data.cards.length === 1) {
+      setLastCardMessage('元素消散了，請再刷一次卡');
+    } else {
+      return;
+    }
+    refreshBattle(activeBattle.id);
   });
 
+  // Without that event (network gap, server restart) ask once the time is up
+  useEffect(() => {
+    if (!comboDeadline || !activeBattle) return;
+    const timer = setTimeout(
+      () => refreshBattle(activeBattle.id),
+      new Date(comboDeadline).getTime() - Date.now() + 1500,
+    );
+    return () => clearTimeout(timer);
+  }, [comboDeadline, activeBattle?.id]);
+
   // Start Battle Flow: the selected boss, or the exam for the next rank
-  const startBattle = async (isExam: boolean) => {
+  const startBattle = (isExam: boolean) => {
     if (!scannedPlayer) return;
-
-    setIsLoading(true);
-    setErrorMsg(null);
-
-    try {
-      const res = await apiFetch(isExam ? '/api/v1/battles/exam' : '/api/v1/battles', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          credentialValue: credentialInput.trim(),
-          ...(!isExam && { bossId: selectedBossId }),
-          displayId: selectedBossId,
-        }),
-      });
-
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        throw new Error(stationErrorMessage(err, 'Failed to initialize battle.'));
-      }
-
-      const battle: BattleState = await res.json();
-      applyBattle(battle);
-      setLastCardMessage(null);
-      addLog(`Battle started! ID: ${battle.id}`);
-    } catch (err: any) {
-      setErrorMsg(err.message || 'Failed to start battle.');
-    } finally {
-      setIsLoading(false);
-    }
+    return runButtonAction({
+      path: isExam ? '/api/v1/battles/exam' : '/api/v1/battles',
+      body: {
+        requestId: newRequestId(),
+        credentialValue: credentialInput.trim(),
+        ...(!isExam && { bossId: selectedBossId }),
+        displayId: selectedBossId,
+      },
+      onDone: (battle: BattleState) => {
+        applyBattle(battle);
+        setLastCardMessage(null);
+        addLog(`Battle started! ID: ${battle.id}`);
+      },
+    });
   };
 
   // Execute Combat Turn (Attack)
-  const handleAttack = async () => {
+  const handleAttack = () => {
     if (!activeBattle || activeBattle.status !== 'active') return;
+    return runButtonAction({
+      path: `/api/v1/battles/${activeBattle.id}/attack`,
+      body: { requestId: newRequestId() },
+      onDone: (updated: BattleState) => {
+        applyBattle(updated);
+        if (updated.lastTurn) {
+          addLog(
+            `Attack: Player dealt ${updated.lastTurn.playerDamage} dmg. Boss countered ${updated.lastTurn.bossDamage} dmg.`,
+          );
+        }
+        logOutcome(updated);
+      },
+    });
+  };
 
-    setIsLoading(true);
+  const continueBattle = (battle: BattleState) => {
     setErrorMsg(null);
+    setUnfinishedBattle(null);
+    setLastCardMessage(null);
+    applyBattle(battle);
+    addLog(`Battle continued. ID: ${battle.id}`);
+  };
 
-    try {
-      const res = await apiFetch(`/api/v1/battles/${activeBattle.id}/attack`, {
-        method: 'POST',
-      });
-
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        throw new Error(err.message || 'Failed to execute attack.');
-      }
-
-      const updated: BattleState = await res.json();
-      applyBattle(updated);
-
-      if (updated.lastTurn) {
-        addLog(
-          `Attack: Player dealt ${updated.lastTurn.playerDamage} dmg. Boss countered ${updated.lastTurn.bossDamage} dmg.`,
-        );
-      }
-
-      if (updated.status === 'victory') {
-        logVictory(updated);
-      } else if (updated.status === 'defeat') {
-        addLog('💀 DEFEAT! Challenger has fallen.');
-      }
-    } catch (err: any) {
-      setErrorMsg(err.message || 'Combat action failed.');
-    } finally {
-      setIsLoading(false);
-    }
+  const abandonBattle = (battle: BattleState) => {
+    if (!window.confirm(`放棄 ${battle.playerName} 的戰鬥？不會發獎勵，也不會扣東西。`)) return;
+    return runButtonAction({
+      path: `/api/v1/battles/${battle.id}/abandon`,
+      body: { requestId: newRequestId() },
+      onDone: () => {
+        setUnfinishedBattle(null);
+        addLog(`Battle abandoned. ID: ${battle.id}`);
+      },
+    });
   };
 
   const handleResetForNext = () => {
@@ -406,8 +455,10 @@ export function BossActorView({ nodeId, embedded = false, active = true }: BossA
     setScannedPlayer(null);
     setPromotion(null);
     setErrorMsg(null);
+    setFailedAction(null);
     setLastCardMessage(null);
     addLog('Terminal reset for next challenger.');
+    loadUnfinishedBattle();
   };
 
   const switchAttackMode = (mode: 'button' | 'card') => {
@@ -441,9 +492,23 @@ export function BossActorView({ nodeId, embedded = false, active = true }: BossA
         {errorMsg && (
           <div className="actor-alert actor-alert-error">
             <span>⚠️ {errorMsg}</span>
-            <button type="button" onClick={() => setErrorMsg(null)} className="alert-close-btn">
+            {failedAction && (
+              <button
+                type="button"
+                onClick={() => runButtonAction(failedAction)}
+                className="actor-btn actor-btn-primary alert-retry-btn"
+              >
+                重試
+              </button>
+            )}
+            <button type="button" onClick={dismissError} className="alert-close-btn">
               ×
             </button>
+          </div>
+        )}
+        {isResending && (
+          <div className="actor-alert actor-alert-info" role="status">
+            <span>📡 網路較慢，正在重新送出⋯</span>
           </div>
         )}
 
@@ -469,8 +534,43 @@ export function BossActorView({ nodeId, embedded = false, active = true }: BossA
           </div>
         </section>
 
+        {/* Left over from before a reload or a server restart */}
+        {!activeBattle && unfinishedBattle && (
+          <section className="actor-card">
+            <div className="section-title">還有沒打完的戰鬥</div>
+            <p className="unfinished-battle-text">
+              {unfinishedBattle.playerName} 對{' '}
+              {unfinishedBattle.exam
+                ? `${rankLabel(unfinishedBattle.exam.rank.name)}晉升考核官`
+                : unfinishedBattle.bossName}
+              ，打了 {unfinishedBattle.lastTurn?.turnNumber ?? 0} 回合。
+              <br />
+              冒險者 HP {unfinishedBattle.playerHp}/{unfinishedBattle.playerMaxHp}，對手 HP{' '}
+              {unfinishedBattle.bossHp}/{unfinishedBattle.bossMaxHp}。
+            </p>
+            <div className="unfinished-battle-actions">
+              <button
+                type="button"
+                className="actor-btn actor-btn-primary actor-btn-lg"
+                onClick={() => continueBattle(unfinishedBattle)}
+                disabled={isLoading}
+              >
+                繼續
+              </button>
+              <button
+                type="button"
+                className="actor-btn actor-btn-lg"
+                onClick={() => abandonBattle(unfinishedBattle)}
+                disabled={isLoading || !!failedAction}
+              >
+                放棄
+              </button>
+            </div>
+          </section>
+        )}
+
         {/* 2. PLAYER SCANNER SECTION (If no active battle) */}
-        {!activeBattle && (
+        {!activeBattle && !unfinishedBattle && (
           <section className="actor-card section-scanner">
             <div className="section-header-row">
               <span className="section-title">2. SCAN ADVENTURE CARD</span>
@@ -639,7 +739,7 @@ export function BossActorView({ nodeId, embedded = false, active = true }: BossA
                   type="button"
                   className="actor-btn actor-btn-danger actor-btn-lg start-battle-btn"
                   onClick={() => startBattle(false)}
-                  disabled={isLoading}
+                  disabled={isLoading || !!failedAction}
                 >
                   ⚔️ START BATTLE WITH {selectedBoss?.name.toUpperCase()}
                 </button>
@@ -651,7 +751,7 @@ export function BossActorView({ nodeId, embedded = false, active = true }: BossA
                         type="button"
                         className="actor-btn actor-btn-primary actor-btn-lg start-battle-btn"
                         onClick={() => startBattle(true)}
-                        disabled={isLoading}
+                        disabled={isLoading || !!failedAction}
                       >
                         🎖️ 挑戰 {rankLabel(promotion.nextRank.name)}晉升考核
                       </button>
@@ -735,7 +835,7 @@ export function BossActorView({ nodeId, embedded = false, active = true }: BossA
                       type="button"
                       className="actor-btn actor-btn-danger actor-btn-xl attack-button"
                       onClick={handleAttack}
-                      disabled={isLoading}
+                      disabled={isLoading || !!failedAction}
                     >
                       {isLoading ? 'EXECUTING TURN...' : '💥 ATTACK BOSS'}
                     </button>
@@ -799,6 +899,7 @@ export function BossActorView({ nodeId, embedded = false, active = true }: BossA
                           key={kind.type}
                           type="button"
                           className={`manual-card-btn card-${kind.type.toLowerCase()}`}
+                          disabled={!!failedAction}
                           onClick={() => {
                             playScanFeedback();
                             const values = manualCards[kind.type];
@@ -822,26 +923,14 @@ export function BossActorView({ nodeId, embedded = false, active = true }: BossA
                     <div className="outcome-icon">🏆</div>
                     <h3>{activeBattle.exam ? '考核通過！' : 'VICTORY!'}</h3>
                     {!activeBattle.exam && <p>Boss has been defeated.</p>}
-                    {activeBattle.exam?.passSaved ? (
+                    {activeBattle.exam ? (
                       <p>請到公會櫃檯刷卡，申請升 {rankLabel(activeBattle.exam.rank.name)}。</p>
-                    ) : activeBattle.reward?.status === 'granted' ? (
+                    ) : (
                       <div className="rewards-granted">
                         <span>+{activeBattle.reward?.gold} Gold</span>
                         <span>+{activeBattle.reward?.merit} Merit</span>
                         <span>{activeBattle.reward?.item}</span>
                       </div>
-                    ) : (
-                      <>
-                        <p>⚠️ {activeBattle.exam ? '考核結果還沒儲存' : '獎勵還沒發放'}成功。請按下方按鈕重試，成功後再換下一位。</p>
-                        <button
-                          type="button"
-                          className="actor-btn actor-btn-primary"
-                          onClick={handleRetryReward}
-                          disabled={isLoading}
-                        >
-                          {isLoading ? '處理中...' : activeBattle.exam ? '💾 重新儲存結果' : '🎁 重新發放獎勵'}
-                        </button>
-                      </>
                     )}
                   </div>
                 )}
@@ -863,7 +952,7 @@ export function BossActorView({ nodeId, embedded = false, active = true }: BossA
                     type="button"
                     className="actor-btn actor-btn-danger actor-btn-lg"
                     onClick={() => startBattle(true)}
-                    disabled={isLoading}
+                    disabled={isLoading || !!failedAction}
                   >
                     🎖️ 再挑戰一次
                   </button>

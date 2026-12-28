@@ -61,17 +61,19 @@ describe('Quest reward claim (e2e)', () => {
     await app.close();
   });
 
-  it('pays gold and merit once and rejects a second claim', async () => {
+  it('pays gold and merit once and says so when claimed again', async () => {
     const quest = await createQuest('COMPLETED');
 
     const res = await claim(quest.id).expect(201);
     expect(res.body).toMatchObject({
       success: true,
+      alreadyClaimed: false,
       playerQuest: { id: quest.id, status: 'claimed' },
       reward: { gold: 200, merit: 20 },
       player: { id: ariaId, name: 'Aria', gold: 250, merit: 40 },
     });
-    await claim(quest.id).expect(400);
+    const again = await claim(quest.id).expect(201);
+    expect(again.body).toMatchObject({ alreadyClaimed: true, player: { gold: 250, merit: 40 } });
 
     expect(await aria()).toMatchObject({ gold: 250, merit: 40 });
     expect(await payouts(quest.id)).toBe(1);
@@ -82,11 +84,10 @@ describe('Quest reward claim (e2e)', () => {
     const emitSpy = vi.spyOn(events, 'emitQuestRewardClaimed');
     const emitLeaderboard = vi.spyOn(events, 'emitLeaderboardChanged');
 
-    const statuses = (await Promise.all(Array.from({ length: 5 }, () => claim(quest.id)))).map(
-      (res) => res.status,
-    );
+    const claims = await Promise.all(Array.from({ length: 5 }, () => claim(quest.id)));
 
-    expect(statuses.sort((a, b) => a - b)).toEqual([201, 400, 400, 400, 400]);
+    expect(claims.map((res) => res.status)).toEqual([201, 201, 201, 201, 201]);
+    expect(claims.filter((res) => !res.body.alreadyClaimed)).toHaveLength(1);
     expect(await aria()).toMatchObject({ gold: 250, merit: 40 });
     expect(await payouts(quest.id)).toBe(1);
     expect(emitSpy).toHaveBeenCalledTimes(1);

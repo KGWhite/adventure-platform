@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { ActionCardType } from '@prisma/client';
@@ -5,6 +6,7 @@ import request from 'supertest';
 import { App } from 'supertest/types.js';
 import { AppModule } from './../src/app.module.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
+import { endActiveBattles } from './helpers/battles.js';
 import { staffAuthHeader } from './helpers/staff-auth.js';
 
 // Requires a migrated and seeded database at DATABASE_URL.
@@ -16,10 +18,11 @@ describe('Action Card Battle (e2e)', () => {
   const DISABLED = 'card-e2e-disabled';
 
   const startBattle = async () => {
+    await endActiveBattles(prisma);
     const res = await request(app.getHttpServer())
       .post('/api/v1/battles')
       .set(staff)
-      .send({ credentialValue: 'cred-demo-002', bossId: 'boss-01', displayId: 'boss-e2e' })
+      .send({ credentialValue: 'cred-demo-002', bossId: 'boss-01', displayId: 'boss-e2e', requestId: randomUUID() })
       .expect(201);
     return res.body.id as string;
   };
@@ -28,7 +31,7 @@ describe('Action Card Battle (e2e)', () => {
     request(app.getHttpServer())
       .post(`/api/v1/battles/${battleId}/cards`)
       .set(staff)
-      .send({ cardValue });
+      .send({ cardValue, requestId: randomUUID() });
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
@@ -81,7 +84,7 @@ describe('Action Card Battle (e2e)', () => {
     await request(app.getHttpServer())
       .post(`/api/v1/battles/${battleId}/cards`)
       .set(staff)
-      .send({})
+      .send({ requestId: randomUUID() })
       .expect(400);
   });
 });
