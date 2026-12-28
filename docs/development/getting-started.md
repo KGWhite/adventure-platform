@@ -19,7 +19,7 @@ The fastest and primary way to run the entire integrated stack is Docker Compose
 ```bash
 cp .env.example .env
 ```
-The example enables `SEED_DEMO_DATA`, which creates the demo accounts below. In production set it to `false`, set `ADMIN_PASSWORD` (creates the first administrator when none exists), and replace `JWT_SECRET` and `POSTGRES_PASSWORD`; see the table in [README.md](../../README.md#1-環境變數設定).
+The example enables `SEED_DEMO_DATA`, which creates the demo accounts below. In production set it to `false`, set `ADMIN_PASSWORD` (creates the first administrator when none exists), set `CARD_BASE_URL` to the production site, and replace `JWT_SECRET` and `POSTGRES_PASSWORD`; see the table in [README.md](../../README.md#1-環境變數設定).
 
 ### 2. Generate Development TLS Certificate
 Generate a local self-signed certificate for HTTPS before launching the stack:
@@ -115,6 +115,7 @@ To test the PWA from a mobile device or other computer on the same Wi-Fi/LAN:
    docker compose up -d
    ```
 4. On your mobile browser, open `https://192.168.1.100`.
+   Cards are only accepted on the site written on them, so cards copied from `https://192.168.1.100` stop working when the IP address changes. To keep test cards usable, set `CARD_BASE_URL` to a fixed development name such as `https://dev.example.com`.
 5. Accept the browser's certificate warning to enter the secure context.
 6. Verify that the **Web App Manifest** loads and the **Service Worker** registers without mixed-content errors.
 

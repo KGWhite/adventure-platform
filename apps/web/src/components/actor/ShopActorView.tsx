@@ -12,7 +12,7 @@ import { SLOT_LABELS, itemIcon, itemStatLabel } from '../../utils/itemIcons.js';
 import { apiFetch } from '../../utils/apiFetch.js';
 import { SHOP_LOCK_LABELS, relockOffers } from '../../utils/shopOffers.js';
 import { playScanFeedback } from '../../utils/scanFeedback.js';
-import { WRONG_CARD_FOR_IDENTITY, parseScanPayload } from '../../utils/scanPayload.js';
+import { identityCardProblem, parseScanPayload } from '../../utils/scanPayload.js';
 import './BossActorView.css';
 import './ShopActorView.css';
 
@@ -144,8 +144,9 @@ export function ShopActorView({ nodeId, embedded = false, active = true }: ShopA
 
   const handleIdentityPayload = (raw: string) => {
     const payload = parseScanPayload(raw);
-    if (payload.kind === 'card') {
-      setErrorMsg(WRONG_CARD_FOR_IDENTITY);
+    const problem = identityCardProblem(payload);
+    if (problem) {
+      setErrorMsg(problem);
       return;
     }
     setCredentialInput(payload.value);

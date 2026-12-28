@@ -38,6 +38,7 @@ services:
       dockerfile: apps/web/Dockerfile
       args:
         VITE_DEMO_LOGIN: ${SEED_DEMO_DATA:-false}
+        VITE_CARD_BASE_URL: ${CARD_BASE_URL:-}
     container_name: adventure-web
     restart: unless-stopped
     environment:

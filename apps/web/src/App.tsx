@@ -11,6 +11,7 @@ import { AdventurerProfileView } from './components/AdventurerProfileView.js';
 import { AdventurerQuestsView } from './components/AdventurerQuestsView.js';
 import { AdventurerRewardsView } from './components/AdventurerRewardsView.js';
 import { AdminView } from './components/AdminView.js';
+import { CardLandingView } from './components/CardLandingView.js';
 import { BossActorView } from './components/actor/BossActorView.js';
 import { ShopActorView } from './components/actor/ShopActorView.js';
 import { BossDisplayView } from './components/display/BossDisplayView.js';
@@ -55,6 +56,11 @@ function MainRouter() {
   }
   if (path.startsWith('/display')) {
     return <BossDisplayView />;
+  }
+
+  // Card links opened directly by a phone (/c/player/..., /c/action/...)
+  if (path.startsWith('/c/')) {
+    return <CardLandingView path={path} />;
   }
 
   // 2. Staff Console: one phone operating every station (/staff)

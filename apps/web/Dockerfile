@@ -19,6 +19,10 @@ WORKDIR /app/apps/web
 ARG VITE_DEMO_LOGIN=false
 ENV VITE_DEMO_LOGIN=$VITE_DEMO_LOGIN
 
+# Baked into the bundle: site written on the cards; empty = the site in use
+ARG VITE_CARD_BASE_URL=
+ENV VITE_CARD_BASE_URL=$VITE_CARD_BASE_URL
+
 RUN pnpm build
 
 EXPOSE 5173

@@ -23,6 +23,8 @@ import ContactlessOutlinedIcon from '@mui/icons-material/ContactlessOutlined';
 import BadgeOutlinedIcon from '@mui/icons-material/BadgeOutlined';
 import type { AdventurerProfile, Credential, CredentialType } from '../../types/auth.js';
 import { PageHeader, EmptyState, ErrorState } from '../common/index.js';
+import { ActionCardLinks } from './ActionCardLinks.js';
+import { CopyCardLink } from './CopyCardLink.js';
 
 export interface AdminCredentialsViewProps {
   credentials: Credential[];
@@ -115,7 +117,7 @@ export function AdminCredentialsView({
     <Box sx={{ width: '100%' }}>
       <PageHeader
         title="實體／數位憑證管理 (Credentials)"
-        subtitle="通用身分識別載體管理。支援 QR Code、RFID、NFC 等多元媒介之登記與狀態管理。"
+        subtitle="通用身分識別載體管理。支援 QR Code、RFID、NFC 等多元媒介之登記與狀態管理。把卡片網址寫入 NFC 或印成 QR Code 即可製卡。"
         action={
           <Button
             variant="contained"
@@ -154,6 +156,7 @@ export function AdminCredentialsView({
                 <TableCell sx={{ fontWeight: 700, color: 'text.secondary', fontSize: '0.95rem' }}>識別碼 (Credential Value)</TableCell>
                 <TableCell sx={{ fontWeight: 700, color: 'text.secondary', fontSize: '0.95rem' }}>啟用狀態</TableCell>
                 <TableCell sx={{ fontWeight: 700, color: 'text.secondary', fontSize: '0.95rem' }}>登記時間</TableCell>
+                <TableCell sx={{ fontWeight: 700, color: 'text.secondary', fontSize: '0.95rem' }}>卡片網址</TableCell>
               </TableRow>
             </TableHead>
             <TableBody>
@@ -219,6 +222,10 @@ export function AdminCredentialsView({
                         {cred.createdAt ? new Date(cred.createdAt).toLocaleDateString() : '—'}
                       </Typography>
                     </TableCell>
+
+                    <TableCell>
+                      <CopyCardLink kind="player" value={cred.value} />
+                    </TableCell>
                   </TableRow>
                 );
               })}
@@ -226,6 +233,8 @@ export function AdminCredentialsView({
           </Table>
         </TableContainer>
       )}
+
+      <ActionCardLinks apiUrl={apiUrl} />
 
       {/* Register New Credential Dialog */}
       <Dialog

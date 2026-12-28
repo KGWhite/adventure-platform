@@ -3,7 +3,7 @@ import { useNfcScanner } from '../../hooks/useNfcScanner.js';
 import { useQrScanner } from '../../hooks/useQrScanner.js';
 import type { StatusScanResponse } from '../../types/progression.js';
 import { playScanFeedback } from '../../utils/scanFeedback.js';
-import { WRONG_CARD_FOR_IDENTITY, parseScanPayload } from '../../utils/scanPayload.js';
+import { identityCardProblem, parseScanPayload } from '../../utils/scanPayload.js';
 import { STATUS_DEMO_CARDS } from '../status/statusPresenter.js';
 
 // Status station on the staff phone: scan a card and show a compact summary;
@@ -34,8 +34,9 @@ export function StatusStationControl({ nodeId, active }: { nodeId: string; activ
 
   const handlePayload = (raw: string) => {
     const payload = parseScanPayload(raw);
-    if (payload.kind === 'card') {
-      setError(WRONG_CARD_FOR_IDENTITY);
+    const problem = identityCardProblem(payload);
+    if (problem) {
+      setError(problem);
       return;
     }
     scanCard(payload.value);
