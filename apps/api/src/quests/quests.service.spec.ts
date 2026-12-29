@@ -100,8 +100,8 @@ describe('QuestsService (Guild + Quest Vertical Slice)', () => {
       const blackKnightQuest = quests.find((q) => q.targetId === 'boss-01');
       expect(blackKnightQuest).toBeDefined();
       expect(blackKnightQuest?.objectiveType).toBe('defeat_boss');
-      expect(blackKnightQuest?.rewardGold).toBe(200);
-      expect(blackKnightQuest?.rewardMerit).toBe(20);
+      expect(blackKnightQuest?.rewardGold).toBe(100);
+      expect(blackKnightQuest?.rewardMerit).toBe(30);
     });
 
     it('should scan adventurer credential and return status with no active quest initially', async () => {

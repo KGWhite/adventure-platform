@@ -537,10 +537,10 @@ export function GuildCounter({ active = true }: { active?: boolean } = {}) {
                     <span className="preview-label">委託報酬：</span>
                     <div className="preview-values">
                       <span className="reward-chip gold-chip">
-                        🪙 +{activeQuest.quest?.rewardGold ?? 200} 金幣
+                        🪙 +{activeQuest.quest?.rewardGold ?? 100} 金幣
                       </span>
                       <span className="reward-chip merit-chip">
-                        🎖️ +{activeQuest.quest?.rewardMerit ?? 20} 功績
+                        🎖️ +{activeQuest.quest?.rewardMerit ?? 30} 功績
                       </span>
                       {activeQuest.quest?.rewardChest && <span className="reward-chip">🎁 寶箱</span>}
                     </div>
@@ -592,10 +592,10 @@ export function GuildCounter({ active = true }: { active?: boolean } = {}) {
                     <span className="preview-label">達成預計獎勵：</span>
                     <div className="preview-values">
                       <span className="reward-chip gold-chip">
-                        🪙 {activeQuest.quest?.rewardGold ?? 200} 金幣
+                        🪙 {activeQuest.quest?.rewardGold ?? 100} 金幣
                       </span>
                       <span className="reward-chip merit-chip">
-                        🎖️ {activeQuest.quest?.rewardMerit ?? 20} 功績
+                        🎖️ {activeQuest.quest?.rewardMerit ?? 30} 功績
                       </span>
                       {activeQuest.quest?.rewardChest && <span className="reward-chip">🎁 寶箱</span>}
                     </div>

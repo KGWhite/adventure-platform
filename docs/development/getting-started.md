@@ -153,10 +153,10 @@ Accounts, profiles, credentials and example prizes need `SEED_DEMO_DATA=true` an
 - **Adventurer Profile**: `displayName: Rookie Adventurer`, `rank: Rank F`
 - **Demo Adventurers**: `username: aria` and `username: leon`, both with `password: adventurer123` (Role: `USER`)
 - **Sample Credentials**: `ADV-DEV-001-QR` (QRCODE) and `ADV-DEV-001-NFC` (NFC) for Rookie Adventurer; `cred-demo-001` (Aria) and `cred-demo-002` (Leon), both QRCODE
-- **World Boss**: `boss-01` Black Knight (HP 150)
+- **World Boss**: `boss-01` Black Knight (HP 150, 30 gold / 5 merit)
 - **Maze Enemies**: `slime` 史萊姆 (HP 60) and `dungeon-king` 地城之王 (HP 220)
 - **Demo Maze**: `maze-demo` 王城遠征, four places for `/staff/maze`; `maze-demo-screen` 史萊姆地下城, walked on the big screen (`maze-01`)
-- **Quests**: `公會新手報到` (`quest-starter-001`, confirmed by staff, once per adventurer, 50 merit) and `討伐黑騎士` (`quest-defeat-black-knight`, target `boss-01`, 200 gold / 20 merit)
+- **Quests**: `公會新手報到` (`quest-starter-001`, confirmed by staff, once per adventurer, 30 gold / 50 merit) and `討伐黑騎士` (`quest-defeat-black-knight`, target `boss-01`, five times per adventurer, 100 gold / 30 merit)
 - **Reward Skeleton**: `Guild Welcome Badge` (type: `virtual_item`)
 
 ### 4. Run Development Servers

@@ -166,7 +166,7 @@ model Purchase {
 | 皮甲 `item-leather-armor` | ARMOR | DEF +3 | 40 | 無 |
 | 鎖子甲 `item-chain-mail` | ARMOR | DEF +6 | 120 | Rank E |
 
-數值對應現有 Demo 玩家：Aria 有 50 金幣，可買木劍或皮甲；擊敗 Boss 取得 120 金幣後，鐵劍仍需 Rank E（seed 的階級為 Rank F～S，Aria 為 Rank F），可用來驗證階級鎖定。
+數值對應現有 Demo 玩家：Aria 有 50 金幣，可買木劍或皮甲；完成一次「討伐黑騎士」取得 130 金幣（Boss 30、任務 100）後，鐵劍仍需 Rank E（seed 的階級為 Rank F～S，Aria 為 Rank F），可用來驗證階級鎖定。
 
 ## 4. API（`/api/v1`）
 

@@ -46,7 +46,15 @@ async function main() {
 
   // 6. Bosses are tuned in the admin console: only create them, never reset edits
   const bosses = [
-    { id: 'boss-01', name: 'Black Knight', maxHp: 150, attackPower: 15, trophy: 'Black Knight Medal' },
+    {
+      id: 'boss-01',
+      name: 'Black Knight',
+      maxHp: 150,
+      attackPower: 15,
+      rewardGold: 30,
+      rewardMerit: 5,
+      trophy: 'Black Knight Medal',
+    },
     { id: 'slime', name: '史萊姆', maxHp: 60, attackPower: 6, rewardGold: 10, rewardMerit: 0, mazeOnly: true },
     {
       id: 'dungeon-king',
@@ -77,6 +85,7 @@ async function main() {
       perPersonLimit: 1,
       requiredRankId: rankF.id,
       meritReward: 50,
+      rewardGold: 30,
       rewardMerit: 50,
       enabled: true,
     },
@@ -93,9 +102,10 @@ async function main() {
       objectiveType: 'defeat_boss',
       targetId: 'boss-01',
       targetCount: 1,
-      rewardGold: 200,
-      rewardMerit: 20,
-      meritReward: 20,
+      perPersonLimit: 5,
+      rewardGold: 100,
+      rewardMerit: 30,
+      meritReward: 30,
       requiredRankId: rankF.id,
       enabled: true,
     },

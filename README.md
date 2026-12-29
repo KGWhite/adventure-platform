@@ -665,9 +665,9 @@ PWA 功能（Web App Manifest 安裝、Service Worker 快取）嚴格要求在�
 - **（測試）憑證**：`ADV-DEV-001-QR` (`QRCODE`) 與 `ADV-DEV-001-NFC` (`NFC`) 屬於 Rookie Adventurer；`cred-demo-001` 屬於 Aria、`cred-demo-002` 屬於 Leon（皆為 `QRCODE`）。
 - **（測試）獎品**：冒險貼紙（150 金幣）、公會徽章（400 金幣）、小龍玩偶（900 金幣）。
 - **（測試）迷宮**：王城遠征（`maze-demo`），有風之鎮、廢棄礦坑、迷霧森林與王城四個地點；史萊姆地下城（`maze-demo-screen`），在大螢幕上走的地圖。
-- **世界 Boss**：`boss-01` Black Knight（HP 150，勝利獎勵 120 Gold / 10 功績）。
+- **世界 Boss**：`boss-01` Black Knight（HP 150，勝利獎勵 30 Gold / 5 功績）。
 - **迷宮敵人**：`slime` 史萊姆與 `dungeon-king` 地城之王。
-- **任務**：`公會新手報到`（`quest-starter-001`，現場確認，每人 1 次，50 功績）與 `討伐黑騎士`（`quest-defeat-black-knight`，目標 `boss-01`，報酬 200 Gold / 20 功績）。
+- **任務**：`公會新手報到`（`quest-starter-001`，現場確認，每人 1 次，30 Gold / 50 功績）與 `討伐黑騎士`（`quest-defeat-black-knight`，目標 `boss-01`，每人 5 次，報酬 100 Gold / 30 功績）。
 - **初始獎勵骨架**：`Guild Welcome Badge`（`virtual_item` 類型，演示擴充點）。
 
 > ⚠️ 上述帳號與憑證僅供本地開發與測試使用。
