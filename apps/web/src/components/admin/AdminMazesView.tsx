@@ -25,12 +25,21 @@ import ArrowDownwardOutlinedIcon from '@mui/icons-material/ArrowDownwardOutlined
 import ArrowUpwardOutlinedIcon from '@mui/icons-material/ArrowUpwardOutlined';
 import DeleteOutlinedIcon from '@mui/icons-material/DeleteOutlined';
 import type { BossInfo } from '../../types/battle.js';
-import type { Maze, MazeEvent } from '../../types/maze.js';
+import type { Maze, MazeEvent, MazeMap, MazeMode } from '../../types/maze.js';
 import { MAZE_EVENTS } from '../../utils/mazeEvents.js';
 import { EmptyState, ErrorState, LoadingState, PageHeader } from '../common/index.js';
+import { drawMaze, mazeSize } from '../pixel/mazeArt.js';
+import { PixelScene } from '../pixel/PixelScene.js';
 import { MAX_PAYOUT, isWholeNumber } from './payout.js';
 
-const COLUMNS = ['迷宮', '地點', '每人每天有獎勵的次數', '開放', ''];
+const COLUMNS = ['迷宮', '走法', '地點', '每人每天有獎勵的次數', '開放', ''];
+
+const MODES: Record<MazeMode, string> = { ON_SITE: '現場據點', SCREEN: '螢幕走位' };
+
+interface MapOption extends MazeMap {
+  /** How many places fit besides the king */
+  spots: number;
+}
 
 // Same limits as the API
 const MAX_PLACES = 30;
@@ -53,6 +62,9 @@ interface MazeForm {
   enabled: boolean;
   kingLast: boolean;
   rewardsPerDay: string;
+  mode: MazeMode;
+  mapId: string;
+  keepHp: boolean;
   places: PlaceForm[];
 }
 
@@ -74,6 +86,9 @@ const toForm = (maze: Maze): MazeForm => ({
   enabled: maze.enabled,
   kingLast: maze.kingLast,
   rewardsPerDay: String(maze.rewardsPerDay),
+  mode: maze.mode,
+  mapId: maze.mapId ?? '',
+  keepHp: maze.keepHp,
   places: maze.places.map(({ id, name, story, event, gold, boss }) => ({
     key: id,
     id,
@@ -88,6 +103,7 @@ const toForm = (maze: Maze): MazeForm => ({
 const toBody = (form: MazeForm) => ({
   ...form,
   rewardsPerDay: Number(form.rewardsPerDay),
+  mapId: form.mode === 'SCREEN' ? form.mapId : null,
   places: form.places.map(({ id, name, story, event, gold, bossId }) => ({
     id,
     name,
@@ -98,13 +114,16 @@ const toBody = (form: MazeForm) => ({
   })),
 });
 
-function validate(form: MazeForm): string | null {
+function validate(form: MazeForm, map: MapOption | undefined): string | null {
   if (!form.name.trim()) return '請輸入迷宮名稱';
   if (!isWholeNumber(form.rewardsPerDay, 0, MAX_REWARDS_PER_DAY)) {
     return `每天有獎勵的次數需為 0 到 ${MAX_REWARDS_PER_DAY} 的整數`;
   }
   if (form.places.length === 0) return '至少要有一個地點';
   if (form.places.filter(({ event }) => event === 'KING').length > 1) return '一個迷宮只能有一個王';
+  if (map && form.places.filter(({ event }) => event !== 'KING').length > map.spots) {
+    return `「${map.name}」除了王以外，最多放 ${map.spots} 個地點`;
+  }
   for (const [index, place] of form.places.entries()) {
     const label = place.name.trim() || `第 ${index + 1} 個地點`;
     if (!place.name.trim()) return `請輸入${label}的名稱`;
@@ -114,6 +133,29 @@ function validate(form: MazeForm): string | null {
     if (hasEnemy(place.event) && !place.bossId) return `請選擇${label}的敵人`;
   }
   return null;
+}
+
+/** The whole map with the places where adventurers will find them. */
+function MapPreview({ map, places }: { map: MapOption; places: PlaceForm[] }) {
+  const cells = map.rows.join('');
+  let spot = 0;
+  const placed = places.map(({ event, bossId }) => ({
+    event,
+    bossId,
+    done: false,
+    cell: cells.indexOf(event === 'KING' ? 'K' : String(++spot)),
+  }));
+  return (
+    <Box sx={{ '& canvas': { width: '100%', maxWidth: 672, borderRadius: 1 } }}>
+      <PixelScene
+        {...mazeSize(map)}
+        draw={(g) => drawMaze(g, map, { places: placed.filter(({ cell }) => cell >= 0) })}
+      />
+      <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+        地點照順序從離入口近的位置開始放，王固定在最裡面的房間。這張圖除了王以外最多放 {map.spots} 個地點。
+      </Typography>
+    </Box>
+  );
 }
 
 const errorText = (err: unknown) => (err instanceof Error ? err.message : '儲存失敗');
@@ -126,6 +168,7 @@ export interface AdminMazesViewProps {
 export function AdminMazesView({ apiUrl, token }: AdminMazesViewProps) {
   const mazesUrl = `${apiUrl}/api/v1/admin/mazes`;
   const [mazes, setMazes] = useState<Maze[] | null>(null);
+  const [maps, setMaps] = useState<MapOption[]>([]);
   const [bosses, setBosses] = useState<BossInfo[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -140,12 +183,15 @@ export function AdminMazesView({ apiUrl, token }: AdminMazesViewProps) {
   const load = useCallback(async () => {
     setLoadError(null);
     try {
-      const [mazesRes, bossesRes] = await Promise.all([
+      const [mazesRes, mapsRes, bossesRes] = await Promise.all([
         fetch(mazesUrl, { headers: { Authorization: `Bearer ${token}` } }),
+        fetch(`${mazesUrl}/maps`, { headers: { Authorization: `Bearer ${token}` } }),
         fetch(`${apiUrl}/api/v1/bosses`),
       ]);
       if (!mazesRes.ok) throw new Error(`無法載入迷宮 (HTTP ${mazesRes.status})`);
+      if (!mapsRes.ok) throw new Error(`無法載入地圖 (HTTP ${mapsRes.status})`);
       if (!bossesRes.ok) throw new Error(`無法載入敵人 (HTTP ${bossesRes.status})`);
+      setMaps(await mapsRes.json());
       setBosses(await bossesRes.json());
       setMazes(await mazesRes.json());
     } catch (err) {
@@ -182,6 +228,9 @@ export function AdminMazesView({ apiUrl, token }: AdminMazesViewProps) {
             enabled: true,
             kingLast: true,
             rewardsPerDay: '1',
+            mode: 'ON_SITE',
+            mapId: '',
+            keepHp: false,
             places: (['STORY', 'CHEST', 'ENEMY', 'KING'] as const).map((event) =>
               newPlace(event, hasEnemy(event) ? defaultBoss(event) : ''),
             ),
@@ -220,10 +269,13 @@ export function AdminMazesView({ apiUrl, token }: AdminMazesViewProps) {
     }
   };
 
+  const chosenMap =
+    form?.mode === 'SCREEN' ? maps.find(({ id }) => id === form.mapId) : undefined;
+
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
     if (!form) return;
-    const problem = validate(form);
+    const problem = validate(form, chosenMap);
     if (problem) {
       setFormError(problem);
       return;
@@ -351,7 +403,7 @@ export function AdminMazesView({ apiUrl, token }: AdminMazesViewProps) {
     <Box sx={{ width: '100%' }}>
       <PageHeader
         title="迷宮地城 (Mazes)"
-        subtitle="在現場布置地點，工作人員用手機掃冒險者卡，就算抵達那個地點。敵人的強度和獎勵請在獎勵設定調整。"
+        subtitle="可以在現場布置地點，用手機掃卡代表抵達；也可以在大螢幕上顯示地圖，用手機的方向鍵走。敵人的強度和獎勵請在獎勵設定調整。"
         action={
           <Button
             variant="contained"
@@ -397,6 +449,7 @@ export function AdminMazesView({ apiUrl, token }: AdminMazesViewProps) {
               {mazes.map((maze) => (
                 <TableRow key={maze.id} hover sx={{ '&:last-child td': { border: 0 } }}>
                   <TableCell sx={{ fontWeight: 700 }}>{maze.name}</TableCell>
+                  <TableCell sx={{ whiteSpace: 'nowrap' }}>{MODES[maze.mode]}</TableCell>
                   <TableCell>
                     {maze.places.map(({ name, event }) => `${MAZE_EVENTS[event].icon} ${name}`).join('　')}
                   </TableCell>
@@ -452,6 +505,60 @@ export function AdminMazesView({ apiUrl, token }: AdminMazesViewProps) {
                   value={form.story}
                   onChange={(e) => change({ story: e.target.value })}
                   slotProps={{ htmlInput: { maxLength: 300 } }}
+                />
+                <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+                  <TextField
+                    label="走法"
+                    select
+                    fullWidth
+                    value={form.mode}
+                    onChange={(e) => {
+                      const mode = e.target.value as MazeMode;
+                      const onScreen = mode === 'SCREEN';
+                      change({
+                        mode,
+                        mapId: form.mapId || (maps[0]?.id ?? ''),
+                        keepHp: onScreen,
+                        kingLast: !onScreen,
+                      });
+                    }}
+                    helperText={
+                      form.mode === 'SCREEN'
+                        ? '坐著玩：大螢幕顯示地圖，工作人員在總控台的「迷宮」操作'
+                        : '走著玩：場地就是地圖，每個地點一支手機'
+                    }
+                  >
+                    {Object.entries(MODES).map(([mode, name]) => (
+                      <MenuItem key={mode} value={mode}>
+                        {name}
+                      </MenuItem>
+                    ))}
+                  </TextField>
+                  {form.mode === 'SCREEN' && (
+                    <TextField
+                      label="地圖"
+                      select
+                      fullWidth
+                      value={form.mapId}
+                      onChange={(e) => change({ mapId: e.target.value })}
+                    >
+                      {maps.map(({ id, name, spots }) => (
+                        <MenuItem key={id} value={id}>
+                          {name}（最多 {spots} 個地點和一個王）
+                        </MenuItem>
+                      ))}
+                    </TextField>
+                  )}
+                </Stack>
+                {chosenMap && <MapPreview map={chosenMap} places={form.places} />}
+                <FormControlLabel
+                  label="HP 帶到下一場戰鬥（打輸才補滿）"
+                  control={
+                    <Switch
+                      checked={form.keepHp}
+                      onChange={(e) => change({ keepHp: e.target.checked })}
+                    />
+                  }
                 />
                 <FormControlLabel
                   label="其他地點都完成，才能挑戰王"

@@ -10,6 +10,7 @@ import type { WebSocket } from 'ws';
 import { BattlesService } from '../battles/battles.service.js';
 import { EventsService } from '../events/events.service.js';
 import type { GameEvent } from '../events/events.types.js';
+import { MAZE_STATION, MazesService } from '../mazes/mazes.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { StageService } from '../stage/stage.service.js';
 import type { ScreenBattle, ScreenMessage, ScreenSnapshotData } from './screens.types.js';
@@ -40,6 +41,7 @@ export class ScreensGateway
     private readonly eventsService: EventsService,
     private readonly stageService: StageService,
     private readonly battlesService: BattlesService,
+    private readonly mazesService: MazesService,
     private readonly prisma: PrismaService,
   ) {}
 
@@ -125,11 +127,12 @@ export class ScreensGateway
   }
 
   private async getSnapshot(displayId: string): Promise<ScreenSnapshotData> {
-    const [stage, battle] = await Promise.all([
+    const [stage, battle, maze] = await Promise.all([
       this.stageService.getStage(),
       this.getBattle(displayId),
+      displayId === MAZE_STATION ? this.mazesService.findShownWalk() : null,
     ]);
-    return { stage, battle };
+    return { stage, battle, maze };
   }
 
   // Anyone can open a screen, so card values and player ids stay out
@@ -149,7 +152,7 @@ export class ScreensGateway
         hp: battle.playerHp,
         maxHp: battle.playerMaxHp,
       },
-      boss: { name: battle.bossName, hp: battle.bossHp, maxHp: battle.bossMaxHp },
+      boss: { id: battle.bossId, name: battle.bossName, hp: battle.bossHp, maxHp: battle.bossMaxHp },
       turnNumber: battle.lastTurn?.turnNumber ?? 0,
       exam: battle.exam,
       training: battle.training,

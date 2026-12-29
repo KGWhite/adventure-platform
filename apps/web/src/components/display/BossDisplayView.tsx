@@ -19,7 +19,7 @@ import type { AdventurerLevelUpData } from '../../types/progression.js';
 import { sfx } from '../../utils/audioEffects.js';
 import { SKILL_CARD_ICONS } from '../../utils/skillCards.js';
 import { rankLabel } from '../../utils/rankLabel.js';
-import { drawChest, drawDummy, drawExaminer, drawHero, drawKnight } from '../pixel/art.js';
+import { drawChest, drawDummy, drawEnemy, drawExaminer, drawHero } from '../pixel/art.js';
 import { PixelBar } from '../pixel/PixelBar.js';
 import { PixelIcon } from '../pixel/PixelIcon.js';
 import { PixelScreen } from '../pixel/PixelScreen.js';
@@ -75,6 +75,7 @@ interface BattleDisplayData {
   playerRank?: string | null;
   playerHp: number;
   playerMaxHp: number;
+  bossId: string;
   bossName: string;
   bossHp: number;
   bossMaxHp: number;
@@ -89,13 +90,15 @@ interface BattleDisplayData {
 
 // The boss station's screen, and the training ground's with a dummy as opponent.
 // nodeId is set when the follow-mode /display shows this screen
-export function BossDisplayView({ nodeId }: { nodeId?: string } = {}) {
+// In a maze it shows battles and chests, and onIdle leads back to the map
+export function BossDisplayView({ nodeId, onIdle }: { nodeId?: string; onIdle?: () => void } = {}) {
   // Extract displayId from URL, e.g. /display/boss-01 -> boss-01
   const path = window.location.pathname;
   const displayIdMatch = path.match(/^\/display\/([^/]+)/);
   const displayId = nodeId ?? (displayIdMatch ? displayIdMatch[1] : 'boss-01');
 
   const isTraining = displayId.startsWith('training');
+  const inMaze = onIdle !== undefined;
 
   const [displayState, setDisplayState] = useState<DisplayState>('IDLE');
   // Shown while idle so challengers know the boss and the card combos
@@ -107,6 +110,8 @@ export function BossDisplayView({ nodeId }: { nodeId?: string } = {}) {
   const [rewards, setRewards] = useState<(Pick<BattleReward, 'gold' | 'merit' | 'item'> & { chest: boolean }) | null>(
     null,
   );
+  // False after beating a maze enemy that no longer pays
+  const [rewarded, setRewarded] = useState(true);
   const [chest, setChest] = useState<OpenedChest | null>(null);
   const chestRevealed = useChestReveal(chest);
   const [feedMessages, setFeedMessages] = useState<string[]>([]);
@@ -148,6 +153,7 @@ export function BossDisplayView({ nodeId }: { nodeId?: string } = {}) {
       if (remaining <= 0) {
         clearInterval(interval);
         resetToIdle();
+        onIdle?.();
       }
     }, 1000);
 
@@ -197,6 +203,7 @@ export function BossDisplayView({ nodeId }: { nodeId?: string } = {}) {
       playerRank: battle.player.rank,
       playerHp: battle.player.hp,
       playerMaxHp: battle.player.maxHp,
+      bossId: battle.boss.id,
       bossName: battle.boss.name,
       bossHp: battle.boss.hp,
       bossMaxHp: battle.boss.maxHp,
@@ -261,6 +268,7 @@ export function BossDisplayView({ nodeId }: { nodeId?: string } = {}) {
           playerName: d.player.name,
           playerHp: d.player.hp,
           playerMaxHp: d.player.maxHp,
+          bossId: d.boss.id,
           bossName: d.boss.name,
           bossHp: d.boss.hp,
           bossMaxHp: d.boss.maxHp,
@@ -348,6 +356,7 @@ export function BossDisplayView({ nodeId }: { nodeId?: string } = {}) {
 
       case 'battle.victory': {
         clearCards();
+        setRewarded(event.data.rewarded);
         setDisplayState('VICTORY');
         addFeed(`${bossName}被打倒了！`);
         if (audioEnabled) sfx.playVictory();
@@ -414,12 +423,12 @@ export function BossDisplayView({ nodeId }: { nodeId?: string } = {}) {
   }, [isTraining, isIdle]);
 
   useEffect(() => {
-    if (isTraining) return;
+    if (isTraining || inMaze) return;
     fetch(`/api/v1/bosses/${encodeURIComponent(displayId)}`)
       .then((res) => (res.ok ? res.json() : null))
       .then((boss: { maxHp: number; attackPower: number } | null) => boss && setBossStats(boss))
       .catch(() => {});
-  }, [displayId, isTraining]);
+  }, [displayId, isTraining, inMaze]);
 
   useEffect(() => {
     sfx.enabled = audioEnabled;
@@ -441,7 +450,7 @@ export function BossDisplayView({ nodeId }: { nodeId?: string } = {}) {
 
   const hint =
     outcome && resetCountdown !== null
-      ? `${resetCountdown} 秒後開放下一位挑戰者`
+      ? `${resetCountdown} 秒後${inMaze ? '回到地圖' : '開放下一位挑戰者'}`
       : displayState === 'IDLE'
         ? isTraining
           ? '想練習技能嗎？請向工作人員出示你的冒險者卡。'
@@ -472,19 +481,22 @@ export function BossDisplayView({ nodeId }: { nodeId?: string } = {}) {
       draw={(g, { width, ground }) => {
         const left = Math.round(width / 4);
         const side = Math.max(40, Math.round(width / 2) - 180);
-        const drawOpponent = isTraining ? drawDummy : drawKnight;
-        if (displayState === 'IDLE') drawOpponent(g, left, ground, ground > 200 ? 7 : 5);
+        const drawOpponent = (x: number, scale: number) =>
+          isTraining
+            ? drawDummy(g, x, ground, scale)
+            : drawEnemy(g, battleData?.bossId ?? null, x, ground, scale);
+        if (displayState === 'IDLE') drawOpponent(left, ground > 200 ? 7 : 5);
         if (displayState === 'SCANNED') drawHero(g, side, ground, heroRank, 0, 4);
         if (isBattle) {
           drawHero(g, left, ground, heroRank, 0, 5);
           if (exam) drawExaminer(g, width - left, ground, exam.rank.code, 5);
-          else drawOpponent(g, width - left, ground, 5);
+          else drawOpponent(width - left, 5);
         }
         if (displayState === 'CHEST') drawChest(g, side, ground, chestRevealed, 5);
         if (displayState === 'VICTORY' || displayState === 'TRAINED') drawHero(g, side, ground, heroRank, 0, 4);
         if (displayState === 'DEFEAT') {
           if (exam) drawExaminer(g, side, ground, exam.rank.code, 4);
-          else drawKnight(g, side, ground, 4);
+          else drawOpponent(side, 4);
         }
       }}
     >
@@ -658,16 +670,16 @@ export function BossDisplayView({ nodeId }: { nodeId?: string } = {}) {
 
       {displayState === 'VICTORY' && !exam && (
         <div className="pixel-window px-moment">
-          <p className="px-12">黑騎士被打倒了！</p>
+          <p className="px-12">{bossName}被打倒了！</p>
           {rewards ? (
             <>
               <p className="px-12 px-gold">+{rewards.gold} 金幣</p>
-              <p className="px-12 px-gold">+{rewards.merit} 功績</p>
+              {rewards.merit > 0 && <p className="px-12 px-gold">+{rewards.merit} 功績</p>}
               {rewards.item && <p>獲得 {NAMES[rewards.item] ?? rewards.item}</p>}
               {rewards.chest && <p className="px-12">掉了一個寶箱！</p>}
             </>
           ) : (
-            <p>獎勵發放中，請稍候</p>
+            <p>{rewarded ? '獎勵發放中，請稍候' : '今天的獎勵領過了，這次沒有獎勵'}</p>
           )}
           {levelUpLines}
         </div>
@@ -697,7 +709,9 @@ export function BossDisplayView({ nodeId }: { nodeId?: string } = {}) {
           <p>
             {exam
               ? '你很勇敢！可以馬上再挑戰，也可以先買裝備、練習組合技。'
-              : '你很勇敢！先去治療或換好裝備，再來挑戰一次。'}
+              : inMaze
+                ? '你很勇敢！HP 會補滿，可以馬上再挑戰一次。'
+                : '你很勇敢！先去治療或換好裝備，再來挑戰一次。'}
           </p>
         </div>
       )}

@@ -8,6 +8,7 @@ import { PixelScreen } from '../pixel/PixelScreen.js';
 import { BossDisplayView } from './BossDisplayView.js';
 import { GuildDisplayView } from './GuildDisplayView.js';
 import { LeaderboardDisplayView } from './LeaderboardDisplayView.js';
+import { MazeDisplayView } from './MazeDisplayView.js';
 import { PrizeDisplayView } from './PrizeDisplayView.js';
 import { ShopDisplayView } from './ShopDisplayView.js';
 import { StatusDisplayView } from './StatusDisplayView.js';
@@ -28,6 +29,8 @@ function StationDisplay({ nodeId }: { nodeId: StationNodeId }) {
       return <LeaderboardDisplayView />;
     case 'prize-01':
       return <PrizeDisplayView />;
+    case 'maze-01':
+      return <MazeDisplayView />;
   }
 }
 

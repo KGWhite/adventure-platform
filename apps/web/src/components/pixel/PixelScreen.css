@@ -181,3 +181,23 @@
     max-width: 100%;
   }
 }
+
+/* Underground: the map needs nearly the whole height */
+
+.pixel-screen.dark .pixel-screen-head {
+  padding-top: calc(6 * var(--px));
+  color: #fff;
+}
+
+.pixel-screen.dark .pixel-screen-head h1 {
+  font-size: min(calc(18 * var(--px)), 8vw);
+}
+
+.pixel-screen.dark .pixel-screen-main {
+  padding-top: calc(6 * var(--px));
+  padding-bottom: 0;
+}
+
+.pixel-screen.dark .pixel-screen-foot {
+  min-height: calc(26 * var(--px));
+}

@@ -8,6 +8,7 @@ export const STATION_NODE_IDS = [
   'status-01',
   'leaderboard-01',
   'prize-01',
+  'maze-01',
 ] as const;
 
 export type StationNodeId = (typeof STATION_NODE_IDS)[number];

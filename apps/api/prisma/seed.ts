@@ -354,6 +354,40 @@ async function seedDemoMaze() {
       places: { create: places },
     },
   });
+  await prisma.maze.upsert({
+    where: { id: 'maze-demo-screen' },
+    update: {},
+    create: {
+      id: 'maze-demo-screen',
+      name: '史萊姆地下城',
+      story: '地下城的深處，有一位戴著王冠的王。',
+      kingLast: false,
+      mode: 'SCREEN',
+      mapId: 'dungeon',
+      keepHp: true,
+      places: {
+        create: [
+          { name: '舊木箱', story: '箱子上積了厚厚的灰塵。', event: 'CHEST', gold: 20, sortOrder: 0 },
+          {
+            name: '史萊姆的窩',
+            story: '地上黏黏的。',
+            event: 'ENEMY',
+            boss: { connect: { id: 'slime' } },
+            sortOrder: 1,
+          },
+          { name: '牆上的字', story: '「王在最深的房間裡。」', event: 'STORY', sortOrder: 2 },
+          { name: '祕密寶箱', story: '走了這麼遠，終於找到了！', event: 'CHEST', gold: 30, sortOrder: 3 },
+          {
+            name: '王的房間',
+            story: '紅地毯的盡頭，王站了起來。',
+            event: 'KING',
+            boss: { connect: { id: 'dungeon-king' } },
+            sortOrder: 4,
+          },
+        ],
+      },
+    },
+  });
 }
 
 /** Creates the first administrator from the environment when there is none. */

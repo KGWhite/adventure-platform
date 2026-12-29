@@ -3,6 +3,7 @@ import { Role } from '@prisma/client';
 import { Roles } from '../auth/decorators/roles.decorator.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import { RolesGuard } from '../auth/guards/roles.guard.js';
+import { countSpots, MAZE_MAPS } from './maze-maps.js';
 import { MazesService } from './mazes.service.js';
 import { SaveMazeDto } from './mazes.types.js';
 
@@ -15,6 +16,11 @@ export class MazesAdminController {
   @Get()
   async list() {
     return this.mazesService.findAll(false);
+  }
+
+  @Get('maps')
+  listMaps() {
+    return MAZE_MAPS.map((map) => ({ ...map, spots: countSpots(map) }));
   }
 
   @Post()

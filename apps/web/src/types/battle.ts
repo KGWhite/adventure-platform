@@ -1,3 +1,4 @@
+import type { MazeWalk } from './maze.js';
 import type { LevelUp } from './progression.js';
 import type { RankSummary } from './promotion.js';
 import type { StageState } from './stage.js';
@@ -160,13 +161,15 @@ export interface ScreenSnapshotData {
   battle: {
     battleId: string;
     player: { name: string; rank: string | null; hp: number; maxHp: number };
-    boss: { name: string; hp: number; maxHp: number };
+    boss: { id: string; name: string; hp: number; maxHp: number };
     turnNumber: number;
     exam: BattleExam | null;
     training: BattleTraining | null;
     castSlot: ActionCardKind[];
     comboDeadline: string | null;
   } | null;
+  /** The adventurer walking a maze, at the maze station */
+  maze: MazeWalk | null;
 }
 
 export type GameEventType =
@@ -204,7 +207,9 @@ export type GameEventType =
   | 'shop.scanned'
   | 'shop.item_previewed'
   | 'guild.scanned'
-  | 'station.cleared';
+  | 'station.cleared'
+  | 'maze.walked'
+  | 'maze.updated';
 
 export interface GameEvent<T = any> {
   type: GameEventType;

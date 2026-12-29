@@ -2,7 +2,7 @@ import { Body, Controller, Get, HttpCode, Param, Post } from '@nestjs/common';
 import { CurrentUser, type RequestUser } from '../auth/decorators/current-user.decorator.js';
 import { StaffOnly } from '../auth/decorators/staff-only.decorator.js';
 import { MazesService } from './mazes.service.js';
-import { ArriveDto } from './mazes.types.js';
+import { ArriveDto, MoveDto } from './mazes.types.js';
 
 @Controller('mazes')
 @StaffOnly()
@@ -19,6 +19,30 @@ export class MazesController {
   @HttpCode(200)
   async arrive(@Param('id') id: string, @Body() dto: ArriveDto) {
     return this.mazesService.arrive(id, dto);
+  }
+
+  /** The adventurer on the big screen, for a phone that was reloaded */
+  @Get('walk')
+  async findWalk() {
+    return { walk: await this.mazesService.findShownWalk() };
+  }
+
+  @Post('walk/move')
+  @HttpCode(200)
+  async move(@Body() dto: MoveDto) {
+    return this.mazesService.move(dto);
+  }
+
+  @Post('walk/leave')
+  @HttpCode(204)
+  async leave() {
+    await this.mazesService.leave();
+  }
+
+  @Post(':id/enter')
+  @HttpCode(200)
+  async enter(@Param('id') id: string, @Body() dto: ArriveDto) {
+    return this.mazesService.enter(id, dto);
   }
 
   @Post('visits/:id/open-chest')
