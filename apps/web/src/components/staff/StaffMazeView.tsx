@@ -1,10 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Maze, MazeArrival, OpenedMazeChest } from '../../types/maze.js';
-import { MAZE_EVENTS } from '../../utils/mazeEvents.js';
+import type {
+  AnsweredSurprise,
+  DrawnSurprise,
+  Maze,
+  MazeArrival,
+  OpenedMazeChest,
+} from '../../types/maze.js';
+import { BLESSING_TEXT, MAZE_EVENTS } from '../../utils/mazeEvents.js';
 import { mazeRequest } from '../../utils/mazeRequest.js';
 import { rankLabel } from '../../utils/rankLabel.js';
 import { BossActorView } from '../actor/BossActorView.js';
 import { StaffCardScanner } from './StaffCardScanner.js';
+import { SurprisePanel } from './SurprisePanel.js';
 import './StaffConsoleView.css';
 
 // The phone stays at its place when the page is reloaded
@@ -18,6 +25,7 @@ export function StaffMazeView() {
   const [credential, setCredential] = useState('');
   const [arrival, setArrival] = useState<MazeArrival | null>(null);
   const [chest, setChest] = useState<OpenedMazeChest | null>(null);
+  const [isAnswered, setIsAnswered] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const arrivalRef = useRef<HTMLDivElement | null>(null);
@@ -57,6 +65,7 @@ export function StaffMazeView() {
   const nextAdventurer = () => {
     setArrival(null);
     setChest(null);
+    setIsAnswered(false);
     setError(null);
   };
 
@@ -76,23 +85,47 @@ export function StaffMazeView() {
       });
       setCredential(credentialValue);
       setChest(null);
+      setIsAnswered(false);
       setArrival(next);
     });
+
+  const finishPlace = (mazeCompleted: boolean, changes: Partial<MazeArrival> = {}) =>
+    setArrival(
+      (current) =>
+        current && {
+          ...current,
+          ...changes,
+          status: mazeCompleted ? 'completed' : 'done',
+          progress: current.progress.map((step) =>
+            step.placeId === current.place.id ? { ...step, done: true } : step,
+          ),
+        },
+    );
 
   const openChest = () =>
     run(async () => {
       const opened = await mazeRequest<OpenedMazeChest>(`/visits/${arrival!.visitId}/open-chest`, {});
       setChest(opened);
-      setArrival((current) => {
-        if (!current) return current;
-        return {
-          ...current,
-          status: opened.mazeCompleted ? 'completed' : 'done',
-          progress: current.progress.map((step) =>
-            step.placeId === current.place.id ? { ...step, done: true } : step,
-          ),
-        };
-      });
+      finishPlace(opened.mazeCompleted);
+    });
+
+  const answerSurprise = (answer: { box?: number; skip?: boolean }) =>
+    run(async () => {
+      const { surprise, mazeCompleted } = await mazeRequest<AnsweredSurprise>(
+        `/visits/${arrival!.visitId}/surprise`,
+        answer,
+      );
+      setIsAnswered(true);
+      finishPlace(mazeCompleted, { surprise, blessed: arrival!.blessed || surprise.result!.blessed });
+    });
+
+  const changeTask = () =>
+    run(async () => {
+      const surprise = await mazeRequest<DrawnSurprise>(
+        `/visits/${arrival!.visitId}/another-task`,
+        {},
+      );
+      setArrival((current) => current && { ...current, surprise });
     });
 
   const renderPlaces = () => {
@@ -126,7 +159,7 @@ export function StaffMazeView() {
   };
 
   const renderArrival = (current: MazeArrival) => {
-    const { status, player, paid, progress } = current;
+    const { status, surprise, blessed, player, paid, progress } = current;
     const { event, story, boss } = current.place;
     const left = progress.filter(({ placeId: id, done }) => !done && id !== current.place.id);
     return (
@@ -152,6 +185,7 @@ export function StaffMazeView() {
             ))}
           </ul>
           {!paid && <p className="staff-status-meta">今天的獎勵領過了，這次是再玩一次。</p>}
+          {blessed && !isAnswered && <p className="staff-status-meta">✨ {BLESSING_TEXT}</p>}
         </section>
 
         <section className="staff-panel">
@@ -167,6 +201,14 @@ export function StaffMazeView() {
                 <button type="button" className="staff-btn staff-btn-wide" onClick={openChest} disabled={isLoading}>
                   {isLoading ? '打開中⋯' : '🎁 打開寶箱'}
                 </button>
+              )}
+              {surprise && (status === 'ready' || isAnswered) && (
+                <SurprisePanel
+                  drawn={surprise}
+                  isLoading={isLoading}
+                  onAnswer={answerSurprise}
+                  onChangeTask={changeTask}
+                />
               )}
               {status === 'ready' && boss && <p>⚔️ {boss.name}擋住了去路！</p>}
               {chest && (

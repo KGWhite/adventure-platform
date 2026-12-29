@@ -49,6 +49,7 @@ enum GoldSource {
   TRAINING
   CHEST
   MAZE_CHEST
+  MAZE_SURPRISE
 }
 
 enum ChestSource {
@@ -68,6 +69,15 @@ enum MazeEvent {
   CHEST
   ENEMY
   KING
+  /// Draws one of the place's surprises for every run
+  SURPRISE
+}
+
+enum MazeSurprise {
+  /// Pick one of three boxes
+  BOXES
+  /// Do something, such as jumping like a slime
+  ACTION
 }
 
 enum ItemType {
@@ -620,8 +630,10 @@ model MazePlace {
   story     String      @default("")
   sortOrder Int
   event     MazeEvent
-  /// What a CHEST place holds
+  /// What a CHEST or SURPRISE place pays
   gold      Int         @default(0)
+  /// What a SURPRISE place can draw
+  surprises MazeSurprise[]
   /// Who waits at an ENEMY or KING place
   bossId    String?
   maze      Maze        @relation(fields: [mazeId], references: [id], onDelete: Cascade)
@@ -643,6 +655,8 @@ model MazeRun {
   completedAt  DateTime?
   /// HP left for the next battle; null is full
   hp           Int?
+  /// The next enemy on this run starts with less HP
+  blessed      Boolean           @default(false)
   /// Where the adventurer stands on this map, and every cell they walked
   mapId        String?
   position     Int?
@@ -666,6 +680,12 @@ model MazeVisit {
   doneAt    DateTime?
   /// What it paid
   gold      Int       @default(0)
+  /// Drawn on arrival at a SURPRISE place, then kept
+  surprise  MazeSurprise?
+  /// BOXES: the box with the blessing. ACTION: which of ACTION_TASKS
+  draw      Int?
+  /// Whether the surprise gave a blessing
+  blessed   Boolean   @default(false)
   run       MazeRun   @relation(fields: [runId], references: [id], onDelete: Cascade)
   place     MazePlace @relation(fields: [placeId], references: [id], onDelete: Cascade)
 

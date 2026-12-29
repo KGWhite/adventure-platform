@@ -293,6 +293,101 @@ describe('Mazes (e2e)', () => {
     }).expect(400);
   });
 
+  describe('surprises', () => {
+    const BOXES = { name: '怪房間', story: '', event: 'SURPRISE', gold: 15, surprises: ['BOXES'] };
+    const ACTION = { ...BOXES, name: '練武場', surprises: ['ACTION'] };
+    const answer = (visitId: string, body: object = {}) =>
+      call(staff, 'post', `/mazes/visits/${visitId}/surprise`, body);
+    /** Tests decide where the blessing is. */
+    const putBlessingIn = (visitId: string, box: number) =>
+      prisma.mazeVisit.update({ where: { id: visitId }, data: { draw: box } });
+
+    it('needs options and gold', async () => {
+      for (const changes of [{ surprises: [] }, { surprises: ['NOPE'] }, { gold: undefined }]) {
+        await call(admin, 'post', '/admin/mazes', {
+          ...MAZE,
+          places: [{ ...BOXES, ...changes }],
+        }).expect(400);
+      }
+      const { places } = await create({ places: [BOXES] });
+      expect(places[0]).toMatchObject({ gold: 15, surprises: ['BOXES'] });
+    });
+
+    it('is drawn once, pays everyone the same and blesses the next battle', async () => {
+      const { places } = await create({ places: [BOXES, FOREST, { ...FOREST, name: '沼澤' }] });
+      const { visitId, ...arrival } = await arrive(places[0]);
+      expect(arrival).toMatchObject({
+        status: 'ready',
+        blessed: false,
+        surprise: { surprise: 'BOXES', task: null, result: null },
+      });
+      expect((await arrive(places[0])).visitId).toBe(visitId);
+
+      await putBlessingIn(visitId, 1);
+      await answer(visitId).expect(400);
+      await answer(visitId, { box: 3 }).expect(400);
+      const answers = await Promise.all([answer(visitId, { box: 1 }), answer(visitId, { box: 1 })]);
+      for (const { status, body } of answers) {
+        expect(status).toBe(200);
+        expect(body.surprise.result).toEqual({ gold: 15, blessed: true });
+      }
+      expect((await aria()).gold).toBe(65);
+
+      expect(await arrive(places[1])).toMatchObject({ blessed: true });
+      const { body: abandoned } = await fight(places[1]).expect(201);
+      expect(abandoned).toMatchObject({ bossHp: 40, bossMaxHp: 60 });
+      await call(staff, 'post', `/battles/${abandoned.id}/abandon`, {
+        requestId: randomUUID(),
+      }).expect(200);
+      expect((await fight(places[1]).expect(201)).body.bossHp).toBe(40);
+      await endActiveBattles(prisma);
+      await win(places[1]);
+      expect(await arrive(places[2])).toMatchObject({ blessed: false });
+      expect((await fight(places[2]).expect(201)).body.bossHp).toBe(60);
+    });
+
+    it('pays without a blessing after the wrong box or a skip', async () => {
+      const { places } = await create({ places: [BOXES, ACTION, FOREST] });
+      const { visitId } = await arrive(places[0]);
+      await putBlessingIn(visitId, 1);
+      const wrong = await answer(visitId, { box: 0 }).expect(200);
+      expect(wrong.body.surprise.result).toEqual({ gold: 15, blessed: false });
+
+      const action = await arrive(places[1]);
+      const skipped = await answer(action.visitId, { skip: true }).expect(200);
+      expect(skipped.body.surprise.result).toEqual({ gold: 15, blessed: false });
+      expect(await arrive(places[2])).toMatchObject({ blessed: false });
+      expect((await aria()).gold).toBe(80);
+    });
+
+    it('swaps a task and is done once the child did it', async () => {
+      const { places } = await create({ places: [ACTION] });
+      const { visitId, surprise } = await arrive(places[0]);
+      const { body: other } = await call(
+        staff,
+        'post',
+        `/mazes/visits/${visitId}/another-task`,
+      ).expect(200);
+      expect(other.task).not.toBe(surprise.task);
+      expect((await arrive(places[0])).surprise.task).toBe(other.task);
+      expect((await answer(visitId).expect(200)).body).toMatchObject({
+        surprise: { task: other.task, result: { blessed: true } },
+        mazeCompleted: true,
+      });
+    });
+
+    it('pays nothing on a later run of the day', async () => {
+      const { places } = await create({ places: [ACTION] });
+      await answer((await arrive(places[0])).visitId).expect(200);
+      const again = await arrive(places[0], { startOver: true });
+      expect((await answer(again.visitId).expect(200)).body.surprise.result).toEqual({
+        gold: 0,
+        blessed: true,
+      });
+      expect((await aria()).gold).toBe(65);
+    });
+  });
+
   describe('on the big screen', () => {
     const SCREEN = { mode: 'SCREEN', mapId: 'forest', keepHp: true, kingLast: false };
     // On the forest map: spot 1 is the mine, 2 the forest, K the castle
@@ -447,6 +542,25 @@ describe('Mazes (e2e)', () => {
       const { body } = await enter(maze).expect(200);
       expect(body).toMatchObject({ map: { id: 'castle' }, gold: 20, trail: [body.position] });
       expect(body.places.map(({ done }: any) => done)).toEqual([true, false, false]);
+    });
+
+    it('shows a surprise on the map', async () => {
+      const room = { name: '怪房間', story: '', event: 'SURPRISE', gold: 15, surprises: ['ACTION'] };
+      const maze = await create({ ...SCREEN, places: [room, CASTLE] });
+      await enter(maze).expect(200);
+      const { here } = await walkTo('1');
+      expect(here).toMatchObject({ status: 'ready', surprise: { result: null } });
+      await call(staff, 'post', `/mazes/visits/${here!.visitId}/surprise`, {}).expect(200);
+      expect(await walk()).toMatchObject({
+        gold: 15,
+        blessed: true,
+        here: { status: 'done', surprise: { result: { gold: 15, blessed: true } } },
+      });
+      await walkTo('K');
+      expect((await fight(maze.places[1]).expect(201)).body).toMatchObject({
+        bossHp: 200,
+        bossMaxHp: 220,
+      });
     });
 
     it('keeps the two ways of playing apart', async () => {

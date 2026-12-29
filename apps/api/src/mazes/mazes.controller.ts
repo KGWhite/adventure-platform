@@ -2,7 +2,7 @@ import { Body, Controller, Get, HttpCode, Param, Post } from '@nestjs/common';
 import { CurrentUser, type RequestUser } from '../auth/decorators/current-user.decorator.js';
 import { StaffOnly } from '../auth/decorators/staff-only.decorator.js';
 import { MazesService } from './mazes.service.js';
-import { ArriveDto, MoveDto } from './mazes.types.js';
+import { AnswerSurpriseDto, ArriveDto, MoveDto } from './mazes.types.js';
 
 @Controller('mazes')
 @StaffOnly()
@@ -49,5 +49,21 @@ export class MazesController {
   @HttpCode(200)
   async openChest(@Param('id') id: string, @CurrentUser() operator: RequestUser) {
     return this.mazesService.openChest(id, operator.id);
+  }
+
+  @Post('visits/:id/surprise')
+  @HttpCode(200)
+  async answerSurprise(
+    @Param('id') id: string,
+    @Body() dto: AnswerSurpriseDto,
+    @CurrentUser() operator: RequestUser,
+  ) {
+    return this.mazesService.answerSurprise(id, dto, operator.id);
+  }
+
+  @Post('visits/:id/another-task')
+  @HttpCode(200)
+  async changeTask(@Param('id') id: string) {
+    return this.mazesService.changeTask(id);
   }
 }

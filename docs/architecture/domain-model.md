@@ -165,7 +165,7 @@ Every change to an adventurer's gold.
 - `id`: Increasing number; entries of one adventurer are in balance order
 - `adventurerId`: Foreign key to `AdventurerProfile` (cascade delete)
 - `amount`, `balanceAfter`: Signed change and the balance after it
-- `sourceType`, `sourceId`: What caused it, unique together, so a source is paid or charged once: `BATTLE_VICTORY` and `TRAINING` (battle ID), `QUEST_REWARD` (`PlayerQuest` ID), `CHEST` (`Chest` ID), `MAZE_CHEST` (`MazeVisit` ID), `SHOP_PURCHASE` (`Purchase` ID), `PRIZE_REDEMPTION` / `PRIZE_CANCELLATION` (`PrizeRedemption` ID), `ADMIN_ADJUSTMENT` (`requestId`), `OPENING_BALANCE` (gold from before the ledger, or of a demo adventurer)
+- `sourceType`, `sourceId`: What caused it, unique together, so a source is paid or charged once: `BATTLE_VICTORY` and `TRAINING` (battle ID), `QUEST_REWARD` (`PlayerQuest` ID), `CHEST` (`Chest` ID), `MAZE_CHEST` and `MAZE_SURPRISE` (`MazeVisit` ID), `SHOP_PURCHASE` (`Purchase` ID), `PRIZE_REDEMPTION` / `PRIZE_CANCELLATION` (`PrizeRedemption` ID), `ADMIN_ADJUSTMENT` (`requestId`), `OPENING_BALANCE` (gold from before the ledger, or of a demo adventurer)
 - `note`: Boss, quest, item or prize name at the time, or the admin's reason
 - `operatorId`: Staff member or admin who did it; for a battle, the one who started it. Empty when that account is deleted
 - **Rules**: `GoldService.change` is the only code that changes `AdventurerProfile.gold`. Entries are never edited or deleted; a mistake is corrected with an `ADMIN_ADJUSTMENT`. A change of `0` writes no entry.
@@ -285,13 +285,15 @@ A maze or dungeon, managed at `/admin/mazes`.
 - `name`, `story`, `enabled`: Closed mazes are hidden from staff and accept no arrivals
 - `kingLast`: The king can only be challenged after every other place is done (default `true`)
 - `rewardsPerDay`: Runs per adventurer and day that pay (default `1`); later ones are for fun
-- Places have `name`, `story`, `sortOrder` and one `event`: `STORY`, `CHEST` (holds `gold`), `ENEMY` or `KING` (`bossId`; at most one king). Places may be visited in any order.
+- Places have `name`, `story`, `sortOrder` and one `event`: `STORY`, `CHEST` (holds `gold`), `SURPRISE` (pays `gold`; `surprises` are the options it draws from), `ENEMY` or `KING` (`bossId`; at most one king). Places may be visited in any order.
 
 ### MazeRun (`maze_runs` table) and MazeVisit (`maze_visits` table)
 One adventurer's way through a maze, and the places they arrived at.
 - `MazeRun`: `paid` is decided when the run starts, at the first scan of the day (Taiwan, UTC+8) or on starting over after completing it; `completedAt` is set when every place is done, on a `SCREEN` maze already when its king is beaten. `hp` is what `keepHp` carries over (`null` is full)
 - `MazeRun` on a map: `position` and `trail` are cells counted from the top left, saved with every move, so the adventurer continues there after a disconnect or another player's turn. `mapId` is the map they belong to; when an admin chose another one, the run starts at its entrance with the places kept. `shownAt` is set on the one run the big screen shows
 - `MazeVisit`: One per run and place; `doneAt` is set when the story is shown, the chest is opened or the enemy is beaten; `gold` is what it paid
+- **Surprises**: On arrival at a `SURPRISE` place one of its options is drawn with equal chances, first those not played on this run, and kept on the visit (`surprise`, `draw`). `BOXES`: one of three boxes holds a blessing. `ACTION`: a task from `apps/api/src/mazes/surprises.ts`, done when staff say so. Everyone gets the same gold, also after the wrong box or a skip
+- **Blessing**: `MazeRun.blessed` makes the next enemy of the run start with 20 HP less. It does not add up, and is used up by a victory or defeat, not by an abandoned battle
 - **Pays Once**: `doneAt` changes only once, in the same transaction as the gold, merit and chest. An unpaid run gives nothing. A defeat changes nothing, so the adventurer can try again with full HP.
 - **Battles**: Each place is its own station (`maze-<placeId>`), so phones at different places fight at the same time and never touch the stage. A `SCREEN` maze fights at `maze-01`, only with the adventurer on the screen; nobody else can enter until that battle ends. Beating the king of a paid run always gives a chest; other maze enemies drop none. Maze victories count for `defeat_boss` quests on that enemy.
 
@@ -458,6 +460,8 @@ The platform implements a lightweight token-based authentication mechanism desig
 | `GET` | `/api/v1/mazes` | **STAFF / ADMIN** | Open mazes with their places |
 | `POST` | `/api/v1/mazes/places/:id/arrive` | **STAFF / ADMIN** | An adventurer showed their card at a place; returns `ready`, `done`, `locked` or `completed` with the progress. `startOver` begins a new run after a completed one |
 | `POST` | `/api/v1/mazes/visits/:id/open-chest` | **STAFF / ADMIN** | Open the small chest at a place; opening it again pays nothing more |
+| `POST` | `/api/v1/mazes/visits/:id/surprise` | **STAFF / ADMIN** | End a surprise: `box` (0 to 2) for `BOXES`, `skip` for gold without a blessing; answering again changes nothing (`409` `NO_SURPRISE_HERE`) |
+| `POST` | `/api/v1/mazes/visits/:id/another-task` | **STAFF / ADMIN** | Swap an `ACTION` task for another one (`409` `NO_TASK_HERE`) |
 | `POST` | `/api/v1/mazes/:id/enter` | **STAFF / ADMIN** | Bring an adventurer to the big screen, at the entrance or where they left; `startOver` as above (`409` `BATTLE_IN_PROGRESS`, `WRONG_MAZE_MODE`) |
 | `GET` | `/api/v1/mazes/walk` | **STAFF / ADMIN** | The adventurer on the big screen, or `null` |
 | `POST` | `/api/v1/mazes/walk/move` | **STAFF / ADMIN** | Walk in a `direction` to the next junction, place or wall. A `from` that is not the current position changes nothing, so a resent move counts once (`409` `NOBODY_WALKING`, `MAP_CHANGED`, `BATTLE_IN_PROGRESS`) |

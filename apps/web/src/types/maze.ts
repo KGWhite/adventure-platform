@@ -1,4 +1,7 @@
-export type MazeEvent = 'STORY' | 'CHEST' | 'ENEMY' | 'KING';
+export type MazeEvent = 'STORY' | 'CHEST' | 'SURPRISE' | 'ENEMY' | 'KING';
+
+/** BOXES: pick one of three. ACTION: do something, such as jumping like a slime */
+export type MazeSurprise = 'BOXES' | 'ACTION';
 
 /** ON_SITE: places at the venue, one phone each. SCREEN: a map on the big screen */
 export type MazeMode = 'ON_SITE' | 'SCREEN';
@@ -18,6 +21,8 @@ export interface MazePlace {
   story: string;
   event: MazeEvent;
   gold: number;
+  /** What a SURPRISE place can draw */
+  surprises: MazeSurprise[];
   boss: { id: string; name: string } | null;
 }
 
@@ -37,10 +42,27 @@ export interface Maze {
   places: MazePlace[];
 }
 
+/** What an adventurer drew at a SURPRISE place. */
+export interface DrawnSurprise {
+  surprise: MazeSurprise;
+  /** What to do, for ACTION */
+  task: string | null;
+  /** Set once it is over */
+  result: { gold: number; blessed: boolean } | null;
+}
+
+export interface AnsweredSurprise {
+  surprise: DrawnSurprise;
+  mazeCompleted: boolean;
+}
+
 /** Answer to an adventurer showing their card at a place. */
 export interface MazeArrival {
   status: 'ready' | 'done' | 'locked' | 'completed';
   visitId: string | null;
+  surprise: DrawnSurprise | null;
+  /** The next enemy starts with less HP */
+  blessed: boolean;
   player: { id: string; name: string; rank: string; level: number };
   maze: { id: string; name: string };
   place: MazePlace;
@@ -76,7 +98,14 @@ export interface MazeWalk {
   path: number[];
   places: MazeWalkPlace[];
   /** The place the adventurer stands at, if any */
-  here: { status: MazeArrival['status']; visitId: string | null; place: MazePlace } | null;
+  here: {
+    status: MazeArrival['status'];
+    visitId: string | null;
+    place: MazePlace;
+    surprise: DrawnSurprise | null;
+  } | null;
+  /** The next enemy starts with less HP */
+  blessed: boolean;
   paid: boolean;
   /** Collected on this run */
   gold: number;

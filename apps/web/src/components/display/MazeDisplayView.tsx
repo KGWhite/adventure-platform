@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { useGameEvents } from '../../hooks/useGameEvents.js';
 import type { GameEvent, ScreenSnapshotData } from '../../types/battle.js';
-import type { MazeEvent, MazeWalk, MazeWalkData } from '../../types/maze.js';
+import type { DrawnSurprise, MazeEvent, MazeWalk, MazeWalkData } from '../../types/maze.js';
+import { BLESSING_TEXT, SURPRISES, surpriseGoldText } from '../../utils/mazeEvents.js';
 import { rankLabel } from '../../utils/rankLabel.js';
-import { drawEnemy, drawHero } from '../pixel/art.js';
+import { drawChest, drawEnemy, drawHero } from '../pixel/art.js';
 import { drawMaze, mazeSize } from '../pixel/mazeArt.js';
 import { PixelBar } from '../pixel/PixelBar.js';
 import { PixelScene } from '../pixel/PixelScene.js';
@@ -81,7 +82,7 @@ export function MazeDisplayView() {
 }
 
 function MazeMapScreen({ walk, connected }: { walk: MazeWalk; connected: boolean }) {
-  const { player, maze, map, path, places, here, gold, paid, completed } = walk;
+  const { player, maze, map, path, places, here, gold, paid, completed, blessed } = walk;
   const steps = useSteps(walk);
   const arrived = steps === path.length;
 
@@ -102,6 +103,10 @@ function MazeMapScreen({ walk, connected }: { walk: MazeWalk; connected: boolean
   const has = (...events: MazeEvent[]) => places.some(({ event }) => events.includes(event));
   const kingWaits = places.some(({ event, done }) => event === 'KING' && !done);
 
+  // The result stays until the adventurer walks on
+  const surprise = arrived && !completed ? here?.surprise : null;
+  const isSurprised = surprise && !surprise.result;
+
   const hint = !arrived
     ? ''
     : completed
@@ -112,7 +117,7 @@ function MazeMapScreen({ walk, connected }: { walk: MazeWalk; connected: boolean
           ? here.place.story || '找到一個寶箱！'
           : here?.status === 'ready' && here.place.boss
             ? `${here.place.story}${here.place.boss.name}擋住了去路！`
-            : here?.place.event === 'STORY' && here.place.story
+            : (here?.place.event === 'STORY' || isSurprised) && here?.place.story
               ? here.place.story
               : walk.trail.length === 1 && maze.story
                 ? maze.story
@@ -142,7 +147,9 @@ function MazeMapScreen({ walk, connected }: { walk: MazeWalk; connected: boolean
             </p>
             <PixelBar value={player.hp} max={player.maxHp} tone="life" />
             {has('CHEST') && <p>寶箱 {count('CHEST')}</p>}
+            {has('SURPRISE') && <p>奇遇 {count('SURPRISE')}</p>}
             {has('ENEMY', 'KING') && <p>敵人 {count('ENEMY', 'KING')}</p>}
+            {blessed && <p className="px-gold">勇者祝福</p>}
           </section>
           <section className="pixel-window">
             <p className="px-gold">本次收穫</p>
@@ -155,6 +162,7 @@ function MazeMapScreen({ walk, connected }: { walk: MazeWalk; connected: boolean
           </section>
         </div>
       </div>
+      {surprise && (isSurprised || path.length === 0) && <SurpriseMoment drawn={surprise} />}
       {completed && arrived && (
         <div className="pixel-window px-moment maze-done">
           <p className="px-24">通關！</p>
@@ -163,6 +171,40 @@ function MazeMapScreen({ walk, connected }: { walk: MazeWalk; connected: boolean
         </div>
       )}
     </PixelScreen>
+  );
+}
+
+/** The surprise in front of the adventurer, and what it gave once it is over. */
+function SurpriseMoment({ drawn }: { drawn: DrawnSurprise }) {
+  const { surprise, task, result } = drawn;
+  if (result) {
+    return (
+      <div className="pixel-window px-moment maze-done">
+        <p className="px-18 px-gold">{surpriseGoldText(result)}</p>
+        {result.blessed && <p>{BLESSING_TEXT}</p>}
+      </div>
+    );
+  }
+  return (
+    <div className="pixel-window px-moment maze-done">
+      <p className="px-gold">{SURPRISES[surprise]}</p>
+      <p className="px-18">{surprise === 'BOXES' ? '選一個箱子！' : task}</p>
+      {surprise === 'BOXES' && (
+        <>
+          <PixelScene
+            width={174}
+            height={34}
+            className="maze-boxes"
+            draw={(g) => [29, 87, 145].forEach((x) => drawChest(g, x, 34, false, 3))}
+          />
+          <div className="maze-box-names">
+            <span>左邊</span>
+            <span>中間</span>
+            <span>右邊</span>
+          </div>
+        </>
+      )}
+    </div>
   );
 }
 

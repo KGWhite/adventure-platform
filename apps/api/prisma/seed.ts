@@ -386,7 +386,14 @@ async function seedDemoMaze() {
             sortOrder: 1,
           },
           { name: '牆上的字', story: '「王在最深的房間裡。」', event: 'STORY', sortOrder: 2 },
-          { name: '祕密寶箱', story: '走了這麼遠，終於找到了！', event: 'CHEST', gold: 30, sortOrder: 3 },
+          {
+            name: '奇怪的房間',
+            story: '門上畫著一個大大的問號。',
+            event: 'SURPRISE',
+            gold: 15,
+            surprises: ['BOXES', 'ACTION'],
+            sortOrder: 3,
+          },
           {
             name: '王的房間',
             story: '紅地毯的盡頭，王站了起來。',

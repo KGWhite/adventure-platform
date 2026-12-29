@@ -18,6 +18,7 @@ import { GoldService } from '../gold/gold.service.js';
 import { InventoryService } from '../inventory/inventory.service.js';
 import { MazesService } from '../mazes/mazes.service.js';
 import type { MazeFight } from '../mazes/mazes.types.js';
+import { BLESSING_DAMAGE } from '../mazes/surprises.js';
 import { isSkillUnlocked, levelForMerit, requiredLevel } from '../progression/levels.js';
 import { ProgressionService } from '../progression/progression.service.js';
 import { PromotionsService } from '../promotions/promotions.service.js';
@@ -300,7 +301,7 @@ export class BattlesService {
       playerDefense: equipmentStats.defense,
       playerLevel: levelForMerit(player.merit),
       learnedSecrets,
-      bossHp: boss.hp,
+      bossHp: maze?.blessed ? Math.max(1, boss.hp - BLESSING_DAMAGE) : boss.hp,
       bossMaxHp: boss.maxHp,
       bossAttackPower: boss.attackPower,
       bossTrophy: boss.trophy,
@@ -364,6 +365,7 @@ export class BattlesService {
       },
       exam,
       training,
+      blessed: maze?.blessed ?? false,
     });
 
     this.logger.log(`Battle ${battleId} created between ${player.name} and ${boss.name}`);
@@ -655,7 +657,7 @@ export class BattlesService {
       await this.prisma.$transaction(async (tx) => {
         if (next.status === 'victory') quest = await this.settleVictory(tx, next);
         if (next.status === 'defeat' && next.maze) {
-          await this.mazesService.saveHp(tx, next.maze.visitId, null);
+          await this.mazesService.endFight(tx, next.maze.visitId, null);
         }
         if (next.status === 'completed') await this.settleTraining(tx, next);
         await tx.battle.update({
@@ -718,7 +720,7 @@ export class BattlesService {
       const { visitId, king, paid } = battle.maze;
       const gold = paid ? battle.reward!.gold : 0;
       const settled = await this.mazesService.finishVisit(tx, visitId, battle.playerId, gold);
-      await this.mazesService.saveHp(tx, visitId, battle.playerHp);
+      await this.mazesService.endFight(tx, visitId, battle.playerHp);
       if (settled && paid) {
         battle.reward!.chestId = king
           ? await this.chestsService.award(tx, battle.playerId, 'MAZE_KING', visitId)

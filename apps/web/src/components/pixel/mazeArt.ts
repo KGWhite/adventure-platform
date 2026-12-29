@@ -1,5 +1,5 @@
 import type { MazeMap, MazeWalkPlace } from '../../types/maze.js';
-import { drawChest, drawCrown, drawEnemy, drawHero, drawSign, rect } from './art.js';
+import { drawChest, drawCrown, drawEnemy, drawHero, drawQuestion, drawSign, rect } from './art.js';
 
 type Draw = CanvasRenderingContext2D;
 
@@ -72,6 +72,7 @@ export function drawMaze(g: Draw, map: MazeMap, { places, walker }: MazeScene) {
     const x = column * TILE + TILE / 2;
     const y = (row + 1) * TILE - 1;
     if (event === 'CHEST') drawChest(g, x, y - 1, done, 1);
+    else if (event === 'SURPRISE') drawQuestion(g, x, y - 1, done, 1);
     else if (event === 'STORY') drawSign(g, x, y - 1, 1);
     else if (!done) {
       drawEnemy(g, bossId, x, y, 1);

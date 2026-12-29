@@ -80,6 +80,8 @@ export interface BattleStartedData {
   };
   exam: BattleExam | null;
   training: BattleTraining | null;
+  /** A blessing from a maze took some of the enemy's HP */
+  blessed: boolean;
 }
 
 export interface BattleAttackData {

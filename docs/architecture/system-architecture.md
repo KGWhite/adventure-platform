@@ -127,7 +127,7 @@ The platform is designed as a **Modular Monolith** prioritizing simplicity, deve
      - `ProgressionModule`: Merit-based levels and skill unlocks (`apps/api/src/progression/levels.ts`), level sync after merit gains (used by battles and quests), the `/status` kiosk scan (`POST /status/scan`, requires the database), and the public level guide (`GET /status/levels`: merit thresholds and skill unlock levels) shown on idle status and boss screens.
      - `TrainingModule`: Training rules (`GET /training/settings` public, `PUT` `ADMIN`) and the number of runs that still pay today; the run itself is a `BattlesModule` battle.
      - `ChestsModule`: Chests from boss victories and quest rewards (`POST /chests/:id/open`), their secret skills, and the chances (`GET` / `PUT /admin/chest-settings`, `ADMIN`). `BattlesModule` and `QuestsModule` add chests in their own transactions.
-     - `MazesModule`: Mazes, their places and each adventurer's progress (`GET /mazes`, `POST /mazes/places/:id/arrive`, `POST /mazes/visits/:id/open-chest`, `STAFF`; `POST /mazes/:id/enter`, `GET /mazes/walk`, `POST /mazes/walk/move` and `/leave` for a maze walked on the big screen; `/admin/mazes`, `ADMIN`). `BattlesModule` finishes a place in the transaction of the victory.
+     - `MazesModule`: Mazes, their places and each adventurer's progress (`GET /mazes`, `POST /mazes/places/:id/arrive`, `POST /mazes/visits/:id/open-chest`, `/surprise` and `/another-task`, `STAFF`; `POST /mazes/:id/enter`, `GET /mazes/walk`, `POST /mazes/walk/move` and `/leave` for a maze walked on the big screen; `/admin/mazes`, `ADMIN`). `BattlesModule` finishes a place in the transaction of the victory.
      - `PromotionsModule`: Rank promotions (`POST /promotions`, `POST /promotions/:id/approve`, `POST /promotions/:id/reject`, `GET /promotions`, `GET /promotions/mine`). Any staff may submit once the promotion exam (a `BattlesModule` battle) is passed or waived by a guild manager; the service limits reviews to `ADMIN` and `STAFF` with `isGuildManager`. Approval updates the request and the rank in one transaction. The guild scan uses it for the promotion status and to play ceremonies approved from the back office.
      - `QuestsModule`: Quest management (admin: `GET /admin/quests`, `POST /quests`, `PUT /quests/:id`; `GET /quests`, `GET /quests/:id`, `POST /player-quests`, `GET /player-quests/player/:id`, `POST /player-quests/:id/claim`, `POST /player-quests/:id/confirm`, `POST /player-quests/:id/abandon`, `POST /guild/scan`). Claiming requires the database: a conditional status update, the payout and the ledger entry share one transaction.
      - `InventoryModule`: Adventurer inventory and equipment (`GET /players/:playerId/inventory`, `POST /players/:playerId/equipment`, `DELETE /players/:playerId/equipment/:slot`).
@@ -239,7 +239,7 @@ To support the physical RPG gameplay where real-world spaces represent the game 
      - `shop.scanned`, `guild.scanned`: The shop / guild scan result (same body as the scan endpoint: offers with lock reasons, or quests and inventory) so the big screen mirrors the staff phone for adventurers who only watch the screen.
      - `shop.item_previewed`: The item the shopkeeper is confirming (`itemId`, or `null` when closed).
      - `station.cleared`: The staff member moved on to the next adventurer; the station's big screen returns to idle.
-     - `maze.walked` / `maze.updated`: The map with everything on it (`walk`, or `null` after leaving), sent to `maze-01`. `maze.walked` brings the map back to the screen; `maze.updated` only refreshes it after a battle or chest.
+     - `maze.walked` / `maze.updated`: The map with everything on it (`walk`, or `null` after leaving), sent to `maze-01`. `maze.walked` brings the map back to the screen; `maze.updated` only refreshes it after a battle, chest or surprise.
 
 6. **Generalization to World Output Node (Long-Term)**:
    - Output channels will generalize from screens (`Display`) to sensory and physical actuations (`Audio`, `Light`, `Physical Effects`), triggered by unified domain events.
@@ -267,7 +267,8 @@ To support the physical RPG gameplay where real-world spaces represent the game 
 - **Completed**: Chests with secret skills, gear or gold (boss victories and quest rewards, chances at `/admin/rewards`)
 - **Completed**: Mazes with on-site places (`/staff/maze`, `/admin/mazes`)
 - **Completed**: Mazes walked on the big screen (`maze-01` station and display)
-- **Next Candidates**: Real-device tests and the production domain
+- **Completed**: Surprises in mazes (three boxes, hero actions, blessings)
+- **Next Candidates**: More maze surprises (rock paper scissors, element riddles), real-device tests and the production domain
 
 See [Game Design Document](../game-design.md) for full scenario descriptions and the Phase 1 Boss Battle POC specification.
 See [Domain Model](domain-model.md) for details on entity relationships, authentication, credential abstractions, and rank design.

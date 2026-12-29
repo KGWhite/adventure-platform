@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import type { MazeEvent, MazeMode, Prisma } from '@prisma/client';
+import type { MazeEvent, MazeMode, MazeVisit, Prisma } from '@prisma/client';
 import { CredentialsService } from '../credentials/credentials.service.js';
 import { EventsService } from '../events/events.service.js';
 import { GoldService } from '../gold/gold.service.js';
@@ -9,7 +9,10 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { levelForMerit } from '../progression/levels.js';
 import { startOfTaiwanDay } from '../training/training.service.js';
 import { cellOf, countSpots, findMap, type MazeMap, walk } from './maze-maps.js';
+import { ACTION_TASKS, drawSurprise, nextTask } from './surprises.js';
 import type {
+  AnsweredSurprise,
+  AnswerSurpriseDto,
   ArrivalView,
   ArriveDto,
   MazeFight,
@@ -20,6 +23,7 @@ import type {
   OpenedMazeChest,
   SaveMazeDto,
   SaveMazePlaceDto,
+  SurpriseView,
 } from './mazes.types.js';
 
 /** Where mazes are walked on the big screen, one adventurer at a time */
@@ -45,8 +49,8 @@ type WalkingRun = Prisma.MazeRunGetPayload<{ include: typeof WALKING }>;
 
 const hasEnemy = (event: MazeEvent) => event === 'ENEMY' || event === 'KING';
 
-function toPlaceView({ id, name, story, event, gold, boss }: Place): MazePlaceView {
-  return { id, name, story, event, gold, boss };
+function toPlaceView({ id, name, story, event, gold, surprises, boss }: Place): MazePlaceView {
+  return { id, name, story, event, gold, surprises, boss };
 }
 
 function toMazeView(maze: MazeWithPlaces): MazeView {
@@ -62,6 +66,16 @@ function toMazeView(maze: MazeWithPlaces): MazeView {
     mapId,
     keepHp,
     places: places.map(toPlaceView),
+  };
+}
+
+function toSurpriseView(visit: MazeVisit | undefined): SurpriseView | null {
+  if (!visit?.surprise) return null;
+  const { surprise, draw, doneAt, gold, blessed } = visit;
+  return {
+    surprise,
+    task: surprise === 'ACTION' ? ACTION_TASKS[draw!] : null,
+    result: doneAt && { gold, blessed },
   };
 }
 
@@ -151,9 +165,11 @@ export class MazesService {
         }
 
         const done = new Set(run.visits.flatMap((visit) => (visit.doneAt ? [visit.placeId] : [])));
-        const view = (status: ArrivalView['status'], visitId: string | null): ArrivalView => ({
+        const view = (status: ArrivalView['status'], visit?: MazeVisit): ArrivalView => ({
           status,
-          visitId,
+          visitId: visit?.id ?? null,
+          surprise: toSurpriseView(visit),
+          blessed: run.blessed,
           player: {
             id: player.id,
             name: player.name,
@@ -166,14 +182,14 @@ export class MazesService {
           progress: maze.places.map(({ id, name }) => ({ placeId: id, name, done: done.has(id) })),
         });
 
-        if (run.completedAt) return view('completed', null);
-        if (this.isLocked(maze, place, done)) return view('locked', null);
+        if (run.completedAt) return view('completed');
+        if (this.isLocked(maze, place, done)) return view('locked');
 
         const visit = await this.visit(tx, run.id, place);
         if (visit.doneAt) done.add(placeId);
         // Also after an admin removed the last open place
-        if (await this.completeRun(tx, run.id)) return view('completed', visit.id);
-        return view(visit.doneAt ? 'done' : 'ready', visit.id);
+        if (await this.completeRun(tx, run.id)) return view('completed', visit);
+        return view(visit.doneAt ? 'done' : 'ready', visit);
       });
     });
   }
@@ -222,6 +238,82 @@ export class MazesService {
     });
   }
 
+  /**
+   * Ends a surprise. Everyone gets its gold; doing well also blesses the next
+   * battle on this run. Answering again changes nothing.
+   */
+  async answerSurprise(
+    visitId: string,
+    { box, skip }: AnswerSurpriseDto,
+    operatorId: string,
+  ): Promise<AnsweredSurprise> {
+    return requireDatabase(async () => {
+      const { answered, isShown } = await this.prisma.$transaction(async (tx) => {
+        const { run, place, surprise, draw } = await this.findSurprise(tx, visitId);
+        if (surprise === 'BOXES' && !skip && box === undefined) {
+          throw new BadRequestException('box is required');
+        }
+        const gold = run.paid ? place.gold : 0;
+        if (await this.finishVisit(tx, visitId, run.adventurerId, gold)) {
+          if (!skip && (surprise !== 'BOXES' || box === draw)) {
+            await tx.mazeVisit.update({ where: { id: visitId }, data: { blessed: true } });
+            await tx.mazeRun.update({ where: { id: run.id }, data: { blessed: true } });
+          }
+          if (gold > 0) {
+            await this.goldService.change(tx, {
+              adventurerId: run.adventurerId,
+              amount: gold,
+              sourceType: 'MAZE_SURPRISE',
+              sourceId: visitId,
+              note: `${place.maze.name}：${place.name}`,
+              operatorId,
+            });
+          }
+        }
+        const visit = await tx.mazeVisit.findUniqueOrThrow({
+          where: { id: visitId },
+          include: { run: true },
+        });
+        return {
+          answered: {
+            surprise: toSurpriseView(visit)!,
+            mazeCompleted: visit.run.completedAt !== null,
+          },
+          isShown: visit.run.shownAt !== null,
+        };
+      });
+      if (isShown) await this.announceProgress();
+      return answered;
+    });
+  }
+
+  /** Swaps a task that does not suit this child for another one. */
+  async changeTask(visitId: string): Promise<SurpriseView> {
+    return requireDatabase(async () => {
+      const { run, surprise, draw } = await this.findSurprise(this.prisma, visitId);
+      if (surprise !== 'ACTION') throw conflict('NO_TASK_HERE', '這個奇遇不能換一題');
+      await this.prisma.mazeVisit.updateMany({
+        where: { id: visitId, doneAt: null },
+        data: { draw: nextTask(draw!) },
+      });
+      const visit = await this.prisma.mazeVisit.findUniqueOrThrow({ where: { id: visitId } });
+      if (run.shownAt) await this.announceProgress();
+      return toSurpriseView(visit)!;
+    });
+  }
+
+  private async findSurprise(tx: Prisma.TransactionClient, visitId: string) {
+    const visit = await tx.mazeVisit.findUnique({
+      where: { id: visitId },
+      include: { run: true, place: { include: { maze: true } } },
+    });
+    if (!visit) throw this.notFound('MAZE_VISIT_NOT_FOUND', '找不到這次抵達，請再刷一次卡');
+    if (visit.place.event !== 'SURPRISE' || !visit.surprise) {
+      throw conflict('NO_SURPRISE_HERE', '這個地點沒有奇遇');
+    }
+    return visit;
+  }
+
   /** The enemy an adventurer faces at a place they arrived at, and the station to fight at. */
   async findFight(
     placeId: string,
@@ -245,6 +337,7 @@ export class MazesService {
           king: place.event === 'KING',
           paid: run.paid,
           hp: maze.keepHp ? run.hp : null,
+          blessed: run.blessed,
         },
       };
     });
@@ -272,8 +365,12 @@ export class MazesService {
     return true;
   }
 
-  /** Keeps the HP left after a battle for the next one; null fills it up. */
-  async saveHp(tx: Prisma.TransactionClient, visitId: string, hp: number | null) {
+  /** Keeps the HP left after a battle for the next one; null fills it up. Uses up a blessing. */
+  async endFight(tx: Prisma.TransactionClient, visitId: string, hp: number | null) {
+    await tx.mazeRun.updateMany({
+      where: { visits: { some: { id: visitId } } },
+      data: { blessed: false },
+    });
     await tx.mazeRun.updateMany({
       where: { visits: { some: { id: visitId } }, maze: { keepHp: true } },
       data: { hp },
@@ -448,7 +545,15 @@ export class MazesService {
         cell: cells[index],
         done: done.has(cells[index]),
       })),
-      here: place ? { status, visitId: visit?.id ?? null, place: toPlaceView(place) } : null,
+      here: place
+        ? {
+            status,
+            visitId: visit?.id ?? null,
+            place: toPlaceView(place),
+            surprise: toSurpriseView(visit),
+          }
+        : null,
+      blessed: run.blessed,
       paid: run.paid,
       gold: visits.reduce((sum, { gold }) => sum + gold, 0),
       completed: run.completedAt !== null,
@@ -469,11 +574,24 @@ export class MazesService {
   }
 
   /** Notes that the adventurer reached a place; a story is over once told. */
-  private visit(tx: Prisma.TransactionClient, runId: string, { id: placeId, event }: Place) {
-    return tx.mazeVisit.upsert({
+  private async visit(
+    tx: Prisma.TransactionClient,
+    runId: string,
+    { id: placeId, event, surprises }: Place,
+  ) {
+    const visit = await tx.mazeVisit.upsert({
       where: { runId_placeId: { runId, placeId } },
       create: { runId, placeId, doneAt: event === 'STORY' ? new Date() : null },
       update: {},
+    });
+    if (event !== 'SURPRISE' || visit.surprise || visit.doneAt) return visit;
+    const others = await tx.mazeVisit.findMany({ where: { runId }, select: { surprise: true } });
+    return tx.mazeVisit.update({
+      where: { id: visit.id },
+      data: drawSurprise(
+        surprises,
+        others.map(({ surprise }) => surprise),
+      ),
     });
   }
 
@@ -561,13 +679,17 @@ export class MazesService {
     }
   }
 
-  private toPlaceData({ name, story, event, gold, bossId }: SaveMazePlaceDto, sortOrder: number) {
+  private toPlaceData(
+    { name, story, event, gold, surprises, bossId }: SaveMazePlaceDto,
+    sortOrder: number,
+  ) {
     return {
       name,
       story,
       event,
       sortOrder,
-      gold: event === 'CHEST' ? gold! : 0,
+      gold: event === 'CHEST' || event === 'SURPRISE' ? gold! : 0,
+      surprises: event === 'SURPRISE' ? surprises! : [],
       bossId: hasEnemy(event) ? bossId! : null,
     };
   }

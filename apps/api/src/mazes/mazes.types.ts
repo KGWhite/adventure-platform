@@ -1,8 +1,9 @@
-import { MazeEvent, MazeMode } from '@prisma/client';
+import { MazeEvent, MazeMode, MazeSurprise } from '@prisma/client';
 import { Transform, Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   ArrayMinSize,
+  ArrayUnique,
   IsArray,
   IsBoolean,
   IsEnum,
@@ -19,6 +20,7 @@ import {
 } from 'class-validator';
 import { MAX_PAYOUT } from '../bosses/bosses.types.js';
 import { DIRECTIONS, type Direction, MAZE_MAPS, type MazeMap } from './maze-maps.js';
+import { BOX_COUNT } from './surprises.js';
 
 const MAX_PLACES = 30;
 
@@ -44,11 +46,19 @@ export class SaveMazePlaceDto {
   @IsEnum(MazeEvent)
   event!: MazeEvent;
 
-  @ValidateIf((place: SaveMazePlaceDto) => place.event === 'CHEST')
+  @ValidateIf((place: SaveMazePlaceDto) => place.event === 'CHEST' || place.event === 'SURPRISE')
   @IsInt()
   @Min(1)
   @Max(MAX_PAYOUT)
   gold?: number;
+
+  /** What can be drawn at a SURPRISE place; every option has the same chance */
+  @ValidateIf((place: SaveMazePlaceDto) => place.event === 'SURPRISE')
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayUnique()
+  @IsEnum(MazeSurprise, { each: true })
+  surprises?: MazeSurprise[];
 
   @ValidateIf((place: SaveMazePlaceDto) => place.event === 'ENEMY' || place.event === 'KING')
   @IsString()
@@ -119,12 +129,27 @@ export class MoveDto {
   direction!: Direction;
 }
 
+export class AnswerSurpriseDto {
+  /** The box picked; not for other surprises */
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(BOX_COUNT - 1)
+  box?: number;
+
+  /** Not played, for a long queue or a child who does not want to: gold, no blessing */
+  @IsOptional()
+  @IsBoolean()
+  skip?: boolean;
+}
+
 export interface MazePlaceView {
   id: string;
   name: string;
   story: string;
   event: MazeEvent;
   gold: number;
+  surprises: MazeSurprise[];
   boss: { id: string; name: string } | null;
 }
 
@@ -147,10 +172,28 @@ export interface MazeView {
  */
 export type ArrivalStatus = 'ready' | 'done' | 'locked' | 'completed';
 
+/** What was drawn at a SURPRISE place. The right box stays out: anyone can open a screen. */
+export interface SurpriseView {
+  surprise: MazeSurprise;
+  /** What to do, for ACTION */
+  task: string | null;
+  /** Set once it is over */
+  result: { gold: number; blessed: boolean } | null;
+}
+
+export interface AnsweredSurprise {
+  surprise: SurpriseView;
+  /** This was the last thing to do */
+  mazeCompleted: boolean;
+}
+
 /** Where an adventurer stands in a maze, as the phone at one place shows it. */
 export interface ArrivalView {
   status: ArrivalStatus;
   visitId: string | null;
+  surprise: SurpriseView | null;
+  /** The next enemy starts with less HP */
+  blessed: boolean;
   player: { id: string; name: string; rank: string; level: number };
   maze: { id: string; name: string };
   place: MazePlaceView;
@@ -175,6 +218,8 @@ export interface MazeFight {
   paid: boolean;
   /** HP the adventurer starts with; null is full */
   hp: number | null;
+  /** The enemy starts with less HP; unset in battles from before surprises */
+  blessed?: boolean;
 }
 
 /**
@@ -193,7 +238,14 @@ export interface MazeWalk {
   path: number[];
   places: { name: string; event: MazeEvent; bossId: string | null; cell: number; done: boolean }[];
   /** The place the adventurer stands at, if any */
-  here: { status: ArrivalStatus; visitId: string | null; place: MazePlaceView } | null;
+  here: {
+    status: ArrivalStatus;
+    visitId: string | null;
+    place: MazePlaceView;
+    surprise: SurpriseView | null;
+  } | null;
+  /** The next enemy starts with less HP */
+  blessed: boolean;
   paid: boolean;
   /** Collected on this run */
   gold: number;
