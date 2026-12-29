@@ -22,7 +22,7 @@ import Typography from '@mui/material/Typography';
 import AddOutlinedIcon from '@mui/icons-material/AddOutlined';
 import type { Rank } from '../../types/auth.js';
 import type { AdminShopItem, EquipmentSlot } from '../../types/shop.js';
-import { ITEM_ICONS, SLOT_LABELS, itemIcon, itemStatLabel } from '../../utils/itemIcons.js';
+import { ITEM_ICONS, SLOT_LABELS, itemIcon, itemStatText } from '../../utils/itemIcons.js';
 import { EmptyState, ErrorState, LoadingState, PageHeader } from '../common/index.js';
 import { isWholeNumber } from './payout.js';
 
@@ -247,7 +247,7 @@ export function AdminShopView({ apiUrl, token, ranks }: AdminShopViewProps) {
                     {itemIcon(item.iconKey, item.type)} {item.name}
                   </TableCell>
                   <TableCell>{SLOT_LABELS[item.type]}</TableCell>
-                  <TableCell>{itemStatLabel(item) || '無'}</TableCell>
+                  <TableCell>{itemStatText(item) || '無'}</TableCell>
                   <TableCell>{item.price} 金幣</TableCell>
                   <TableCell>{item.requiredRank ? `${item.requiredRank.name} 以上` : '不限'}</TableCell>
                   <TableCell>{item.ownerCount} 人</TableCell>

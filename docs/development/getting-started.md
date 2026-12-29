@@ -156,7 +156,7 @@ Accounts, profiles, credentials and example prizes need `SEED_DEMO_DATA=true` an
 - **World Boss**: `boss-01` Black Knight (HP 150)
 - **Maze Enemies**: `slime` 史萊姆 (HP 60) and `dungeon-king` 地城之王 (HP 220)
 - **Demo Maze**: `maze-demo` 王城遠征, four places for `/staff/maze`; `maze-demo-screen` 史萊姆地下城, walked on the big screen (`maze-01`)
-- **Quests**: `公會新手報到 (First Steps in the Guild)` (`quest-starter-001`, confirmed by staff, once per adventurer, 50 merit) and `Defeat the Black Knight` (`quest-defeat-black-knight`, target `boss-01`, 200 gold / 20 merit)
+- **Quests**: `公會新手報到` (`quest-starter-001`, confirmed by staff, once per adventurer, 50 merit) and `討伐黑騎士` (`quest-defeat-black-knight`, target `boss-01`, 200 gold / 20 merit)
 - **Reward Skeleton**: `Guild Welcome Badge` (type: `virtual_item`)
 
 ### 4. Run Development Servers

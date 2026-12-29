@@ -1,4 +1,5 @@
 import { useLeaderboard } from '../../hooks/useLeaderboard.js';
+import { rankLabel } from '../../utils/rankLabel.js';
 
 // Nothing to operate here: choosing this station puts the leaderboard on the
 // big screen, and the phone shows the same list.
@@ -17,7 +18,7 @@ export function LeaderboardStationControl() {
               <span className="staff-ranking-place">{entry.place}</span>
               <span className="staff-ranking-name">{entry.name}</span>
               <span className="staff-ranking-meta">
-                {entry.rank.name}・Lv{entry.level}・{entry.merit} 功績
+                {rankLabel(entry.rank.name)}・Lv{entry.level}・{entry.merit} 功績
               </span>
             </li>
           ))}

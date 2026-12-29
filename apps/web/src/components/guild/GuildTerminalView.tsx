@@ -10,19 +10,19 @@ export function GuildTerminalView() {
         <div className="guild-brand">
           <div className="guild-emblem">⚔️</div>
           <div>
-            <h1 className="guild-title">ADVENTURER GUILD TERMINAL</h1>
-            <p className="guild-subtitle">冒險者公會實體終端機 · 委託接取與報酬結算</p>
+            <h1 className="guild-title">冒險者公會櫃檯</h1>
+            <p className="guild-subtitle">接取委託與領取報酬</p>
           </div>
         </div>
         <div className="guild-header-actions">
           <a href="/actor/boss" className="guild-nav-link" target="_blank" rel="noreferrer">
-            前往 Boss 操偶終端 ➔
+            前往 Boss 站 ➔
           </a>
           <a href="/display/boss-01" className="guild-nav-link" target="_blank" rel="noreferrer">
             開啟 Boss 大螢幕 ➔
           </a>
           <a href="/actor/shop/shop-01" className="guild-nav-link" target="_blank" rel="noreferrer">
-            前往商店終端 ➔
+            前往商店 ➔
           </a>
         </div>
       </header>

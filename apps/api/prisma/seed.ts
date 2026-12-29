@@ -70,7 +70,7 @@ async function main() {
     update: {},
     create: {
       id: 'quest-starter-001',
-      title: '公會新手報到 (First Steps in the Guild)',
+      title: '公會新手報到',
       description: '到公會櫃檯出示冒險者卡，完成報到。',
       objectiveType: 'staff_confirm',
       staffNote: '冒險者已拿到自己的冒險者卡，並能說出自己的稱號。',
@@ -88,7 +88,7 @@ async function main() {
     update: {},
     create: {
       id: 'quest-defeat-black-knight',
-      title: '討伐黑騎士 (Defeat the Black Knight)',
+      title: '討伐黑騎士',
       description: '前往 Boss 之間，擊敗作惡多端的黑騎士，證明冒險者的實力。',
       objectiveType: 'defeat_boss',
       targetId: 'boss-01',
@@ -128,7 +128,7 @@ async function main() {
     {
       item: {
         id: 'item-wooden-sword',
-        name: '木劍 (Wooden Sword)',
+        name: '木劍',
         description: '新手冒險者的第一把劍，輕巧好揮。',
         type: ItemType.WEAPON,
         attack: 3,
@@ -142,8 +142,8 @@ async function main() {
     {
       item: {
         id: 'item-iron-sword',
-        name: '鐵劍 (Iron Sword)',
-        description: '公會鐵匠打造的制式長劍，需 Rank E 以上才可購買。',
+        name: '鐵劍',
+        description: '公會鐵匠打造的制式長劍，需 E 階以上才可購買。',
         type: ItemType.WEAPON,
         attack: 8,
         defense: 0,
@@ -156,7 +156,7 @@ async function main() {
     {
       item: {
         id: 'item-leather-armor',
-        name: '皮甲 (Leather Armor)',
+        name: '皮甲',
         description: '以鞣製皮革縫製的輕甲，能減輕敵人的攻擊。',
         type: ItemType.ARMOR,
         attack: 0,
@@ -170,8 +170,8 @@ async function main() {
     {
       item: {
         id: 'item-chain-mail',
-        name: '鎖子甲 (Chain Mail)',
-        description: '由鐵環編織而成的護甲，需 Rank E 以上才可購買。',
+        name: '鎖子甲',
+        description: '由鐵環編織而成的護甲，需 E 階以上才可購買。',
         type: ItemType.ARMOR,
         attack: 0,
         defense: 6,
@@ -186,7 +186,7 @@ async function main() {
   await prisma.shop.upsert({
     where: { id: 'shop-01' },
     update: {},
-    create: { id: 'shop-01', name: '冒險者商店 (Adventurer Shop)', enabled: true },
+    create: { id: 'shop-01', name: '冒險者商店', enabled: true },
   });
 
   for (const entry of shopItems) {

@@ -17,6 +17,7 @@ import type {
 import type { OpenedChest } from '../../types/chest.js';
 import type { AdventurerLevelUpData } from '../../types/progression.js';
 import { sfx } from '../../utils/audioEffects.js';
+import { bossLabel } from '../../utils/bossLabel.js';
 import { SKILL_CARD_ICONS } from '../../utils/skillCards.js';
 import { rankLabel } from '../../utils/rankLabel.js';
 import { drawChest, drawDummy, drawEnemy, drawExaminer, drawHero } from '../pixel/art.js';
@@ -31,12 +32,6 @@ type DisplayState = 'IDLE' | 'SCANNED' | 'BATTLE' | 'VICTORY' | 'DEFEAT' | 'TRAI
 type CardEffect =
   | { id: number; kind: 'cast'; data: SkillCastData }
   | { id: number; kind: 'fizzle'; data: SkillFizzledData };
-
-// The server names the boss and its medal in English
-const NAMES: Record<string, string> = {
-  'Black Knight': '黑騎士',
-  'Black Knight Medal': '黑騎士勳章',
-};
 
 const TITLES: Record<DisplayState, string> = {
   IDLE: '黑騎士',
@@ -233,7 +228,7 @@ export function BossDisplayView({ nodeId, onIdle }: { nodeId?: string; onIdle?: 
   const examRank = exam && rankLabel(exam.rank.name);
   const training = battleData?.training ?? null;
   const bossName =
-    NAMES[battleData?.bossName ?? ''] ?? battleData?.bossName ?? (isTraining ? '木人' : '黑騎士');
+    (battleData?.bossName && bossLabel(battleData.bossName)) || (isTraining ? '木人' : '黑騎士');
 
   const handleGameEvent = (event: GameEvent) => {
     switch (event.type) {
@@ -279,7 +274,7 @@ export function BossDisplayView({ nodeId, onIdle }: { nodeId?: string; onIdle?: 
           training: d.training,
         });
         setDisplayState('BATTLE');
-        addFeed(d.training ? '練功開始' : `${NAMES[d.boss.name] ?? d.boss.name}出現了！`);
+        addFeed(d.training ? '練功開始' : `${bossLabel(d.boss.name)}出現了！`);
         // A run can follow the last one before its countdown ends
         setRewards(null);
         setLevelUp(null);
@@ -675,7 +670,7 @@ export function BossDisplayView({ nodeId, onIdle }: { nodeId?: string; onIdle?: 
             <>
               <p className="px-12 px-gold">+{rewards.gold} 金幣</p>
               {rewards.merit > 0 && <p className="px-12 px-gold">+{rewards.merit} 功績</p>}
-              {rewards.item && <p>獲得 {NAMES[rewards.item] ?? rewards.item}</p>}
+              {rewards.item && <p>獲得 {bossLabel(rewards.item)}</p>}
               {rewards.chest && <p className="px-12">掉了一個寶箱！</p>}
             </>
           ) : (

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { StatusScanResponse } from '../../types/progression.js';
+import { apiFetch } from '../../utils/apiFetch.js';
 import { stationErrorMessage } from '../../utils/stationError.js';
 import { StaffCardScanner } from './StaffCardScanner.js';
 
@@ -14,7 +15,7 @@ export function StatusStationControl({ nodeId, active }: { nodeId: string; activ
     setIsLoading(true);
     setError(null);
     try {
-      const res = await fetch('/api/v1/status/scan', {
+      const res = await apiFetch('/api/v1/status/scan', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ credentialValue, displayId: nodeId }),
@@ -50,7 +51,7 @@ export function StatusStationControl({ nodeId, active }: { nodeId: string; activ
               <div className="staff-status-name">{status.player.name}</div>
               <div className="staff-status-meta">
                 {status.level.meritToNext === null
-                  ? '已達最高等級 MAX'
+                  ? '已達最高等級'
                   : `再 ${status.level.meritToNext} 功績升到 Lv${status.level.current + 1}`}
               </div>
             </div>

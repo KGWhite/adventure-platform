@@ -34,16 +34,9 @@ export function itemIcon(iconKey: string | null, type: EquipmentSlot): string {
   return (iconKey && ITEM_ICONS[type][iconKey]) || SLOT_ICONS[type];
 }
 
-/** "攻擊 +3", for the adventurers' own screens. */
+/** "攻擊 +3" */
 export function itemStatText(item: { attack: number; defense: number }): string {
   return [item.attack && `攻擊 +${item.attack}`, item.defense && `防禦 +${item.defense}`]
     .filter(Boolean)
     .join(' ');
-}
-
-export function itemStatLabel(item: { attack: number; defense: number }): string {
-  const parts = [];
-  if (item.attack) parts.push(`ATK +${item.attack}`);
-  if (item.defense) parts.push(`DEF +${item.defense}`);
-  return parts.join(' · ');
 }

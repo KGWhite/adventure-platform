@@ -72,7 +72,11 @@ export class CredentialsService {
       }),
     );
     if (!cred) {
-      throw new NotFoundException(`No adventurer found for credential value '${credentialValue}'`);
+      throw new NotFoundException({
+        statusCode: 404,
+        code: 'CREDENTIAL_NOT_FOUND',
+        message: `No adventurer found for credential value '${credentialValue}'`,
+      });
     }
     if (!cred.enabled) {
       throw new BadRequestException({

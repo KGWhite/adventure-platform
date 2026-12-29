@@ -3,11 +3,12 @@ import { useNfcScanner } from '../../hooks/useNfcScanner.js';
 import { useLevelGuide } from '../../hooks/useLevelGuide.js';
 import { useQrScanner } from '../../hooks/useQrScanner.js';
 import type { StatusScanResponse } from '../../types/progression.js';
+import { DEMO_CARDS, DEMO_MODE } from '../../utils/demoMode.js';
 import { playScanFeedback } from '../../utils/scanFeedback.js';
 import { identityCardProblem, parseScanPayload } from '../../utils/scanPayload.js';
 import { stationErrorMessage } from '../../utils/stationError.js';
 import { StatusScreen } from './StatusScreen.js';
-import { NOTICE_MS, STATUS_DEMO_CARDS, useStatusPresenter } from './statusPresenter.js';
+import { NOTICE_MS, useStatusPresenter } from './statusPresenter.js';
 
 export function StatusTerminalView() {
   const displayIdMatch = window.location.pathname.match(/^\/status\/([^/]+)/);
@@ -79,11 +80,13 @@ export function StatusTerminalView() {
         </button>
       )}
       {cameraError && <span className="px-6 px-gold">{cameraError}</span>}
-      <button type="button" onClick={() => setShowDevCards(!showDevCards)} aria-expanded={showDevCards}>
-        測試卡
-      </button>
+      {DEMO_MODE && (
+        <button type="button" onClick={() => setShowDevCards(!showDevCards)} aria-expanded={showDevCards}>
+          測試卡
+        </button>
+      )}
       {showDevCards &&
-        STATUS_DEMO_CARDS.map((card) => (
+        DEMO_CARDS.map((card) => (
           <button
             key={card.cred}
             type="button"

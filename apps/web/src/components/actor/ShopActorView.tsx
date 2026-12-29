@@ -9,23 +9,19 @@ import type {
   ShopPlayer,
   ShopScanResponse,
 } from '../../types/shop.js';
-import { SLOT_LABELS, itemIcon, itemStatLabel } from '../../utils/itemIcons.js';
+import { SLOT_LABELS, itemIcon, itemStatText } from '../../utils/itemIcons.js';
 import { apiFetch } from '../../utils/apiFetch.js';
 import { SHOP_LOCK_LABELS, relockOffers } from '../../utils/shopOffers.js';
+import { rankLabel } from '../../utils/rankLabel.js';
 import { newRequestId } from '../../utils/requestId.js';
 import { playScanFeedback } from '../../utils/scanFeedback.js';
 import { identityCardProblem, parseScanPayload } from '../../utils/scanPayload.js';
 import { stationErrorMessage } from '../../utils/stationError.js';
+import { DemoCardButtons } from '../staff/DemoCardButtons.js';
 import './BossActorView.css';
 import './ShopActorView.css';
 
 const IDLE_RESET_MS = 60_000;
-
-const DEMO_CARDS = [
-  { name: 'Aria', cred: 'cred-demo-001' },
-  { name: 'Leon', cred: 'cred-demo-002' },
-  { name: 'Rookie', cred: 'ADV-DEV-001-QR' },
-];
 
 interface ShopActorViewProps {
   // Shop to operate when embedded in the /staff console; defaults to the URL
@@ -39,9 +35,9 @@ export function ShopActorView({ nodeId, embedded = false, active = true }: ShopA
   const shopIdMatch = window.location.pathname.match(/^\/actor\/shop\/([^/]+)/);
   const shopId = nodeId ?? (shopIdMatch ? shopIdMatch[1] : 'shop-01');
 
-  const [shopName, setShopName] = useState<string>('Adventurer Shop');
-  const [credentialInput, setCredentialInput] = useState<string>('cred-demo-001');
-  const [scannerMode, setScannerMode] = useState<'manual' | 'camera' | 'nfc'>('manual');
+  const [shopName, setShopName] = useState<string>('冒險者商店');
+  const [credentialInput, setCredentialInput] = useState<string>('');
+  const [scannerMode, setScannerMode] = useState<'manual' | 'camera' | 'nfc'>('camera');
   const [isLoading, setIsLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
@@ -109,7 +105,7 @@ export function ShopActorView({ nodeId, embedded = false, active = true }: ShopA
   const scanCard = async (value?: string) => {
     const credentialValue = (value ?? credentialInput).trim();
     if (!credentialValue) {
-      setErrorMsg('請輸入或掃描冒險者憑證。');
+      setErrorMsg('請輸入卡號或掃描冒險者卡。');
       return;
     }
     setIsLoading(true);
@@ -207,7 +203,7 @@ export function ShopActorView({ nodeId, embedded = false, active = true }: ShopA
       setEquipment(result.equipment);
       setOffers((prev) => relockOffers(prev, result.player.gold, result.item.id));
       setSuccessMsg(
-        `✅ ${result.item.name} 購買成功${result.equipped ? '並已裝備' : ''}！剩餘 ${result.player.gold} Gold`,
+        `✅ ${result.item.name} 購買成功${result.equipped ? '並已裝備' : ''}！剩餘 ${result.player.gold} 金幣`,
       );
       setSelected(null);
     } catch (err: any) {
@@ -225,12 +221,12 @@ export function ShopActorView({ nodeId, embedded = false, active = true }: ShopA
           <div className="topbar-branding">
             <span className="branding-icon">🏪</span>
             <div>
-              <h1 className="branding-title">SHOP KEEPER TERMINAL</h1>
+              <h1 className="branding-title">商店</h1>
               <span className="branding-subtitle">{shopName}</span>
             </div>
           </div>
           <a href={`/display/${shopId}`} target="_blank" rel="noreferrer" className="open-display-link">
-            📺 Open Display
+            📺 大螢幕
           </a>
         </header>
       )}
@@ -249,19 +245,8 @@ export function ShopActorView({ nodeId, embedded = false, active = true }: ShopA
         {!player && (
           <section className="actor-card section-scanner">
             <div className="section-header-row">
-              <span className="section-title">等待冒險者 · SCAN ADVENTURE CARD</span>
+              <span className="section-title">刷冒險者卡</span>
               <div className="tab-pill-group">
-                <button
-                  type="button"
-                  className={`tab-pill ${scannerMode === 'manual' ? 'active' : ''}`}
-                  onClick={() => {
-                    setScannerMode('manual');
-                    stopCamera();
-                    stopNfc();
-                  }}
-                >
-                  ⌨️ Manual
-                </button>
                 <button
                   type="button"
                   className={`tab-pill ${scannerMode === 'camera' ? 'active' : ''}`}
@@ -271,7 +256,7 @@ export function ShopActorView({ nodeId, embedded = false, active = true }: ShopA
                     startCamera();
                   }}
                 >
-                  📷 Camera
+                  📷 相機
                 </button>
                 {nfcSupported && (
                   <button
@@ -286,6 +271,17 @@ export function ShopActorView({ nodeId, embedded = false, active = true }: ShopA
                     📶 NFC
                   </button>
                 )}
+                <button
+                  type="button"
+                  className={`tab-pill ${scannerMode === 'manual' ? 'active' : ''}`}
+                  onClick={() => {
+                    setScannerMode('manual');
+                    stopCamera();
+                    stopNfc();
+                  }}
+                >
+                  ⌨️ 輸入卡號
+                </button>
               </div>
             </div>
 
@@ -308,11 +304,11 @@ export function ShopActorView({ nodeId, embedded = false, active = true }: ShopA
                   <div className="camera-error-notice">
                     <p>{cameraError}</p>
                     <button type="button" onClick={startCamera} className="actor-btn actor-btn-sm">
-                      Retry Camera
+                      重試
                     </button>
                   </div>
                 ) : (
-                  cameraActive && (
+                  cameraActive ? (
                     <div className="video-container">
                       <video ref={videoRef} playsInline muted autoPlay className="scanner-video" />
                       <div className="viewfinder-overlay">
@@ -322,6 +318,12 @@ export function ShopActorView({ nodeId, embedded = false, active = true }: ShopA
                         <p className="reticle-hint">將鏡頭對準冒險者卡 QR Code</p>
                       </div>
                     </div>
+                  ) : (
+                    <div className="nfc-identity-box">
+                      <button type="button" onClick={startCamera} className="actor-btn actor-btn-primary">
+                        📷 開啟相機
+                      </button>
+                    </div>
                   )
                 )}
               </div>
@@ -329,28 +331,11 @@ export function ShopActorView({ nodeId, embedded = false, active = true }: ShopA
 
             {scannerMode === 'manual' && (
               <div className="manual-input-box">
-                <div className="quick-presets-row">
-                  <span className="presets-label">Demo Cards:</span>
-                  {DEMO_CARDS.map((card) => (
-                    <button
-                      key={card.cred}
-                      type="button"
-                      className="preset-btn"
-                      onClick={() => {
-                        setCredentialInput(card.cred);
-                        playScanFeedback();
-                        scanCard(card.cred);
-                      }}
-                    >
-                      {card.name} ({card.cred})
-                    </button>
-                  ))}
-                </div>
                 <div className="credential-input-group">
                   <input
                     type="text"
                     className="actor-input"
-                    placeholder="Enter credential e.g. cred-demo-001"
+                    placeholder="卡號"
                     value={credentialInput}
                     onChange={(e) => setCredentialInput(e.target.value)}
                     disabled={isLoading}
@@ -364,11 +349,13 @@ export function ShopActorView({ nodeId, embedded = false, active = true }: ShopA
                     }}
                     disabled={isLoading}
                   >
-                    {isLoading ? '辨識中...' : '🔍 辨識冒險者'}
+                    {isLoading ? '辨識中⋯' : '辨識'}
                   </button>
                 </div>
               </div>
             )}
+
+            <DemoCardButtons disabled={isLoading} onPick={scanCard} />
           </section>
         )}
 
@@ -380,10 +367,10 @@ export function ShopActorView({ nodeId, embedded = false, active = true }: ShopA
                 <div className="challenger-details">
                   <div className="challenger-name">{player.name}</div>
                   <div className="challenger-meta">
-                    {player.rank.name} · ATK {player.attack} · DEF {player.defense}
+                    {rankLabel(player.rank.name)} · 攻擊 {player.attack} · 防禦 {player.defense}
                   </div>
                   <div className="challenger-economy">
-                    <span>🪙 {player.gold} Gold</span>
+                    <span>🪙 {player.gold} 金幣</span>
                   </div>
                 </div>
               </div>
@@ -406,7 +393,7 @@ export function ShopActorView({ nodeId, embedded = false, active = true }: ShopA
             </section>
 
             <section className="actor-card">
-              <span className="section-title">商品清單 · ITEMS</span>
+              <span className="section-title">商品清單</span>
               <div className="shop-offer-list">
                 {offers.map((offer) => (
                   <button
@@ -421,14 +408,14 @@ export function ShopActorView({ nodeId, embedded = false, active = true }: ShopA
                     <span className="shop-offer-icon">{itemIcon(offer.iconKey, offer.type)}</span>
                     <span className="shop-offer-main">
                       <span className="shop-offer-name">{offer.name}</span>
-                      <span className="shop-offer-stats">{itemStatLabel(offer)}</span>
+                      <span className="shop-offer-stats">{itemStatText(offer)}</span>
                     </span>
                     <span className="shop-offer-side">
                       <span className="shop-offer-price">🪙 {offer.price}</span>
                       {offer.lockedReason && (
                         <span className={`shop-lock-badge lock-${offer.lockedReason.toLowerCase()}`}>
                           {offer.lockedReason === 'RANK_REQUIRED' && offer.requiredRank
-                            ? `需要 ${offer.requiredRank.name}`
+                            ? `需要 ${rankLabel(offer.requiredRank.name)}`
                             : SHOP_LOCK_LABELS[offer.lockedReason]}
                         </span>
                       )}
@@ -440,12 +427,12 @@ export function ShopActorView({ nodeId, embedded = false, active = true }: ShopA
 
             {selected && (
               <section ref={confirmRef} className="actor-card shop-confirm-card">
-                <span className="section-title">確認購買 · CONFIRM</span>
+                <span className="section-title">確認購買</span>
                 <div className="shop-confirm-item">
                   <span className="shop-offer-icon">{itemIcon(selected.iconKey, selected.type)}</span>
                   <div>
                     <div className="shop-offer-name">{selected.name}</div>
-                    <div className="shop-offer-stats">{itemStatLabel(selected)}</div>
+                    <div className="shop-offer-stats">{itemStatText(selected)}</div>
                   </div>
                 </div>
                 <div className="shop-confirm-math">
@@ -453,7 +440,7 @@ export function ShopActorView({ nodeId, embedded = false, active = true }: ShopA
                   <span>−</span>
                   <span>{selected.price}</span>
                   <span>=</span>
-                  <strong>{player.gold - selected.price} Gold</strong>
+                  <strong>{player.gold - selected.price} 金幣</strong>
                 </div>
                 <label className="shop-equip-toggle">
                   <input type="checkbox" checked={equipNow} onChange={(e) => setEquipNow(e.target.checked)} />
@@ -477,7 +464,7 @@ export function ShopActorView({ nodeId, embedded = false, active = true }: ShopA
                     onClick={confirmPurchase}
                     disabled={isLoading}
                   >
-                    {isLoading ? '交易中...' : '💰 確認購買'}
+                    {isLoading ? '交易中⋯' : '💰 確認購買'}
                   </button>
                 </div>
               </section>

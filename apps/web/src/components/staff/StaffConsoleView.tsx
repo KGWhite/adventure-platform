@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useAuth } from '../../context/AuthContext.js';
 import { STATIONS, type StageState, type StationNodeId } from '../../types/stage.js';
 import { apiFetch } from '../../utils/apiFetch.js';
+import { stationErrorMessage } from '../../utils/stationError.js';
 import { BossActorView } from '../actor/BossActorView.js';
 import { ShopActorView } from '../actor/ShopActorView.js';
 import { GuildCounter } from '../guild/GuildCounter.js';
@@ -66,7 +67,7 @@ export function StaffConsoleView() {
         body: JSON.stringify({ nodeId }),
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.message || `切換崗位失敗 (${res.status})`);
+      if (!res.ok) throw new Error(stationErrorMessage(data, `切換崗位失敗 (${res.status})`));
       show((data as StageState).nodeId);
     } catch (err: any) {
       setError(err.message || '切換崗位失敗，請再試一次。');

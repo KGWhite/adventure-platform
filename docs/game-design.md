@@ -122,7 +122,7 @@ Player (AdventurerProfile)
 
 ### 2.6 開發與測試輔助：手動輸入模式 (Manual Credential Input)
 即使第一階段以 QR Code 為主，系統在前端與測試環境中仍**強制保留手動輸入模式（ManualScanner）**：
-- 開發者可於介面中直接輸入測試 Token 或自下拉選單快速代入冒險者。
+- 公會、商店、練功與 Boss 崗位可直接輸入卡號，也是卡片讀不到時的備援；測試卡按鈕僅在開發與示範環境顯示。
 - 確保在無相機設備、本機無 HTTPS 鏡頭權限、或自動化測試流程中，核心遊戲開發與驗證工作完全不受阻礙。
 
 ### 2.7 NFC 平滑遷移路徑 (NFC Migration Path)

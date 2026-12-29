@@ -31,8 +31,8 @@ import type {
 
 const DEMO_QUEST: QuestData = {
   id: 'quest-defeat-black-knight',
-  name: '討伐黑騎士 (Defeat the Black Knight)',
-  title: '討伐黑騎士 (Defeat the Black Knight)',
+  name: '討伐黑騎士',
+  title: '討伐黑騎士',
   description: '前往 Boss 之間，擊敗作惡多端的黑騎士，證明冒險者的實力。',
   objectiveType: 'defeat_boss',
   targetId: 'boss-01',
@@ -225,7 +225,7 @@ export class QuestsService {
     // 2. Validate quest
     const quest = await this.findById(dto.questId);
     if (!quest.enabled) {
-      throw new BadRequestException(`Quest "${dto.questId}" is not enabled`);
+      throw new BadRequestException('這項委託目前沒有開放。');
     }
 
     if (quest.requiredRank) {
@@ -264,7 +264,7 @@ export class QuestsService {
         const existingActive = await this.findActivePlayerQuest(newPq.playerId, tx);
         if (existingActive) {
           throw new BadRequestException(
-            `Adventurer already has an active quest "${existingActive.quest?.title || existingActive.questId}" (Status: ${existingActive.status})`,
+            `冒險者還有進行中的委託「${existingActive.quest?.title || existingActive.questId}」，請先完成或放棄。`,
           );
         }
         if (quest.perPersonLimit !== null) {
@@ -480,8 +480,8 @@ export class QuestsService {
         if (!closed) {
           throw new BadRequestException(
             current.status === 'ABANDONED'
-              ? 'Quest has been abandoned'
-              : 'Quest objective has not been achieved yet',
+              ? '這項委託已經放棄了。'
+              : '委託還沒達成，不能領取報酬。',
           );
         }
 

@@ -6,7 +6,11 @@ export async function apiFetch(input: string, init: RequestInit = {}): Promise<R
   const token = localStorage.getItem('token');
   if (token) headers.set('Authorization', `Bearer ${token}`);
 
-  const res = await fetch(input, { ...init, headers });
+  const res = await fetch(input, { ...init, headers }).catch((error: unknown) => {
+    // No answer at all; browsers describe it in English
+    if (error instanceof TypeError) throw new TypeError('網路不穩，請再試一次。');
+    throw error;
+  });
   if (res.status === 401) {
     localStorage.removeItem('token');
     window.location.assign(`/login?next=${encodeURIComponent(window.location.pathname)}`);

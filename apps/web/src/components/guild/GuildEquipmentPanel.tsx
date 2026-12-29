@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import type { EquipmentSlot, Inventory, PlayerItem } from '../../types/shop.js';
 import { apiFetch } from '../../utils/apiFetch.js';
-import { SLOT_LABELS, itemIcon, itemStatLabel } from '../../utils/itemIcons.js';
+import { SLOT_LABELS, itemIcon, itemStatText } from '../../utils/itemIcons.js';
+import { stationErrorMessage } from '../../utils/stationError.js';
 
 interface GuildEquipmentPanelProps {
   inventory: Inventory | null;
@@ -23,7 +24,7 @@ export function GuildEquipmentPanel({ inventory, onChange, onError }: GuildEquip
     try {
       const res = await apiFetch(url, init);
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.message || `裝備操作失敗 (${res.status})`);
+      if (!res.ok) throw new Error(stationErrorMessage(data, `裝備操作失敗 (${res.status})`));
       onChange(data as Inventory);
     } catch (err: any) {
       onError(err.message || '裝備操作失敗。');
@@ -51,7 +52,7 @@ export function GuildEquipmentPanel({ inventory, onChange, onError }: GuildEquip
       <div className="equipment-header">
         <span className="card-section-title">🎒 裝備與背包</span>
         <span className="equipment-stats">
-          ATK {inventory.attack} · DEF {inventory.defense}
+          攻擊 {inventory.attack} · 防禦 {inventory.defense}
         </span>
       </div>
 
@@ -65,7 +66,7 @@ export function GuildEquipmentPanel({ inventory, onChange, onError }: GuildEquip
                 <>
                   <span className="equipment-item-icon">{itemIcon(entry.item.iconKey, slot)}</span>
                   <span className="equipment-item-name">{entry.item.name}</span>
-                  <span className="equipment-item-stats">{itemStatLabel(entry.item)}</span>
+                  <span className="equipment-item-stats">{itemStatText(entry.item)}</span>
                   <button
                     type="button"
                     className="action-btn outline-btn equipment-btn"
@@ -94,7 +95,7 @@ export function GuildEquipmentPanel({ inventory, onChange, onError }: GuildEquip
               <span className="equipment-item-icon">{itemIcon(entry.item.iconKey, entry.item.type)}</span>
               <span className="equipment-backpack-main">
                 <span className="equipment-item-name">{entry.item.name}</span>
-                <span className="equipment-item-stats">{itemStatLabel(entry.item)}</span>
+                <span className="equipment-item-stats">{itemStatText(entry.item)}</span>
               </span>
               <button
                 type="button"
