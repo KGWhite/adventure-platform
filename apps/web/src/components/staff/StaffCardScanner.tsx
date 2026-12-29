@@ -1,6 +1,8 @@
-import { useEffect } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { useNfcScanner } from '../../hooks/useNfcScanner.js';
 import { useQrScanner } from '../../hooks/useQrScanner.js';
+import { CARD_NUMBER_INPUT } from '../../utils/cardNumberInput.js';
+import { playScanFeedback } from '../../utils/scanFeedback.js';
 import { identityCardProblem, parseScanPayload } from '../../utils/scanPayload.js';
 import { DemoCardButtons } from './DemoCardButtons.js';
 
@@ -15,7 +17,7 @@ interface StaffCardScannerProps {
   onProblem: (message: string) => void;
 }
 
-/** Adventurer card reader for staff stations: camera or NFC. */
+/** Adventurer card reader for staff stations: camera, NFC or a typed card number. */
 export function StaffCardScanner({
   title,
   active,
@@ -24,6 +26,9 @@ export function StaffCardScanner({
   onScan,
   onProblem,
 }: StaffCardScannerProps) {
+  const [typing, setTyping] = useState(false);
+  const [cardNumber, setCardNumber] = useState('');
+
   const handlePayload = (raw: string) => {
     const payload = parseScanPayload(raw);
     const problem = identityCardProblem(payload);
@@ -32,6 +37,16 @@ export function StaffCardScanner({
       return;
     }
     onScan(payload.value);
+  };
+
+  const submitCardNumber = (event: FormEvent) => {
+    event.preventDefault();
+    if (!cardNumber.trim()) {
+      onProblem('請輸入卡號。');
+      return;
+    }
+    playScanFeedback();
+    handlePayload(cardNumber);
   };
 
   const { videoRef, cameraActive, cameraError, startCamera, stopCamera } = useQrScanner(handlePayload, {
@@ -69,6 +84,28 @@ export function StaffCardScanner({
       {cameraActive && <video ref={videoRef} playsInline muted autoPlay className="staff-camera" />}
       {cameraError && <div className="staff-alert">{cameraError}</div>}
       {nfcError && <div className="staff-alert">{nfcError}</div>}
+      <button
+        type="button"
+        className="staff-link staff-type-card"
+        aria-expanded={typing}
+        onClick={() => setTyping(!typing)}
+      >
+        ⌨️ 輸入卡號
+      </button>
+      {typing && (
+        <form className="staff-card-number" onSubmit={submitCardNumber}>
+          <input
+            {...CARD_NUMBER_INPUT}
+            autoFocus
+            value={cardNumber}
+            onChange={(e) => setCardNumber(e.target.value)}
+            onFocus={(e) => e.target.select()}
+          />
+          <button type="submit" className="staff-btn" disabled={isLoading}>
+            {isLoading ? '辨識中⋯' : '辨識'}
+          </button>
+        </form>
+      )}
       <DemoCardButtons disabled={isLoading} onPick={onScan} />
       {error && <div className="staff-alert">{error}</div>}
     </section>

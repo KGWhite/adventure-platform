@@ -14,6 +14,7 @@ import { apiFetch } from '../../utils/apiFetch.js';
 import { SHOP_LOCK_LABELS, relockOffers } from '../../utils/shopOffers.js';
 import { rankLabel } from '../../utils/rankLabel.js';
 import { newRequestId } from '../../utils/requestId.js';
+import { CARD_NUMBER_INPUT } from '../../utils/cardNumberInput.js';
 import { playScanFeedback } from '../../utils/scanFeedback.js';
 import { identityCardProblem, parseScanPayload } from '../../utils/scanPayload.js';
 import { stationErrorMessage } from '../../utils/stationError.js';
@@ -333,9 +334,8 @@ export function ShopActorView({ nodeId, embedded = false, active = true }: ShopA
               <div className="manual-input-box">
                 <div className="credential-input-group">
                   <input
-                    type="text"
+                    {...CARD_NUMBER_INPUT}
                     className="actor-input"
-                    placeholder="卡號"
                     value={credentialInput}
                     onChange={(e) => setCredentialInput(e.target.value)}
                     disabled={isLoading}

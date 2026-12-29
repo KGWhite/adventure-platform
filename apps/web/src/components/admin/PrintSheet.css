@@ -58,3 +58,11 @@
   line-height: 1.25;
   overflow-wrap: anywhere;
 }
+
+/* Monospaced so that 0 and O, or 1, l and I, can be told apart */
+.print-card-number {
+  margin-top: 2mm;
+  font-family: ui-monospace, Menlo, Consolas, 'Roboto Mono', monospace;
+  font-size: 9pt;
+  overflow-wrap: anywhere;
+}
