@@ -5,6 +5,7 @@ import type {
   Maze,
   MazeArrival,
   OpenedMazeChest,
+  SurpriseAnswer,
 } from '../../types/maze.js';
 import { BLESSING_TEXT, MAZE_EVENTS } from '../../utils/mazeEvents.js';
 import { mazeRequest } from '../../utils/mazeRequest.js';
@@ -109,14 +110,18 @@ export function StaffMazeView() {
       finishPlace(opened.mazeCompleted);
     });
 
-  const answerSurprise = (answer: { box?: number; skip?: boolean }) =>
+  const answerSurprise = (answer: SurpriseAnswer) =>
     run(async () => {
       const { surprise, mazeCompleted } = await mazeRequest<AnsweredSurprise>(
         `/visits/${arrival!.visitId}/surprise`,
         answer,
       );
+      if (!surprise.result) {
+        setArrival((current) => current && { ...current, surprise });
+        return;
+      }
       setIsAnswered(true);
-      finishPlace(mazeCompleted, { surprise, blessed: arrival!.blessed || surprise.result!.blessed });
+      finishPlace(mazeCompleted, { surprise, blessed: arrival!.blessed || surprise.result.blessed });
     });
 
   const changeTask = () =>
@@ -205,9 +210,11 @@ export function StaffMazeView() {
               {surprise && (status === 'ready' || isAnswered) && (
                 <SurprisePanel
                   drawn={surprise}
+                  active
                   isLoading={isLoading}
                   onAnswer={answerSurprise}
                   onChangeTask={changeTask}
+                  onProblem={setError}
                 />
               )}
               {status === 'ready' && boss && <p>⚔️ {boss.name}擋住了去路！</p>}

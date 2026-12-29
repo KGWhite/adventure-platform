@@ -31,12 +31,17 @@
   transform: translateX(-50%);
 }
 
-.pixel-screen .maze-boxes {
+.pixel-screen .maze-choices {
   width: 100%;
   max-width: calc(174 * var(--px));
 }
 
-.maze-box-names {
+.pixel-screen .maze-answer {
+  width: 100%;
+  max-width: calc(96 * var(--px));
+}
+
+.maze-choice-names {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   width: 100%;

@@ -519,21 +519,44 @@
   line-height: 1.3;
 }
 
-.staff-surprise-boxes {
+.staff-surprise-choices {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 0.5rem;
 }
 
-.staff-surprise-boxes .staff-btn {
+.staff-surprise-choices .staff-btn {
   display: grid;
   justify-items: center;
   gap: 0.25rem;
   padding: 0.75rem 0;
 }
 
-.staff-surprise-boxes .staff-btn span {
+.staff-surprise-choices .staff-btn span {
   font-size: 2rem;
+}
+
+.staff-surprise-choices .staff-btn:disabled {
+  opacity: 0.4;
+}
+
+.staff-maze-arrival .staff-surprise .staff-status-meta {
+  margin-bottom: 0.75rem;
+}
+
+.staff-maze-arrival .staff-surprise-again {
+  margin: 0 0 0.75rem;
+  color: #fbbf24;
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
+.staff-surprise .staff-panel {
+  margin-top: 1rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
 }
 
 .staff-surprise-more {

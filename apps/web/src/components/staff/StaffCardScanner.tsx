@@ -3,23 +3,26 @@ import { useNfcScanner } from '../../hooks/useNfcScanner.js';
 import { useQrScanner } from '../../hooks/useQrScanner.js';
 import { CARD_NUMBER_INPUT } from '../../utils/cardNumberInput.js';
 import { playScanFeedback } from '../../utils/scanFeedback.js';
-import { identityCardProblem, parseScanPayload } from '../../utils/scanPayload.js';
+import { actionCardProblem, identityCardProblem, parseScanPayload } from '../../utils/scanPayload.js';
 import { DemoCardButtons } from './DemoCardButtons.js';
 
 interface StaffCardScannerProps {
   title: string;
+  // Reads action cards instead; without typing or demo cards, as games have buttons
+  actionCards?: boolean;
   // False while another /staff station is shown: camera and NFC are released
   active: boolean;
   isLoading: boolean;
   error: string | null;
   onScan: (credentialValue: string) => void;
-  // The scanned code is not an adventurer card
+  // The scanned code is the wrong kind of card
   onProblem: (message: string) => void;
 }
 
-/** Adventurer card reader for staff stations: camera, NFC or a typed card number. */
+/** Card reader for staff stations: camera, NFC or a typed card number. */
 export function StaffCardScanner({
   title,
+  actionCards = false,
   active,
   isLoading,
   error,
@@ -31,7 +34,7 @@ export function StaffCardScanner({
 
   const handlePayload = (raw: string) => {
     const payload = parseScanPayload(raw);
-    const problem = identityCardProblem(payload);
+    const problem = actionCards ? actionCardProblem(payload) : identityCardProblem(payload);
     if (problem) {
       onProblem(problem);
       return;
@@ -84,29 +87,33 @@ export function StaffCardScanner({
       {cameraActive && <video ref={videoRef} playsInline muted autoPlay className="staff-camera" />}
       {cameraError && <div className="staff-alert">{cameraError}</div>}
       {nfcError && <div className="staff-alert">{nfcError}</div>}
-      <button
-        type="button"
-        className="staff-link staff-type-card"
-        aria-expanded={typing}
-        onClick={() => setTyping(!typing)}
-      >
-        ⌨️ 輸入卡號
-      </button>
-      {typing && (
-        <form className="staff-card-number" onSubmit={submitCardNumber}>
-          <input
-            {...CARD_NUMBER_INPUT}
-            autoFocus
-            value={cardNumber}
-            onChange={(e) => setCardNumber(e.target.value)}
-            onFocus={(e) => e.target.select()}
-          />
-          <button type="submit" className="staff-btn" disabled={isLoading}>
-            {isLoading ? '辨識中⋯' : '辨識'}
+      {!actionCards && (
+        <>
+          <button
+            type="button"
+            className="staff-link staff-type-card"
+            aria-expanded={typing}
+            onClick={() => setTyping(!typing)}
+          >
+            ⌨️ 輸入卡號
           </button>
-        </form>
+          {typing && (
+            <form className="staff-card-number" onSubmit={submitCardNumber}>
+              <input
+                {...CARD_NUMBER_INPUT}
+                autoFocus
+                value={cardNumber}
+                onChange={(e) => setCardNumber(e.target.value)}
+                onFocus={(e) => e.target.select()}
+              />
+              <button type="submit" className="staff-btn" disabled={isLoading}>
+                {isLoading ? '辨識中⋯' : '辨識'}
+              </button>
+            </form>
+          )}
+          <DemoCardButtons disabled={isLoading} onPick={onScan} />
+        </>
       )}
-      <DemoCardButtons disabled={isLoading} onPick={onScan} />
       {error && <div className="staff-alert">{error}</div>}
     </section>
   );

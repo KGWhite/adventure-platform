@@ -267,8 +267,8 @@ To support the physical RPG gameplay where real-world spaces represent the game 
 - **Completed**: Chests with secret skills, gear or gold (boss victories and quest rewards, chances at `/admin/rewards`)
 - **Completed**: Mazes with on-site places (`/staff/maze`, `/admin/mazes`)
 - **Completed**: Mazes walked on the big screen (`maze-01` station and display)
-- **Completed**: Surprises in mazes (three boxes, hero actions, blessings)
-- **Next Candidates**: More maze surprises (rock paper scissors, element riddles), real-device tests and the production domain
+- **Completed**: Surprises in mazes (three boxes, hero actions, rock paper scissors, element riddles, blessings)
+- **Next Candidates**: Real-device tests and the production domain
 
 See [Game Design Document](../game-design.md) for full scenario descriptions and the Phase 1 Boss Battle POC specification.
 See [Domain Model](domain-model.md) for details on entity relationships, authentication, credential abstractions, and rank design.

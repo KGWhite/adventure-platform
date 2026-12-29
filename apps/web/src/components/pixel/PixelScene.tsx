@@ -12,10 +12,12 @@ interface PixelSceneProps {
 export function PixelScene({ width, height, draw, className = '' }: PixelSceneProps) {
   const ref = useRef<HTMLCanvasElement>(null);
 
-  // After every render: setting the size clears the canvas
+  // After every render
   useEffect(() => {
     const g = ref.current?.getContext('2d');
-    if (g) draw(g);
+    if (!g) return;
+    g.clearRect(0, 0, width, height);
+    draw(g);
   });
 
   return (

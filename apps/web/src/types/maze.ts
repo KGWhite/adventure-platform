@@ -1,7 +1,10 @@
 export type MazeEvent = 'STORY' | 'CHEST' | 'SURPRISE' | 'ENEMY' | 'KING';
 
-/** BOXES: pick one of three. ACTION: do something, such as jumping like a slime */
-export type MazeSurprise = 'BOXES' | 'ACTION';
+/**
+ * BOXES: pick one of three. ACTION: do something, such as jumping like a slime.
+ * RPS: rock paper scissors against the slime. RIDDLE: choose the right element
+ */
+export type MazeSurprise = 'BOXES' | 'ACTION' | 'RPS' | 'RIDDLE';
 
 /** ON_SITE: places at the venue, one phone each. SCREEN: a map on the big screen */
 export type MazeMode = 'ON_SITE' | 'SCREEN';
@@ -45,10 +48,21 @@ export interface Maze {
 /** What an adventurer drew at a SURPRISE place. */
 export interface DrawnSurprise {
   surprise: MazeSurprise;
-  /** What to do, for ACTION */
+  /** What to do for ACTION, the question for RIDDLE */
   task: string | null;
-  /** Set once it is over */
-  result: { gold: number; blessed: boolean } | null;
+  /** What the child chose so far, as places in CHOICES */
+  tries: number[];
+  /** Set once it is over; `answer` is the slime's hand or the right element, if played */
+  result: { gold: number; blessed: boolean; answer: number | null } | null;
+}
+
+export interface SurpriseAnswer {
+  choice?: number;
+  /** An element card instead of a choice, for RIDDLE */
+  card?: string;
+  /** How many tries this phone has seen, so a resent answer counts once */
+  turn?: number;
+  skip?: boolean;
 }
 
 export interface AnsweredSurprise {

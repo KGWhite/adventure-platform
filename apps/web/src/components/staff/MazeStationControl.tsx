@@ -1,5 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { AnsweredSurprise, Direction, Maze, MazeWalk, OpenedMazeChest } from '../../types/maze.js';
+import type {
+  AnsweredSurprise,
+  Direction,
+  Maze,
+  MazeWalk,
+  OpenedMazeChest,
+  SurpriseAnswer,
+} from '../../types/maze.js';
 import { BLESSING_TEXT, MAZE_EVENTS } from '../../utils/mazeEvents.js';
 import { mazeRequest } from '../../utils/mazeRequest.js';
 import { rankLabel } from '../../utils/rankLabel.js';
@@ -100,10 +107,13 @@ export function MazeStationControl({ nodeId, active }: { nodeId: string; active:
       await refresh();
     });
 
-  const answerSurprise = (answer: { box?: number; skip?: boolean }) =>
+  const answerSurprise = (answer: SurpriseAnswer) =>
     run(async () => {
-      await mazeRequest<AnsweredSurprise>(`/visits/${walk!.here!.visitId}/surprise`, answer);
-      setIsAnswered(true);
+      const { surprise } = await mazeRequest<AnsweredSurprise>(
+        `/visits/${walk!.here!.visitId}/surprise`,
+        answer,
+      );
+      setIsAnswered(surprise.result !== null);
       await refresh();
     });
 
@@ -246,9 +256,11 @@ export function MazeStationControl({ nodeId, active }: { nodeId: string; active:
           {here.surprise && (here.status === 'ready' || isAnswered) && (
             <SurprisePanel
               drawn={here.surprise}
+              active={active}
               isLoading={isLoading}
               onAnswer={answerSurprise}
               onChangeTask={changeTask}
+              onProblem={setError}
             />
           )}
           {here.status === 'ready' && boss && <p>⚔️ {boss.name}擋住了去路！</p>}

@@ -391,7 +391,7 @@ async function seedDemoMaze() {
             story: '門上畫著一個大大的問號。',
             event: 'SURPRISE',
             gold: 15,
-            surprises: ['BOXES', 'ACTION'],
+            surprises: ['BOXES', 'ACTION', 'RPS', 'RIDDLE'],
             sortOrder: 3,
           },
           {
