@@ -15,6 +15,8 @@ export function PrintSheet({ cards }: { cards: PhysicalCard[] }) {
           <div className="print-card-text">
             <div className="print-card-kind">{KIND_LABEL[card.kind]}</div>
             <div className="print-card-title">{card.title}</div>
+            {/* Typed at a station when the card cannot be read */}
+            {card.kind === 'player' && <div className="print-card-number">{card.value}</div>}
           </div>
         </div>
       ))}

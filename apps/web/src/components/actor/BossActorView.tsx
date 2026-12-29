@@ -18,6 +18,7 @@ import { chestText } from '../../utils/chestText.js';
 import { promotionStep } from '../../utils/promotionStep.js';
 import { rankLabel } from '../../utils/rankLabel.js';
 import { newRequestId } from '../../utils/requestId.js';
+import { CARD_NUMBER_INPUT } from '../../utils/cardNumberInput.js';
 import { playScanFeedback } from '../../utils/scanFeedback.js';
 import {
   actionCardProblem,
@@ -747,9 +748,8 @@ export function BossActorView({
               <div className="manual-input-box">
                 <div className="credential-input-group">
                   <input
-                    type="text"
+                    {...CARD_NUMBER_INPUT}
                     className="actor-input"
-                    placeholder="卡號"
                     value={credentialInput}
                     onChange={(e) => setCredentialInput(e.target.value)}
                     disabled={isLoading}

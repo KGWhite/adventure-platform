@@ -17,6 +17,7 @@ import { apiFetch } from '../../utils/apiFetch.js';
 import { chestText } from '../../utils/chestText.js';
 import { questTarget } from '../../utils/questTarget.js';
 import { rankLabel } from '../../utils/rankLabel.js';
+import { CARD_NUMBER_INPUT } from '../../utils/cardNumberInput.js';
 import { playScanFeedback } from '../../utils/scanFeedback.js';
 import { identityCardProblem, parseScanPayload } from '../../utils/scanPayload.js';
 import { stationErrorMessage } from '../../utils/stationError.js';
@@ -386,10 +387,9 @@ export function GuildCounter({ active = true }: { active?: boolean } = {}) {
               <div className="manual-box">
                 <div className="input-group">
                   <input
-                    type="text"
+                    {...CARD_NUMBER_INPUT}
                     value={credentialInput}
                     onChange={(e) => setCredentialInput(e.target.value)}
-                    placeholder="卡號"
                     className="guild-text-input"
                   />
                   <button
