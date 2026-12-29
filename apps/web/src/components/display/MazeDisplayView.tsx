@@ -2,9 +2,17 @@ import { useEffect, useRef, useState } from 'react';
 import { useGameEvents } from '../../hooks/useGameEvents.js';
 import type { GameEvent, ScreenSnapshotData } from '../../types/battle.js';
 import type { DrawnSurprise, MazeEvent, MazeWalk, MazeWalkData } from '../../types/maze.js';
-import { BLESSING_TEXT, SURPRISES, surpriseGoldText } from '../../utils/mazeEvents.js';
+import {
+  BLESSING_TEXT,
+  CHOICES,
+  SURPRISES,
+  surpriseGoldText,
+  surpriseOutcome,
+  surprisePrompt,
+  tryAgainText,
+} from '../../utils/mazeEvents.js';
 import { rankLabel } from '../../utils/rankLabel.js';
-import { drawChest, drawEnemy, drawHero } from '../pixel/art.js';
+import { drawChest, drawElement, drawEnemy, drawHand, drawHero } from '../pixel/art.js';
 import { drawMaze, mazeSize } from '../pixel/mazeArt.js';
 import { PixelBar } from '../pixel/PixelBar.js';
 import { PixelScene } from '../pixel/PixelScene.js';
@@ -176,31 +184,58 @@ function MazeMapScreen({ walk, connected }: { walk: MazeWalk; connected: boolean
 
 /** The surprise in front of the adventurer, and what it gave once it is over. */
 function SurpriseMoment({ drawn }: { drawn: DrawnSurprise }) {
-  const { surprise, task, result } = drawn;
+  const { surprise, tries, result } = drawn;
   if (result) {
+    const { answer } = result;
     return (
       <div className="pixel-window px-moment maze-done">
+        {answer !== null && (
+          <>
+            <PixelScene
+              width={96}
+              height={40}
+              className="maze-answer"
+              draw={(g) => {
+                if (surprise === 'RIDDLE') {
+                  drawElement(g, answer, 48, 38);
+                  return;
+                }
+                drawEnemy(g, 'slime', 24, 38);
+                drawHand(g, answer, 72, 38);
+              }}
+            />
+            <p className="px-12">{surpriseOutcome(drawn)}</p>
+          </>
+        )}
         <p className="px-18 px-gold">{surpriseGoldText(result)}</p>
         {result.blessed && <p>{BLESSING_TEXT}</p>}
       </div>
     );
   }
+  const tryAgain = tryAgainText(drawn);
   return (
     <div className="pixel-window px-moment maze-done">
       <p className="px-gold">{SURPRISES[surprise]}</p>
-      <p className="px-18">{surprise === 'BOXES' ? '選一個箱子！' : task}</p>
-      {surprise === 'BOXES' && (
+      <p className="px-18">{surprisePrompt(drawn)}</p>
+      {tryAgain && <p className="px-12 px-gold">{tryAgain}</p>}
+      {surprise !== 'ACTION' && (
         <>
           <PixelScene
             width={174}
-            height={34}
-            className="maze-boxes"
-            draw={(g) => [29, 87, 145].forEach((x) => drawChest(g, x, 34, false, 3))}
+            height={38}
+            className="maze-choices"
+            draw={(g) =>
+              [29, 87, 145].forEach((x, choice) => {
+                if (surprise === 'BOXES') drawChest(g, x, 38, false, 3);
+                else if (surprise === 'RPS') drawHand(g, choice, x, 38);
+                else if (!tries.includes(choice)) drawElement(g, choice, x, 38);
+              })
+            }
           />
-          <div className="maze-box-names">
-            <span>左邊</span>
-            <span>中間</span>
-            <span>右邊</span>
+          <div className="maze-choice-names">
+            {CHOICES[surprise].map(({ label }) => (
+              <span key={label}>{label}</span>
+            ))}
           </div>
         </>
       )}

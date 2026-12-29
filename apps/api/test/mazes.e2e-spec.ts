@@ -319,17 +319,17 @@ describe('Mazes (e2e)', () => {
       expect(arrival).toMatchObject({
         status: 'ready',
         blessed: false,
-        surprise: { surprise: 'BOXES', task: null, result: null },
+        surprise: { surprise: 'BOXES', task: null, tries: [], result: null },
       });
       expect((await arrive(places[0])).visitId).toBe(visitId);
 
       await putBlessingIn(visitId, 1);
       await answer(visitId).expect(400);
-      await answer(visitId, { box: 3 }).expect(400);
-      const answers = await Promise.all([answer(visitId, { box: 1 }), answer(visitId, { box: 1 })]);
+      await answer(visitId, { choice: 3 }).expect(400);
+      const answers = await Promise.all([answer(visitId, { choice: 1 }), answer(visitId, { choice: 1 })]);
       for (const { status, body } of answers) {
         expect(status).toBe(200);
-        expect(body.surprise.result).toEqual({ gold: 15, blessed: true });
+        expect(body.surprise.result).toEqual({ gold: 15, blessed: true, answer: null });
       }
       expect((await aria()).gold).toBe(65);
 
@@ -350,12 +350,12 @@ describe('Mazes (e2e)', () => {
       const { places } = await create({ places: [BOXES, ACTION, FOREST] });
       const { visitId } = await arrive(places[0]);
       await putBlessingIn(visitId, 1);
-      const wrong = await answer(visitId, { box: 0 }).expect(200);
-      expect(wrong.body.surprise.result).toEqual({ gold: 15, blessed: false });
+      const wrong = await answer(visitId, { choice: 0 }).expect(200);
+      expect(wrong.body.surprise.result).toEqual({ gold: 15, blessed: false, answer: null });
 
       const action = await arrive(places[1]);
       const skipped = await answer(action.visitId, { skip: true }).expect(200);
-      expect(skipped.body.surprise.result).toEqual({ gold: 15, blessed: false });
+      expect(skipped.body.surprise.result).toEqual({ gold: 15, blessed: false, answer: null });
       expect(await arrive(places[2])).toMatchObject({ blessed: false });
       expect((await aria()).gold).toBe(80);
     });
@@ -376,6 +376,67 @@ describe('Mazes (e2e)', () => {
       });
     });
 
+    it('plays rock paper scissors until someone wins, keeping the hand secret', async () => {
+      const { places } = await create({ places: [{ ...BOXES, surprises: ['RPS'] }, FOREST] });
+      const { visitId, surprise } = await arrive(places[0]);
+      expect(surprise).toEqual({ surprise: 'RPS', task: null, tries: [], result: null });
+
+      await putBlessingIn(visitId, 1);
+      const tie = { choice: 1, turn: 0 };
+      // Sent twice, counted once
+      for (const { status, body } of await Promise.all([answer(visitId, tie), answer(visitId, tie)])) {
+        expect(status).toBe(200);
+        expect(body).toMatchObject({ surprise: { tries: [1], result: null }, mazeCompleted: false });
+      }
+      expect((await arrive(places[0])).surprise.tries).toEqual([1]);
+      expect((await aria()).gold).toBe(50);
+
+      await putBlessingIn(visitId, 1);
+      const won = await answer(visitId, { choice: 2, turn: 1 }).expect(200);
+      expect(won.body.surprise).toMatchObject({
+        tries: [1, 2],
+        result: { gold: 15, blessed: true, answer: 1 },
+      });
+    });
+
+    it('gives two tries at a riddle, by button or element card', async () => {
+      const RIDDLE = { ...BOXES, surprises: ['RIDDLE'] };
+      const { places } = await create({
+        places: [RIDDLE, { ...RIDDLE, name: '橋' }, { ...RIDDLE, name: '塔' }, FOREST],
+      });
+      // The first riddle is about a fire: the answer is water
+      const start = async (place: { id: string }) => {
+        const { visitId } = await arrive(place);
+        await prisma.mazeVisit.update({ where: { id: visitId }, data: { draw: 0 } });
+        return visitId;
+      };
+      const wrong = { choice: 0 };
+
+      const first = await start(places[0]);
+      await answer(first, { card: 'card-strike-001' }).expect(409);
+      await answer(first, { card: 'nope' }).expect(404);
+      expect((await answer(first, wrong).expect(200)).body.surprise).toMatchObject({
+        task: expect.any(String),
+        tries: [0],
+        result: null,
+      });
+      const right = await answer(first, { card: 'card-water-001', turn: 1 }).expect(200);
+      expect(right.body.surprise.result).toEqual({ gold: 15, blessed: true, answer: 1 });
+
+      const second = await start(places[1]);
+      await answer(second, wrong).expect(200);
+      const lost = await answer(second, { choice: 2, turn: 1 }).expect(200);
+      expect(lost.body.surprise.result).toEqual({ gold: 15, blessed: false, answer: 1 });
+
+      const third = await start(places[2]);
+      await answer(third, wrong).expect(200);
+      const skipped = await answer(third, { skip: true }).expect(200);
+      expect(skipped.body.surprise).toMatchObject({
+        tries: [],
+        result: { gold: 15, blessed: false, answer: null },
+      });
+    });
+
     it('pays nothing on a later run of the day', async () => {
       const { places } = await create({ places: [ACTION] });
       await answer((await arrive(places[0])).visitId).expect(200);
@@ -383,6 +444,7 @@ describe('Mazes (e2e)', () => {
       expect((await answer(again.visitId).expect(200)).body.surprise.result).toEqual({
         gold: 0,
         blessed: true,
+        answer: null,
       });
       expect((await aria()).gold).toBe(65);
     });
@@ -554,7 +616,7 @@ describe('Mazes (e2e)', () => {
       expect(await walk()).toMatchObject({
         gold: 15,
         blessed: true,
-        here: { status: 'done', surprise: { result: { gold: 15, blessed: true } } },
+        here: { status: 'done', surprise: { result: { gold: 15, blessed: true, answer: null } } },
       });
       await walkTo('K');
       expect((await fight(maze.places[1]).expect(201)).body).toMatchObject({

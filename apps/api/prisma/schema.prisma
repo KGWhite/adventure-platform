@@ -78,6 +78,10 @@ enum MazeSurprise {
   BOXES
   /// Do something, such as jumping like a slime
   ACTION
+  /// Rock paper scissors against the slime
+  RPS
+  /// Choose the element that solves a problem
+  RIDDLE
 }
 
 enum ItemType {
@@ -682,8 +686,11 @@ model MazeVisit {
   gold      Int       @default(0)
   /// Drawn on arrival at a SURPRISE place, then kept
   surprise  MazeSurprise?
-  /// BOXES: the box with the blessing. ACTION: which of ACTION_TASKS
+  /// BOXES: the box with the blessing. ACTION: which of ACTION_TASKS.
+  /// RPS: the slime's hand. RIDDLE: which of RIDDLES
   draw      Int?
+  /// What the child chose so far, in order; empty after a skip
+  tries     Int[]     @default([])
   /// Whether the surprise gave a blessing
   blessed   Boolean   @default(false)
   run       MazeRun   @relation(fields: [runId], references: [id], onDelete: Cascade)

@@ -20,7 +20,7 @@ import {
 } from 'class-validator';
 import { MAX_PAYOUT } from '../bosses/bosses.types.js';
 import { DIRECTIONS, type Direction, MAZE_MAPS, type MazeMap } from './maze-maps.js';
-import { BOX_COUNT } from './surprises.js';
+import { CHOICE_COUNT } from './surprises.js';
 
 const MAX_PLACES = 30;
 
@@ -130,12 +130,23 @@ export class MoveDto {
 }
 
 export class AnswerSurpriseDto {
-  /** The box picked; not for other surprises */
+  /** The box, hand or element chosen; not for ACTION */
   @IsOptional()
   @IsInt()
   @Min(0)
-  @Max(BOX_COUNT - 1)
-  box?: number;
+  @Max(CHOICE_COUNT - 1)
+  choice?: number;
+
+  /** An element card instead of `choice`, for RIDDLE */
+  @IsOptional()
+  @IsString()
+  card?: string;
+
+  /** How many tries the phone has seen, so a resent answer counts once */
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  turn?: number;
 
   /** Not played, for a long queue or a child who does not want to: gold, no blessing */
   @IsOptional()
@@ -172,13 +183,15 @@ export interface MazeView {
  */
 export type ArrivalStatus = 'ready' | 'done' | 'locked' | 'completed';
 
-/** What was drawn at a SURPRISE place. The right box stays out: anyone can open a screen. */
+/** What was drawn at a SURPRISE place. The right choice stays out: anyone can open a screen. */
 export interface SurpriseView {
   surprise: MazeSurprise;
-  /** What to do, for ACTION */
+  /** What to do for ACTION, the question for RIDDLE */
   task: string | null;
-  /** Set once it is over */
-  result: { gold: number; blessed: boolean } | null;
+  /** What the child chose so far */
+  tries: number[];
+  /** Set once it is over; `answer` is the slime's hand or the right element, if played */
+  result: { gold: number; blessed: boolean; answer: number | null } | null;
 }
 
 export interface AnsweredSurprise {

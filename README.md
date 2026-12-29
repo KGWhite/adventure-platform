@@ -142,12 +142,11 @@ Adventure Platform (`adventure-platform`) 是一個**實體 RPG 遊戲平台／�
   - **探索**：沒走過的地方是暗的，只看得到王的房間在哪裡。碰到寶箱會切到開箱畫面，碰到敵人切到戰鬥畫面，結束後回到地圖原本的位置；打贏王就通關，並顯示本次收穫。
   - **HP**：預設會帶到下一場戰鬥，打輸才補滿（可關閉）。
   - **進度**：每一步都會儲存，斷線、重新整理或換人玩之後，當天刷卡就從原地繼續。同一時間一位冒險者、一台大螢幕。
-- **已完成：迷宮奇遇（第一批）**：
-  - **「？」地點**：迷宮的地點事件可以選「奇遇」，每一趟從管理員勾選的內容抽一個，約 30 秒，抽到後不會變。目前有「三個箱子」（三選一）與「勇者動作」（照題目做動作，可換一題）。
+- **已完成：迷宮奇遇**：
+  - **「？」地點**：迷宮的地點事件可以選「奇遇」，每一趟從管理員勾選的內容抽一個，約 30 秒，抽到後不會變。目前有「三個箱子」（三選一）、「勇者動作」（照題目做動作，可換一題）、「史萊姆猜拳」（平手再猜一次）與「元素謎題」（按圖示或刷元素卡，可以答兩次）。
   - **獎勵**：每個人拿到的金幣都一樣（建議 15），玩得好另外得到勇者祝福：這一趟的下一場戰鬥，敵人一開始少 20 HP。工作人員可以跳過，金幣照給。
   - **兩種走法都能玩**：現場據點顯示在工作人員手機上，螢幕走位顯示在大螢幕的地圖上。
 - **下一步候選**：
-  - 迷宮奇遇第二批：史萊姆猜拳與元素謎題。
   - 實機測試與正式網域設定。
 
 ---
@@ -372,7 +371,7 @@ Phase 4 完成了核心遊戲領域模型的資料庫與領域骨架。其後的
 | **`PromotionRequest`** | `id`, `adventurerId`, `fromRankId`, `toRankId`, `status`, `requestedBy`, `reviewedBy`, `reviewedAt`, `reviewNote`, `celebratedAt`, `examWaiverReason` | **嚴格禁止自動升階**：功績累積達標僅代表「具備晉升資格」，必須經由申請並由公會管理員審查核准後方能升階。 |
 | **`Item` / `Shop` / `ShopItem`** | `Item`: `id`, `name`, `type` (`WEAPON` / `ARMOR`), `attack`, `defense`, `iconKey`；`ShopItem`: `shopId`, `itemId`, `price`, `requiredRankId`, `sortOrder` | 物品定義與商店上架分離：同一物品可在不同商店以不同價格與階級限制販售。目前僅有裝備類物品，無消耗品。 |
 | **`Chest`** | `adventurerId`, `sourceType`, `sourceId`, `skillId`, `itemId`, `gold`, `openedAt`, `openedById` | 打開時才決定內容；`sourceType` 加 `sourceId` 唯一，同一次勝利或委託只給一個寶箱。學會的秘技就是開出秘技的寶箱紀錄。 |
-| **`Maze` / `MazePlace` / `MazeRun` / `MazeVisit`** | `Maze`: `enabled`, `kingLast`, `rewardsPerDay`, `mode` (`ON_SITE` / `SCREEN`), `mapId`, `keepHp`；`MazePlace`: `event` (`STORY` / `CHEST` / `SURPRISE` / `ENEMY` / `KING`), `gold`, `surprises`, `bossId`；`MazeRun`: `paid`, `completedAt`, `hp`, `mapId`, `position`, `trail`, `shownAt`, `blessed`；`MazeVisit`: `doneAt`, `gold`, `surprise`, `draw`, `blessed` | 迷宮定義與每個人的進度分開。每人每天從新的一趟開始，開始時就決定這趟有沒有獎勵；每趟的每個地點只有一筆抵達紀錄，所以不會重複給獎。 |
+| **`Maze` / `MazePlace` / `MazeRun` / `MazeVisit`** | `Maze`: `enabled`, `kingLast`, `rewardsPerDay`, `mode` (`ON_SITE` / `SCREEN`), `mapId`, `keepHp`；`MazePlace`: `event` (`STORY` / `CHEST` / `SURPRISE` / `ENEMY` / `KING`), `gold`, `surprises`, `bossId`；`MazeRun`: `paid`, `completedAt`, `hp`, `mapId`, `position`, `trail`, `shownAt`, `blessed`；`MazeVisit`: `doneAt`, `gold`, `surprise`, `draw`, `tries`, `blessed` | 迷宮定義與每個人的進度分開。每人每天從新的一趟開始，開始時就決定這趟有沒有獎勵；每趟的每個地點只有一筆抵達紀錄，所以不會重複給獎。 |
 | **`PlayerItem` / `Purchase`** | `PlayerItem`: `playerId`, `itemId`, `equipped`；`Purchase`: `price`, `goldBefore`, `goldAfter`, `requestId` | 背包與裝備狀態合一（每種裝備最多持有一件，每個欄位最多一件 `equipped`）。`Purchase` 為金幣消費稽核紀錄，`requestId` 唯一以保證重送不重複扣款。 |
 | **`ActionCard`** | `id`, `value`, `type` (`STRIKE` / `FIRE` / `WATER` / `WIND`), `label`, `enabled` | 場地共用的實體行動卡（回答「我要做什麼」），與身分用的 `Credential`（回答「我是誰」）分開。技能組合規則以程式常數定義，不建資料表。 |
 | **`Reward`** | `id`, `name`, `description`, `type`, `config`, `enabled` | **可擴充獎勵骨架**：保留未來擴充各類型獎勵（`virtual_item`, `physical_reward`, `animation`, `device_action`, `custom`）之進入點。**本階段僅保留架構擴充點，未實作獎勵派發或動畫播放邏輯**。 |

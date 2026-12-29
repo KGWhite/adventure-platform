@@ -134,6 +134,96 @@ const QUESTION = [
   'wbbbbbbbbbbw',
   'wwwwwwwwwwww',
 ];
+// Scissors, rock, paper
+const HANDS = [
+  [
+    '..ww....ww..',
+    '..ss....ss..',
+    '..sss..sss..',
+    '...ss..ss...',
+    '...ssssss...',
+    '..ssssssss..',
+    '..sskkksss..',
+    '..ssssssss..',
+    '...sskkss...',
+    '...ssssss...',
+    '...bbbbbb...',
+    '...bbbbbb...',
+  ],
+  [
+    '............',
+    '............',
+    '..ss.ss.ss..',
+    '.sskssksssk.',
+    '.sskssksssk.',
+    '.sskssksssk.',
+    '.ssssssssss.',
+    '.sskkkkksss.',
+    '.ssssssssss.',
+    '..ssssssss..',
+    '...bbbbbb...',
+    '...bbbbbb...',
+  ],
+  [
+    '....ss.ss...',
+    '.ss.ss.ss.s.',
+    '.ss.ss.ss.s.',
+    '.ss.ss.ss.s.',
+    '.ss.ss.ss.s.',
+    '.ssssssssss.',
+    '.ssssssssss.',
+    '.ssssssssss.',
+    '..ssssssss..',
+    '...ssssss...',
+    '...bbbbbb...',
+    '...bbbbbb...',
+  ],
+];
+// Fire, water, wind
+const ELEMENTS = [
+  [
+    '.....r......',
+    '.....rr.....',
+    '....rrr..r..',
+    '..r.rrrr.r..',
+    '..rrrorrrr..',
+    '.rrrooorrrr.',
+    '.rroooooorr.',
+    '.rrooyyoorr.',
+    '.rrooyyyoor.',
+    '.rroyyyyoor.',
+    '..rroyyoor..',
+    '...rrrrrr...',
+  ],
+  [
+    '.....u......',
+    '.....uu.....',
+    '....uuu.....',
+    '....uuuu....',
+    '...uuuuuu...',
+    '..uuuuuuuu..',
+    '..uwuuuuuu..',
+    '.uuwuuuuuuu.',
+    '.uuwwuuuuuu.',
+    '.uuuwwuuuuu.',
+    '..uuuuuuuu..',
+    '....uuuu....',
+  ],
+  [
+    '.wwwwwwwwww.',
+    'wvvvvvvvvvvw',
+    '.wwwwwwwwww.',
+    '..vvvvvvvv..',
+    '..wwwwwwww..',
+    '....vvvvvv..',
+    '...wwwwww...',
+    '...vvvvv....',
+    '....wwww....',
+    '.....vvv....',
+    '.....ww.....',
+    '......v.....',
+  ],
+];
 export const HERO_SCALE = 3;
 export const HERO_HEIGHT = HERO.length * HERO_SCALE;
 
@@ -210,6 +300,18 @@ export function drawQuestion(g: Draw, centerX: number, y: number, used: boolean,
     ? { w: '#6b7288', b: '#8c93a8', y: '#a5abbb' }
     : { w: '#ffffff', b: '#1d2b73', y: '#ffd23e' };
   drawFigure(g, QUESTION, colors, centerX, y, scale);
+}
+
+/** A hand by its number in CHOICES.RPS, standing on y. */
+export function drawHand(g: Draw, hand: number, centerX: number, y: number, scale = HERO_SCALE) {
+  const colors = { s: '#ffd2a1', w: '#ffe6c9', k: '#c98f5c', b: '#d8392b' };
+  drawFigure(g, HANDS[hand], colors, centerX, y, scale);
+}
+
+/** An element by its number in CHOICES.RIDDLE, standing on y. */
+export function drawElement(g: Draw, element: number, centerX: number, y: number, scale = HERO_SCALE) {
+  const colors = { r: '#d8392b', o: '#ff8a2e', y: '#ffd23e', u: '#3fa0e8', w: '#dff3ff', v: '#8fd6c0' };
+  drawFigure(g, ELEMENTS[element], colors, centerX, y, scale);
 }
 
 /** A crown standing on y. */

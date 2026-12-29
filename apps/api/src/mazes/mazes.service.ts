@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import type { MazeEvent, MazeMode, MazeVisit, Prisma } from '@prisma/client';
+import { ActionCardsService } from '../action-cards/action-cards.service.js';
 import { CredentialsService } from '../credentials/credentials.service.js';
 import { EventsService } from '../events/events.service.js';
 import { GoldService } from '../gold/gold.service.js';
@@ -9,7 +10,15 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { levelForMerit } from '../progression/levels.js';
 import { startOfTaiwanDay } from '../training/training.service.js';
 import { cellOf, countSpots, findMap, type MazeMap, walk } from './maze-maps.js';
-import { ACTION_TASKS, drawSurprise, nextTask } from './surprises.js';
+import {
+  ACTION_TASKS,
+  drawSurprise,
+  ELEMENTS,
+  judge,
+  nextHand,
+  nextTask,
+  RIDDLES,
+} from './surprises.js';
 import type {
   AnsweredSurprise,
   AnswerSurpriseDto,
@@ -71,11 +80,14 @@ function toMazeView(maze: MazeWithPlaces): MazeView {
 
 function toSurpriseView(visit: MazeVisit | undefined): SurpriseView | null {
   if (!visit?.surprise) return null;
-  const { surprise, draw, doneAt, gold, blessed } = visit;
+  const { surprise, draw, tries, doneAt, gold, blessed } = visit;
+  const riddle = surprise === 'RIDDLE' ? RIDDLES[draw!] : null;
+  const answer = riddle ? riddle.answer : surprise === 'RPS' ? draw : null;
   return {
     surprise,
-    task: surprise === 'ACTION' ? ACTION_TASKS[draw!] : null,
-    result: doneAt && { gold, blessed },
+    task: surprise === 'ACTION' ? ACTION_TASKS[draw!] : (riddle?.question ?? null),
+    tries,
+    result: doneAt && { gold, blessed, answer: tries.length > 0 ? answer : null },
   };
 }
 
@@ -88,6 +100,7 @@ export class MazesService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly credentialsService: CredentialsService,
+    private readonly actionCardsService: ActionCardsService,
     private readonly goldService: GoldService,
     private readonly inventoryService: InventoryService,
     private readonly eventsService: EventsService,
@@ -239,23 +252,39 @@ export class MazesService {
   }
 
   /**
-   * Ends a surprise. Everyone gets its gold; doing well also blesses the next
-   * battle on this run. Answering again changes nothing.
+   * Plays a surprise; a tie or a first wrong answer leaves it open. Once over,
+   * everyone gets its gold, and doing well also blesses the next battle on this
+   * run. Sending an answer again changes nothing.
    */
   async answerSurprise(
     visitId: string,
-    { box, skip }: AnswerSurpriseDto,
+    { choice, card, turn = 0, skip }: AnswerSurpriseDto,
     operatorId: string,
   ): Promise<AnsweredSurprise> {
+    const chosen = card === undefined ? choice : await this.findElement(card);
     return requireDatabase(async () => {
       const { answered, isShown } = await this.prisma.$transaction(async (tx) => {
-        const { run, place, surprise, draw } = await this.findSurprise(tx, visitId);
-        if (surprise === 'BOXES' && !skip && box === undefined) {
-          throw new BadRequestException('box is required');
+        const { adventurerId } = (await this.findSurprise(tx, visitId)).run;
+        await this.inventoryService.lockPlayer(tx, adventurerId);
+        const { run, place, surprise, draw, tries, doneAt } = await this.findSurprise(tx, visitId);
+        if (!skip && surprise !== 'ACTION' && chosen === undefined) {
+          throw new BadRequestException('choice is required');
         }
+        const isNew = !doneAt && (skip || turn === tries.length);
+        const outcome = isNew && !skip ? judge(surprise!, draw!, chosen ?? 0, tries.length) : null;
+        if (isNew) {
+          await tx.mazeVisit.update({
+            where: { id: visitId },
+            data: {
+              tries: skip ? [] : [...tries, ...(chosen === undefined ? [] : [chosen])],
+              ...(surprise === 'RPS' && outcome === 'again' && { draw: nextHand() }),
+            },
+          });
+        }
+        const isOver = isNew && outcome !== 'again';
         const gold = run.paid ? place.gold : 0;
-        if (await this.finishVisit(tx, visitId, run.adventurerId, gold)) {
-          if (!skip && (surprise !== 'BOXES' || box === draw)) {
+        if (isOver && (await this.finishVisit(tx, visitId, run.adventurerId, gold))) {
+          if (outcome === 'won') {
             await tx.mazeVisit.update({ where: { id: visitId }, data: { blessed: true } });
             await tx.mazeRun.update({ where: { id: run.id }, data: { blessed: true } });
           }
@@ -285,6 +314,12 @@ export class MazesService {
       if (isShown) await this.announceProgress();
       return answered;
     });
+  }
+
+  private async findElement(card: string): Promise<number> {
+    const element = ELEMENTS.indexOf((await this.actionCardsService.resolve(card)).type);
+    if (element < 0) throw conflict('NOT_AN_ELEMENT', '這不是元素卡，請刷火、水或風的卡。');
+    return element;
   }
 
   /** Swaps a task that does not suit this child for another one. */
