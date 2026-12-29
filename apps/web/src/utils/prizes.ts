@@ -1,4 +1,5 @@
 import type { Prize, PrizeLockedReason } from '../types/prize.js';
+import { rankLabel } from './rankLabel.js';
 
 /** Icons an admin can choose from. */
 export const PRIZE_ICONS: Record<string, string> = {
@@ -21,7 +22,7 @@ export function prizeLockLabel(reason: PrizeLockedReason, prize: Prize): string 
     case 'OUT_OF_STOCK':
       return '已換完';
     case 'RANK_REQUIRED':
-      return `需要 ${prize.requiredRank?.name ?? '更高階級'}`;
+      return `需要 ${rankLabel(prize.requiredRank?.name ?? '更高階級')}`;
     case 'INSUFFICIENT_GOLD':
       return '金幣不足';
   }

@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import type { User } from '../types/auth.js';
+import { stationErrorMessage } from '../utils/stationError.js';
 
 interface AuthContextType {
   user: User | null;
@@ -66,11 +67,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({ username, password: pass }),
+    }).catch(() => {
+      throw new Error('網路不穩，請再試一次。');
     });
 
     if (!res.ok) {
       const errorData = await res.json().catch(() => ({}));
-      throw new Error(errorData.message || 'Login failed. Please check your credentials.');
+      throw new Error(
+        res.status === 401
+          ? '帳號或密碼不正確，請再試一次。'
+          : stationErrorMessage(errorData, `登入失敗 (${res.status})`),
+      );
     }
 
     const data = await res.json();

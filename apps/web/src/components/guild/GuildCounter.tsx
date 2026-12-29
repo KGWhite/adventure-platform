@@ -16,25 +16,21 @@ import type { Inventory } from '../../types/shop.js';
 import { apiFetch } from '../../utils/apiFetch.js';
 import { chestText } from '../../utils/chestText.js';
 import { questTarget } from '../../utils/questTarget.js';
+import { rankLabel } from '../../utils/rankLabel.js';
 import { playScanFeedback } from '../../utils/scanFeedback.js';
 import { identityCardProblem, parseScanPayload } from '../../utils/scanPayload.js';
 import { stationErrorMessage } from '../../utils/stationError.js';
+import { DemoCardButtons } from '../staff/DemoCardButtons.js';
 import { GuildEquipmentPanel } from './GuildEquipmentPanel.js';
 import { GuildPromotionPanel } from './GuildPromotionPanel.js';
 import './GuildTerminalView.css';
-
-const DEMO_PRESETS = [
-  { name: 'Aria', cred: 'cred-demo-001' },
-  { name: 'Leon', cred: 'cred-demo-002' },
-  { name: 'Rookie', cred: 'ADV-DEV-001-QR' },
-];
 
 // Guild counter: scan an adventurer card, show their status and equipment,
 // accept quests and claim rewards. Used by the /guild kiosk and the /staff
 // console's guild station (inactive while another station is shown).
 export function GuildCounter({ active = true }: { active?: boolean } = {}) {
-  const [credentialInput, setCredentialInput] = useState<string>('cred-demo-001');
-  const [scannerMode, setScannerMode] = useState<'manual' | 'camera' | 'nfc'>('manual');
+  const [credentialInput, setCredentialInput] = useState<string>('');
+  const [scannerMode, setScannerMode] = useState<'manual' | 'camera' | 'nfc'>('camera');
 
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -54,7 +50,7 @@ export function GuildCounter({ active = true }: { active?: boolean } = {}) {
   const scanGuildTerminal = async (credVal?: string) => {
     const val = (credVal || credentialInput).trim();
     if (!val) {
-      setErrorMsg('請輸入或掃描冒險者憑證 (Adventure Credential)。');
+      setErrorMsg('請輸入卡號或掃描冒險者卡。');
       return;
     }
 
@@ -85,8 +81,8 @@ export function GuildCounter({ active = true }: { active?: boolean } = {}) {
       setChestIds(data.chestIds);
       setSuccessNotice(
         data.rankUp
-          ? `🎖️ 恭喜 ${data.player.name} 晉升 ${data.rankUp.toRank.name}！`
-          : `歡迎冒險者 ${data.player.name}！已連線公會伺服器。`,
+          ? `🎖️ 恭喜 ${data.player.name} 晉升 ${rankLabel(data.rankUp.toRank.name)}！`
+          : `歡迎冒險者 ${data.player.name}！`,
       );
     } catch (err: any) {
       setErrorMsg(err.message || '掃描時發生錯誤，請重試。');
@@ -162,7 +158,7 @@ export function GuildCounter({ active = true }: { active?: boolean } = {}) {
 
       if (!res.ok) {
         const errData = await res.json().catch(() => ({}));
-        throw new Error(errData.message || `接取任務失敗 (${res.status})`);
+        throw new Error(stationErrorMessage(errData, `接取任務失敗 (${res.status})`));
       }
 
       const acceptedPq: AcceptedQuest = await res.json();
@@ -172,7 +168,7 @@ export function GuildCounter({ active = true }: { active?: boolean } = {}) {
       const nextStep =
         acceptedPq.quest?.objectiveType === 'staff_confirm'
           ? '完成後請回公會櫃檯確認。'
-          : '請前往 Boss 房間進行挑戰。';
+          : '請到 Boss 站挑戰。';
       setSuccessNotice(`✅ 成功接取任務「${acceptedPq.quest?.title || '討伐任務'}」！${nextStep}`);
     } catch (err: any) {
       setErrorMsg(err.message || '接取任務時發生錯誤。');
@@ -191,7 +187,7 @@ export function GuildCounter({ active = true }: { active?: boolean } = {}) {
       const res = await apiFetch(`/api/v1/player-quests/${playerQuestId}/abandon`, { method: 'POST' });
       if (!res.ok) {
         const errData = await res.json().catch(() => ({}));
-        throw new Error(errData.message || `放棄任務失敗 (${res.status})`);
+        throw new Error(stationErrorMessage(errData, `放棄任務失敗 (${res.status})`));
       }
       await scanGuildTerminal(playerData?.credentialValue);
       setSuccessNotice('已放棄這項委託，可以改接其他委託。');
@@ -216,7 +212,7 @@ export function GuildCounter({ active = true }: { active?: boolean } = {}) {
 
       if (!res.ok) {
         const errData = await res.json().catch(() => ({}));
-        throw new Error(errData.message || `領取獎勵失敗 (${res.status})`);
+        throw new Error(stationErrorMessage(errData, `領取獎勵失敗 (${res.status})`));
       }
 
       const result: ClaimRewardResponse = await res.json();
@@ -243,7 +239,7 @@ export function GuildCounter({ active = true }: { active?: boolean } = {}) {
             .join('、')}，請發給冒險者新的技能卡。`
         : '';
       setSuccessNotice(
-        `🏆 獎勵已發放！獲得 ${result.reward.gold} Gold 與 ${result.reward.merit} Merit！${chestId ? '還有一個寶箱！' : ''}${levelUpNotice}`,
+        `🏆 獎勵已發放！獲得 ${result.reward.gold} 金幣與 ${result.reward.merit} 功績！${chestId ? '還有一個寶箱！' : ''}${levelUpNotice}`,
       );
       setTimeout(() => setClaimCelebration(false), 5000);
     } catch (err: any) {
@@ -309,10 +305,7 @@ export function GuildCounter({ active = true }: { active?: boolean } = {}) {
         {/* Scanner / ID Verification Card */}
         {!playerData ? (
           <section className="guild-card scanner-card">
-            <h2 className="card-section-title">🛡️ 冒險者身分識別 (ADVENTURE CARD)</h2>
-            <p className="scanner-instruction">
-              請出示冒險者身分卡（QR Adventure Card），讓公會水晶終端機感應登錄：
-            </p>
+            <h2 className="card-section-title">🛡️ 刷冒險者卡</h2>
 
             {/* Mode Switch */}
             <div className="scanner-mode-tabs">
@@ -325,18 +318,7 @@ export function GuildCounter({ active = true }: { active?: boolean } = {}) {
                   startCamera();
                 }}
               >
-                📷 相機 QR 掃描
-              </button>
-              <button
-                type="button"
-                className={`tab-btn ${scannerMode === 'manual' ? 'active' : ''}`}
-                onClick={() => {
-                  setScannerMode('manual');
-                  stopCamera();
-                  stopNfc();
-                }}
-              >
-                ⌨️ 手動／測試卡片輸入
+                📷 相機
               </button>
               {nfcSupported && (
                 <button
@@ -348,9 +330,20 @@ export function GuildCounter({ active = true }: { active?: boolean } = {}) {
                     startNfc();
                   }}
                 >
-                  📶 NFC 感應
+                  📶 NFC
                 </button>
               )}
+              <button
+                type="button"
+                className={`tab-btn ${scannerMode === 'manual' ? 'active' : ''}`}
+                onClick={() => {
+                  setScannerMode('manual');
+                  stopCamera();
+                  stopNfc();
+                }}
+              >
+                ⌨️ 輸入卡號
+              </button>
             </div>
 
             {/* NFC (Android Chrome) */}
@@ -380,7 +373,7 @@ export function GuildCounter({ active = true }: { active?: boolean } = {}) {
                 ) : (
                   <div className="camera-prompt">
                     <button type="button" className="action-btn gold-btn" onClick={startCamera}>
-                      啟動掃描鏡頭
+                      📷 開啟相機
                     </button>
                   </div>
                 )}
@@ -388,33 +381,15 @@ export function GuildCounter({ active = true }: { active?: boolean } = {}) {
               </div>
             )}
 
-            {/* Manual Presets */}
+            {/* Card number typed by hand, when a card cannot be read */}
             {scannerMode === 'manual' && (
               <div className="manual-box">
-                <div className="preset-chips">
-                  <span className="preset-label">開發測試帳號：</span>
-                  {DEMO_PRESETS.map((p) => (
-                    <button
-                      key={p.cred}
-                      type="button"
-                      className="preset-chip"
-                      onClick={() => {
-                        playScanFeedback();
-                        setCredentialInput(p.cred);
-                        scanGuildTerminal(p.cred);
-                      }}
-                    >
-                      {p.name} ({p.cred})
-                    </button>
-                  ))}
-                </div>
-
                 <div className="input-group">
                   <input
                     type="text"
                     value={credentialInput}
                     onChange={(e) => setCredentialInput(e.target.value)}
-                    placeholder="輸入 Credential 代碼 (例: cred-demo-001)"
+                    placeholder="卡號"
                     className="guild-text-input"
                   />
                   <button
@@ -426,11 +401,13 @@ export function GuildCounter({ active = true }: { active?: boolean } = {}) {
                       scanGuildTerminal();
                     }}
                   >
-                    {isLoading ? '驗證中...' : '掃描登錄 ➔'}
+                    {isLoading ? '辨識中⋯' : '辨識'}
                   </button>
                 </div>
               </div>
             )}
+
+            <DemoCardButtons disabled={isLoading} onPick={(cred) => scanGuildTerminal(cred)} />
 
             {errorMsg && <div className="guild-alert error-alert">{errorMsg}</div>}
           </section>
@@ -440,7 +417,7 @@ export function GuildCounter({ active = true }: { active?: boolean } = {}) {
             {/* Left Column: Player Status Card */}
             <section className="guild-card player-status-card">
               <div className="card-top-bar">
-                <span className="badge rank-badge">{playerData.rank}</span>
+                <span className="badge rank-badge">{rankLabel(playerData.rank)}</span>
                 <button type="button" className="switch-card-btn" onClick={handleReset}>
                   換卡／登出 ↩
                 </button>
@@ -450,14 +427,14 @@ export function GuildCounter({ active = true }: { active?: boolean } = {}) {
                 <div className="player-avatar">🧙‍♂️</div>
                 <div className="player-meta">
                   <h2 className="player-name">{playerData.name}</h2>
-                  <span className="player-level">Level {playerData.level} 冒險者</span>
+                  <span className="player-level">Lv{playerData.level} 冒險者</span>
                 </div>
               </div>
 
               {/* Stats Bar */}
               <div className="player-stats-section">
                 <div className="stat-row">
-                  <span className="stat-label">❤️ 生命值 (HP)</span>
+                  <span className="stat-label">❤️ HP</span>
                   <span className="stat-value">
                     {playerData.hp} / {playerData.maxHp}
                   </span>
@@ -476,14 +453,14 @@ export function GuildCounter({ active = true }: { active?: boolean } = {}) {
                     <span className="res-icon">🪙</span>
                     <div className="res-details">
                       <span className="res-num">{playerData.gold}</span>
-                      <span className="res-name">Gold 金幣</span>
+                      <span className="res-name">金幣</span>
                     </div>
                   </div>
                   <div className="resource-badge merit-resource">
                     <span className="res-icon">🎖️</span>
                     <div className="res-details">
                       <span className="res-num">{playerData.merit}</span>
-                      <span className="res-name">Merit 功績</span>
+                      <span className="res-name">功績</span>
                     </div>
                   </div>
                 </div>
@@ -535,9 +512,9 @@ export function GuildCounter({ active = true }: { active?: boolean } = {}) {
               {/* Status 1: Completed Quest waiting to be claimed! */}
               {activeQuest && activeQuest.status === 'completed' && (
                 <div className="quest-state-box completed-box">
-                  <div className="completion-ribbon">✨ QUEST COMPLETE ✨</div>
+                  <div className="completion-ribbon">✨ 委託完成 ✨</div>
                   <h3 className="quest-title-large">
-                    {activeQuest.quest?.title || '討伐黑騎士 (Defeat the Black Knight)'}
+                    {activeQuest.quest?.title || '討伐黑騎士'}
                   </h3>
                   <p className="quest-desc">
                     {activeQuest.quest?.description ||
@@ -548,7 +525,7 @@ export function GuildCounter({ active = true }: { active?: boolean } = {}) {
                     <div className="meter-label">
                       <span>討伐進度</span>
                       <span>
-                        {activeQuest.progress} / {activeQuest.targetCount} (達成 100%)
+                        {activeQuest.progress} / {activeQuest.targetCount}（達成）
                       </span>
                     </div>
                     <div className="meter-bar-bg">
@@ -557,13 +534,13 @@ export function GuildCounter({ active = true }: { active?: boolean } = {}) {
                   </div>
 
                   <div className="reward-preview-card">
-                    <span className="preview-label">任務結算報酬 (Quest Reward)：</span>
+                    <span className="preview-label">委託報酬：</span>
                     <div className="preview-values">
                       <span className="reward-chip gold-chip">
-                        🪙 +{activeQuest.quest?.rewardGold ?? 200} Gold
+                        🪙 +{activeQuest.quest?.rewardGold ?? 200} 金幣
                       </span>
                       <span className="reward-chip merit-chip">
-                        🎖️ +{activeQuest.quest?.rewardMerit ?? 20} Merit
+                        🎖️ +{activeQuest.quest?.rewardMerit ?? 20} 功績
                       </span>
                       {activeQuest.quest?.rewardChest && <span className="reward-chip">🎁 寶箱</span>}
                     </div>
@@ -575,7 +552,7 @@ export function GuildCounter({ active = true }: { active?: boolean } = {}) {
                     disabled={isLoading}
                     onClick={() => handleClaimReward(activeQuest.id)}
                   >
-                    {isLoading ? '領取中...' : '🏆 領取報酬 (Claim Reward)'}
+                    {isLoading ? '領取中⋯' : '🏆 領取報酬'}
                   </button>
                 </div>
               )}
@@ -585,7 +562,7 @@ export function GuildCounter({ active = true }: { active?: boolean } = {}) {
                 <div className="quest-state-box in-progress-box">
                   <div className="quest-status-badge in-progress-badge">⚔️ 進行中委託</div>
                   <h3 className="quest-title-large">
-                    {activeQuest.quest?.title || '討伐黑騎士 (Defeat the Black Knight)'}
+                    {activeQuest.quest?.title || '討伐黑騎士'}
                   </h3>
                   <p className="quest-desc">
                     {activeQuest.quest?.description ||
@@ -595,7 +572,7 @@ export function GuildCounter({ active = true }: { active?: boolean } = {}) {
                   {!needsConfirm && (
                     <div className="progress-meter">
                       <div className="meter-label">
-                        <span>討伐進度 (Defeat Count)</span>
+                        <span>討伐進度</span>
                         <span>
                           {activeQuest.progress} / {activeQuest.targetCount}
                         </span>
@@ -615,10 +592,10 @@ export function GuildCounter({ active = true }: { active?: boolean } = {}) {
                     <span className="preview-label">達成預計獎勵：</span>
                     <div className="preview-values">
                       <span className="reward-chip gold-chip">
-                        🪙 {activeQuest.quest?.rewardGold ?? 200} Gold
+                        🪙 {activeQuest.quest?.rewardGold ?? 200} 金幣
                       </span>
                       <span className="reward-chip merit-chip">
-                        🎖️ {activeQuest.quest?.rewardMerit ?? 20} Merit
+                        🎖️ {activeQuest.quest?.rewardMerit ?? 20} 功績
                       </span>
                       {activeQuest.quest?.rewardChest && <span className="reward-chip">🎁 寶箱</span>}
                     </div>
@@ -715,7 +692,7 @@ export function GuildCounter({ active = true }: { active?: boolean } = {}) {
               {!activeQuest && (
                 <div className="available-quests-list">
                   <div className="section-header">
-                    <h3 className="card-section-title">📜 公會可接取委託 (AVAILABLE QUESTS)</h3>
+                    <h3 className="card-section-title">📜 可接的委託</h3>
                     <span className="badge">{availableQuests.length} 項委託招募中</span>
                   </div>
 
@@ -736,8 +713,8 @@ export function GuildCounter({ active = true }: { active?: boolean } = {}) {
                             </div>
                             <p className="quest-entry-desc">{quest.description}</p>
                             <div className="quest-entry-rewards">
-                              <span className="reward-tag">🪙 {quest.rewardGold} Gold</span>
-                              <span className="reward-tag">🎖️ {quest.rewardMerit} Merit</span>
+                              <span className="reward-tag">🪙 {quest.rewardGold} 金幣</span>
+                              <span className="reward-tag">🎖️ {quest.rewardMerit} 功績</span>
                               {quest.rewardChest && <span className="reward-tag">🎁 寶箱</span>}
                             </div>
                           </div>
@@ -751,7 +728,7 @@ export function GuildCounter({ active = true }: { active?: boolean } = {}) {
                               {quest.limitReached
                                 ? '✅ 已完成'
                                 : rankLocked
-                                  ? `🔒 需要 ${quest.requiredRank?.name}`
+                                  ? `🔒 需要 ${rankLabel(quest.requiredRank?.name ?? '')}`
                                   : '接取任務 ➔'}
                             </button>
                           </div>
@@ -771,7 +748,7 @@ export function GuildCounter({ active = true }: { active?: boolean } = {}) {
         <div className="celebration-overlay">
           <div className="celebration-modal">
             <div className="celebration-icon">🎉</div>
-            <h2>CLAIM SUCCESSFUL!</h2>
+            <h2>領取成功！</h2>
             <p>公會獎勵已存入你的冒險者檔案！</p>
           </div>
         </div>

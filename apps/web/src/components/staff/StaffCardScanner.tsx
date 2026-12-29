@@ -1,9 +1,8 @@
 import { useEffect } from 'react';
 import { useNfcScanner } from '../../hooks/useNfcScanner.js';
 import { useQrScanner } from '../../hooks/useQrScanner.js';
-import { playScanFeedback } from '../../utils/scanFeedback.js';
 import { identityCardProblem, parseScanPayload } from '../../utils/scanPayload.js';
-import { STATUS_DEMO_CARDS } from '../status/statusPresenter.js';
+import { DemoCardButtons } from './DemoCardButtons.js';
 
 interface StaffCardScannerProps {
   title: string;
@@ -16,7 +15,7 @@ interface StaffCardScannerProps {
   onProblem: (message: string) => void;
 }
 
-/** Adventurer card reader for staff stations: camera, NFC or a test card. */
+/** Adventurer card reader for staff stations: camera or NFC. */
 export function StaffCardScanner({
   title,
   active,
@@ -39,7 +38,7 @@ export function StaffCardScanner({
     continuous: true,
     dedupeMs: 3000,
   });
-  const { nfcSupported, nfcActive, startNfc, stopNfc } = useNfcScanner(handlePayload, 3000);
+  const { nfcSupported, nfcActive, nfcError, startNfc, stopNfc } = useNfcScanner(handlePayload, 3000);
 
   useEffect(() => {
     if (!active) {
@@ -69,23 +68,8 @@ export function StaffCardScanner({
       </div>
       {cameraActive && <video ref={videoRef} playsInline muted autoPlay className="staff-camera" />}
       {cameraError && <div className="staff-alert">{cameraError}</div>}
-      <div className="staff-demo-cards">
-        <span>測試卡：</span>
-        {STATUS_DEMO_CARDS.map((card) => (
-          <button
-            key={card.cred}
-            type="button"
-            className="staff-chip"
-            disabled={isLoading}
-            onClick={() => {
-              playScanFeedback();
-              onScan(card.cred);
-            }}
-          >
-            {card.name}
-          </button>
-        ))}
-      </div>
+      {nfcError && <div className="staff-alert">{nfcError}</div>}
+      <DemoCardButtons disabled={isLoading} onPick={onScan} />
       {error && <div className="staff-alert">{error}</div>}
     </section>
   );

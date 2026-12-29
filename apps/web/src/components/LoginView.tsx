@@ -2,9 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { useAuth } from '../context/AuthContext.js';
 import { useNavigation } from '../router/Router.js';
 import { landingPath } from '../router/routeAccess.js';
-
-// Demo accounts exist only where the API seeds them (SEED_DEMO_DATA)
-const SHOW_DEMO_ACCOUNTS = import.meta.env.DEV || import.meta.env.VITE_DEMO_LOGIN === 'true';
+import { DEMO_MODE } from '../utils/demoMode.js';
 
 export function LoginView() {
   const { login } = useAuth();
@@ -44,7 +42,7 @@ export function LoginView() {
     <div className="login-card-container">
       <div className="login-card">
         <div className="login-header">
-          <div className="guild-badge">⚔️ Adventurer Guild</div>
+          <div className="guild-badge">⚔️ 冒險者公會</div>
           <h1 className="login-title">公會身分驗證</h1>
           <p className="login-subtitle">請登入冒險者帳號或管理員公會證</p>
         </div>
@@ -53,21 +51,20 @@ export function LoginView() {
 
         <form onSubmit={handleSubmit} className="login-form">
           <div className="form-group">
-            <label htmlFor="username">使用者名稱 / Username</label>
+            <label htmlFor="username">使用者名稱</label>
             <input
               id="username"
               type="text"
               className="form-input"
               value={username}
               onChange={(e) => setUsername(e.target.value)}
-              placeholder="例如: adventurer 或 admin"
               autoComplete="username"
               required
             />
           </div>
 
           <div className="form-group">
-            <label htmlFor="password">密碼 / Password</label>
+            <label htmlFor="password">密碼</label>
             <input
               id="password"
               type="password"
@@ -86,7 +83,7 @@ export function LoginView() {
         </form>
 
         <div className="demo-accounts-box">
-          {SHOW_DEMO_ACCOUNTS && (
+          {DEMO_MODE && (
             <>
               <p className="demo-title">💡 開發測試帳號快速填入：</p>
               <div className="demo-buttons">
@@ -116,7 +113,7 @@ export function LoginView() {
           )}
 
           <div style={{ marginTop: '1.25rem', paddingTop: '1rem', borderTop: '1px solid rgba(148, 163, 184, 0.2)' }}>
-            <p className="demo-title" style={{ color: '#f59e0b' }}>⚔️ Physical RPG 實體節點直達：</p>
+            <p className="demo-title" style={{ color: '#f59e0b' }}>⚔️ 現場畫面：</p>
             <div className="demo-buttons" style={{ marginTop: '0.5rem' }}>
               <button
                 type="button"
@@ -124,7 +121,7 @@ export function LoginView() {
                 style={{ background: '#7c3aed', color: '#fff' }}
                 onClick={() => navigate('/staff')}
               >
-                📱 工作人員總控台 (/staff)
+                📱 工作人員總控台
               </button>
               <button
                 type="button"
@@ -132,7 +129,7 @@ export function LoginView() {
                 style={{ background: '#0284c7', color: '#fff' }}
                 onClick={() => navigate('/display')}
               >
-                📺 跟隨大螢幕 (/display)
+                📺 大螢幕
               </button>
             </div>
           </div>

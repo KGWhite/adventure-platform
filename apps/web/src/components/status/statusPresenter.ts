@@ -8,12 +8,6 @@ const IDLE_RESET_MS = 20_000;
 const LEVEL_UP_MS = 3_000;
 export const NOTICE_MS = 4_000;
 
-export const STATUS_DEMO_CARDS = [
-  { name: 'Aria', cred: 'cred-demo-001' },
-  { name: 'Leon', cred: 'cred-demo-002' },
-  { name: 'Rookie', cred: 'ADV-DEV-001-QR' },
-];
-
 // Shows a status scan result: LEVEL UP first when there are new skills, then
 // the status page, then back to idle after a while without another scan.
 export function useStatusPresenter() {

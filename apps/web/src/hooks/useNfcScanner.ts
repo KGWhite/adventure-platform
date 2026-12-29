@@ -58,8 +58,12 @@ export function useNfcScanner(onDetected: (payload: string) => void, dedupeMs = 
       await reader.scan({ signal: controller.signal });
       abortRef.current = controller;
       setNfcActive(true);
-    } catch (err: any) {
-      setNfcError(err?.message || '無法啟動 NFC 讀取。');
+    } catch (err) {
+      setNfcError(
+        err instanceof DOMException && err.name === 'NotAllowedError'
+          ? 'NFC 沒有權限，請在瀏覽器設定中允許使用 NFC，再試一次。'
+          : '無法啟動 NFC，請確認手機已開啟 NFC，再試一次。',
+      );
       setNfcActive(false);
     }
   };

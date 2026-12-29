@@ -13,6 +13,7 @@ import type {
 import type { OpenedChest } from '../../types/chest.js';
 import type { PromotionStatus } from '../../types/promotion.js';
 import { apiFetch } from '../../utils/apiFetch.js';
+import { bossLabel } from '../../utils/bossLabel.js';
 import { chestText } from '../../utils/chestText.js';
 import { promotionStep } from '../../utils/promotionStep.js';
 import { rankLabel } from '../../utils/rankLabel.js';
@@ -25,6 +26,7 @@ import {
 } from '../../utils/scanPayload.js';
 import { ActionError, sendAction } from '../../utils/sendAction.js';
 import { stationErrorMessage } from '../../utils/stationError.js';
+import { DemoCardButtons } from '../staff/DemoCardButtons.js';
 import './BossActorView.css';
 
 interface BossOption {
@@ -90,8 +92,10 @@ export function BossActorView({
   const [selectedBossId, setSelectedBossId] = useState<string>(nodeId ?? 'boss-01');
   const training = nodeId === 'training-01';
   const stationId = nodeId && (training || mazeFight) ? nodeId : selectedBossId;
-  const [credentialInput, setCredentialInput] = useState<string>('cred-demo-001');
-  const [scannerMode, setScannerMode] = useState<'manual' | 'camera' | 'nfc'>('manual');
+  const [credentialInput, setCredentialInput] = useState<string>('');
+  // The card of scannedPlayer; the input may hold something else by now
+  const [scannedCredential, setScannedCredential] = useState('');
+  const [scannerMode, setScannerMode] = useState<'manual' | 'camera' | 'nfc'>('camera');
 
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -125,7 +129,7 @@ export function BossActorView({
   const [lastCardMessage, setLastCardMessage] = useState<string | null>(null);
 
   const addLog = (msg: string) => {
-    setActionLog((prev) => [`[${new Date().toLocaleTimeString()}] ${msg}`, ...prev.slice(0, 9)]);
+    setActionLog((prev) => [`${new Date().toLocaleTimeString('zh-TW', { hour12: false })} ${msg}`, ...prev.slice(0, 9)]);
   };
 
   const inBattle = activeBattle !== null;
@@ -214,7 +218,7 @@ export function BossActorView({
   const validateAndScan = async (credValue?: string) => {
     const value = (credValue || credentialInput).trim();
     if (!value) {
-      setErrorMsg('Please enter or scan a credential value.');
+      setErrorMsg('請輸入卡號或掃描冒險者卡。');
       return;
     }
 
@@ -233,16 +237,17 @@ export function BossActorView({
 
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
-        throw new Error(stationErrorMessage(err, 'Player not found with this credential.'));
+        throw new Error(stationErrorMessage(err, `讀取失敗 (${res.status})`));
       }
 
       const data = await res.json();
       setScannedPlayer(data.player);
+      setScannedCredential(value);
       setPromotion(data.promotion);
       setPaidTrainingLeft(data.paidTrainingLeft);
-      addLog(`Scanned player: ${data.player.name} (${data.player.id})`);
+      addLog(`刷卡：${data.player.name}`);
     } catch (err: any) {
-      setErrorMsg(err.message || 'Failed to scan player.');
+      setErrorMsg(err.message || '讀取失敗，請再刷一次。');
     } finally {
       setIsLoading(false);
     }
@@ -336,20 +341,26 @@ export function BossActorView({
           : `✨ ${result.skill.name}！${effect}`,
       );
     }
-    addLog(`Card: ${result.result}${result.skill ? ` (${result.skill.name})` : ''}`);
+    addLog(
+      result.skill
+        ? `行動卡：${result.skill.name}`
+        : result.result === 'fizzled'
+          ? '行動卡：魔法失控'
+          : '行動卡：蓄力',
+    );
     logOutcome(result.battle);
   };
 
   const logOutcome = (battle: BattleState) => {
     if (battle.status === 'defeat') {
-      addLog('💀 DEFEAT! Challenger has fallen.');
+      addLog('💀 挑戰失敗');
     } else if (battle.status === 'victory') {
       addLog(
         battle.reward
-          ? `🎉 VICTORY! Granted +${battle.reward.gold} Gold, +${battle.reward.merit} Merit!`
+          ? `🎉 挑戰成功！+${battle.reward.gold} 金幣、+${battle.reward.merit} 功績`
           : battle.exam
             ? '🎉 通過晉升考核！'
-            : '🎉 VICTORY!',
+            : '🎉 挑戰成功！',
       );
     } else if (battle.training && battle.status === 'completed') {
       addLog(`練功完成，總傷害 ${battle.training.totalDamage}`);
@@ -406,7 +417,7 @@ export function BossActorView({
     if (!activeBattle || event.data?.battleId !== activeBattle.id) return;
     if (event.type === 'skill.cast' && event.data.skillId === 'element-bolt') {
       setLastCardMessage(`✨ ${event.data.skillName}！造成 ${event.data.damage} 傷害`);
-      addLog(`Combo window expired: ${event.data.skillName} dealt ${event.data.damage} dmg.`);
+      addLog(`行動卡：${event.data.skillName}，造成 ${event.data.damage} 傷害`);
     } else if (event.type === 'skill.fizzled' && event.data.cards.length === 1) {
       setLastCardMessage('元素消散了，請再刷一次卡');
     } else {
@@ -435,14 +446,14 @@ export function BossActorView({
         requestId: newRequestId(),
         ...(mazeFight
           ? { credentialValue: mazeFight.credentialValue, placeId: mazeFight.placeId }
-          : { credentialValue: credentialInput.trim(), displayId: stationId }),
+          : { credentialValue: scannedCredential, displayId: stationId }),
         ...(kind === 'boss' && { bossId: selectedBossId }),
       },
       onDone: (battle: BattleState) => {
         applyBattle(battle);
         setLastCardMessage(null);
         setOpenedChest(null);
-        addLog(`Battle started! ID: ${battle.id}`);
+        addLog(battle.training ? '開始練功' : '戰鬥開始');
       },
     });
   };
@@ -457,7 +468,9 @@ export function BossActorView({
         applyBattle(updated);
         if (updated.lastTurn) {
           addLog(
-            `Attack: Player dealt ${updated.lastTurn.playerDamage} dmg. Boss countered ${updated.lastTurn.bossDamage} dmg.`,
+            updated.training
+              ? `攻擊：造成 ${updated.lastTurn.playerDamage} 傷害`
+              : `攻擊：造成 ${updated.lastTurn.playerDamage} 傷害，受到 ${updated.lastTurn.bossDamage} 傷害`,
           );
         }
         logOutcome(updated);
@@ -470,7 +483,7 @@ export function BossActorView({
     setUnfinishedBattle(null);
     setLastCardMessage(null);
     applyBattle(battle);
-    addLog(`Battle continued. ID: ${battle.id}`);
+    addLog(`繼續 ${battle.playerName} 的戰鬥`);
   };
 
   const abandonBattle = (battle: BattleState) => {
@@ -480,7 +493,7 @@ export function BossActorView({
       body: { requestId: newRequestId() },
       onDone: () => {
         setUnfinishedBattle(null);
-        addLog(`Battle abandoned. ID: ${battle.id}`);
+        addLog(`放棄 ${battle.playerName} 的戰鬥`);
       },
     });
   };
@@ -497,11 +510,12 @@ export function BossActorView({
     setOpenedChest(null);
     setActiveBattle(null);
     setScannedPlayer(null);
+    setScannedCredential('');
     setPromotion(null);
     setErrorMsg(null);
     setFailedAction(null);
     setLastCardMessage(null);
-    addLog('Terminal reset for next challenger.');
+    addLog('換下一位');
     loadUnfinishedBattle();
   };
 
@@ -520,13 +534,12 @@ export function BossActorView({
           <div className="topbar-branding">
             <span className="branding-icon">⚔️</span>
             <div>
-              <h1 className="branding-title">BOSS ACTOR TERMINAL</h1>
-              <span className="branding-subtitle">World Node Field Controller</span>
+              <h1 className="branding-title">Boss 站</h1>
             </div>
           </div>
 
           <a href={`/display/${selectedBossId}`} target="_blank" rel="noreferrer" className="open-display-link">
-            📺 Open Display
+            📺 大螢幕
           </a>
         </header>
       )}
@@ -560,7 +573,7 @@ export function BossActorView({
         {!training && !mazeFight && (
           <section className="actor-card section-boss-select">
             <label className="section-title" htmlFor="boss-select-input">
-              1. ACTIVE BOSS POST
+              Boss
             </label>
             <div className="boss-select-row">
               <select
@@ -572,7 +585,7 @@ export function BossActorView({
               >
                 {bosses.map((b) => (
                   <option key={b.id} value={b.id}>
-                    {b.name} (HP: {b.hp}/{b.maxHp}, ATK: {b.attackPower})
+                    {bossLabel(b.name)}（HP {b.maxHp}，攻擊 {b.attackPower}）
                   </option>
                 ))}
               </select>
@@ -590,7 +603,7 @@ export function BossActorView({
               {unfinishedBattle.playerName} 對{' '}
               {unfinishedBattle.exam
                 ? `${rankLabel(unfinishedBattle.exam.rank.name)}晉升考核官`
-                : unfinishedBattle.bossName}
+                : bossLabel(unfinishedBattle.bossName)}
               ，打了 {unfinishedBattle.lastTurn?.turnNumber ?? 0} 回合。
               <br />
               {unfinishedBattle.training
@@ -633,19 +646,8 @@ export function BossActorView({
         {!mazeFight && !activeBattle && !unfinishedBattle && (
           <section className="actor-card section-scanner">
             <div className="section-header-row">
-              <span className="section-title">{training ? '刷冒險者卡' : '2. SCAN ADVENTURE CARD'}</span>
+              <span className="section-title">刷冒險者卡</span>
               <div className="tab-pill-group">
-                <button
-                  type="button"
-                  className={`tab-pill ${scannerMode === 'manual' ? 'active' : ''}`}
-                  onClick={() => {
-                    setScannerMode('manual');
-                    stopIdentityCamera();
-                    stopIdentityNfc();
-                  }}
-                >
-                  ⌨️ Manual Input
-                </button>
                 <button
                   type="button"
                   className={`tab-pill ${scannerMode === 'camera' ? 'active' : ''}`}
@@ -655,7 +657,7 @@ export function BossActorView({
                     startIdentityCamera();
                   }}
                 >
-                  📷 Camera Scan
+                  📷 相機
                 </button>
                 {identityNfcSupported && (
                   <button
@@ -670,6 +672,17 @@ export function BossActorView({
                     📶 NFC
                   </button>
                 )}
+                <button
+                  type="button"
+                  className={`tab-pill ${scannerMode === 'manual' ? 'active' : ''}`}
+                  onClick={() => {
+                    setScannerMode('manual');
+                    stopIdentityCamera();
+                    stopIdentityNfc();
+                  }}
+                >
+                  ⌨️ 輸入卡號
+                </button>
               </div>
             </div>
 
@@ -689,7 +702,7 @@ export function BossActorView({
             {/* Camera Viewfinder */}
             {scannerMode === 'camera' && (
               <div className="camera-viewfinder-box">
-                {identityCameraActive && <div className="camera-live-badge">LIVE SCANNER</div>}
+                {identityCameraActive && <div className="camera-live-badge">掃描中</div>}
                 {identityCameraError ? (
                   <div className="camera-error-notice">
                     <p>{identityCameraError}</p>
@@ -698,11 +711,11 @@ export function BossActorView({
                       onClick={startIdentityCamera}
                       className="actor-btn actor-btn-sm"
                     >
-                      Retry Camera
+                      重試
                     </button>
                   </div>
                 ) : (
-                  identityCameraActive && (
+                  identityCameraActive ? (
                     <div className="video-container">
                       <video
                         ref={identityVideoRef}
@@ -715,48 +728,28 @@ export function BossActorView({
                         <div className="viewfinder-reticle">
                           <div className="reticle-laser" />
                         </div>
-                        <p className="reticle-hint">Point camera at Adventure Card QR Code</p>
+                        <p className="reticle-hint">將鏡頭對準冒險者卡 QR Code</p>
                       </div>
+                    </div>
+                  ) : (
+                    <div className="nfc-identity-box">
+                      <button type="button" onClick={startIdentityCamera} className="actor-btn actor-btn-primary">
+                        📷 開啟相機
+                      </button>
                     </div>
                   )
                 )}
               </div>
             )}
 
-            {/* Manual Credential Input (Dev Mode) */}
+            {/* Card number typed by hand, when a card cannot be read */}
             {scannerMode === 'manual' && (
               <div className="manual-input-box">
-                <div className="quick-presets-row">
-                  <span className="presets-label">Quick Demo Cards:</span>
-                  <button
-                    type="button"
-                    className="preset-btn"
-                    onClick={() => {
-                      playScanFeedback();
-                      setCredentialInput('cred-demo-001');
-                      validateAndScan('cred-demo-001');
-                    }}
-                  >
-                    🛡️ Aria (cred-demo-001)
-                  </button>
-                  <button
-                    type="button"
-                    className="preset-btn"
-                    onClick={() => {
-                      playScanFeedback();
-                      setCredentialInput('cred-demo-002');
-                      validateAndScan('cred-demo-002');
-                    }}
-                  >
-                    ⚔️ Leon (cred-demo-002)
-                  </button>
-                </div>
-
                 <div className="credential-input-group">
                   <input
                     type="text"
                     className="actor-input"
-                    placeholder="Enter credential e.g. cred-demo-001"
+                    placeholder="卡號"
                     value={credentialInput}
                     onChange={(e) => setCredentialInput(e.target.value)}
                     disabled={isLoading}
@@ -770,26 +763,28 @@ export function BossActorView({
                     }}
                     disabled={isLoading}
                   >
-                    {isLoading ? 'Resolving...' : '🔍 Identify Player'}
+                    {isLoading ? '辨識中⋯' : '辨識'}
                   </button>
                 </div>
               </div>
             )}
 
+            <DemoCardButtons disabled={isLoading} onPick={validateAndScan} />
+
             {/* Resolved Challenger Card */}
             {scannedPlayer && (
               <div className="resolved-challenger-card">
-                <div className="challenger-badge-found">✓ CHALLENGER IDENTIFIED</div>
+                <div className="challenger-badge-found">✓ 找到冒險者</div>
                 <div className="challenger-main-row">
                   <div className="challenger-icon">🛡️</div>
                   <div className="challenger-details">
                     <div className="challenger-name">{scannedPlayer.name}</div>
                     <div className="challenger-meta">
-                      Lv.{scannedPlayer.level} Adventurer • HP: {scannedPlayer.hp}/{scannedPlayer.maxHp}
+                      Lv{scannedPlayer.level}・HP {scannedPlayer.hp} / {scannedPlayer.maxHp}
                     </div>
                     <div className="challenger-economy">
-                      <span>🪙 {scannedPlayer.gold} Gold</span>
-                      <span>🎖️ {scannedPlayer.merit} Merit</span>
+                      <span>🪙 {scannedPlayer.gold} 金幣</span>
+                      <span>🎖️ {scannedPlayer.merit} 功績</span>
                     </div>
                   </div>
                 </div>
@@ -801,7 +796,7 @@ export function BossActorView({
                   onClick={() => startBattle(training ? 'training' : 'boss')}
                   disabled={isLoading || !!failedAction}
                 >
-                  {training ? '🎯 開始練功' : `⚔️ START BATTLE WITH ${selectedBoss?.name.toUpperCase()}`}
+                  {training ? '🎯 開始練功' : `⚔️ 挑戰${bossLabel(selectedBoss?.name ?? '')}`}
                 </button>
                 {training && (
                   <p className="attack-hint">
@@ -838,10 +833,10 @@ export function BossActorView({
           <section className="actor-card section-combat">
             <div className="combat-status-badge">
               {activeBattle.status === 'active' &&
-                (activeBattle.training ? '🎯 練功中' : '⚔️ BATTLE IN PROGRESS')}
+                (activeBattle.training ? '🎯 練功中' : '⚔️ 戰鬥中')}
               {activeBattle.status === 'completed' && '🎯 練功完成'}
-              {activeBattle.status === 'victory' && '🎉 VICTORY ACHIEVED'}
-              {activeBattle.status === 'defeat' && '💀 CHALLENGER DEFEATED'}
+              {activeBattle.status === 'victory' && '🎉 挑戰成功'}
+              {activeBattle.status === 'defeat' && '💀 挑戰失敗'}
             </div>
             {activeBattle.exam && (
               <p className="exam-status">
@@ -861,7 +856,7 @@ export function BossActorView({
             ) : (
               <div className="combat-meters-grid">
                 <div className="meter-card player-meter">
-                  <div className="meter-label">CHALLENGER: {activeBattle.playerName}</div>
+                  <div className="meter-label">冒險者：{activeBattle.playerName}</div>
                   <div className="meter-val">{activeBattle.playerHp} / {activeBattle.playerMaxHp} HP</div>
                   <div className="meter-bar">
                     <div
@@ -874,7 +869,7 @@ export function BossActorView({
                 </div>
 
                 <div className="meter-card boss-meter">
-                  <div className="meter-label">BOSS: {activeBattle.bossName}</div>
+                  <div className="meter-label">對手：{bossLabel(activeBattle.bossName)}</div>
                   <div className="meter-val">{activeBattle.bossHp} / {activeBattle.bossMaxHp} HP</div>
                   <div className="meter-bar">
                     <div
@@ -916,12 +911,12 @@ export function BossActorView({
                       onClick={handleAttack}
                       disabled={isLoading || !!failedAction}
                     >
-                      {isLoading ? 'EXECUTING TURN...' : training ? '💥 攻擊木人' : '💥 ATTACK BOSS'}
+                      {isLoading ? '處理中⋯' : training ? '💥 攻擊木人' : '💥 攻擊'}
                     </button>
                     <p className="attack-hint">
                       {training
                         ? '木人不會反擊，每次攻擊算一回合'
-                        : '單手操作：點擊觸發一次玩家攻擊與 Boss 反擊判定'}
+                        : '按一下，冒險者攻擊一次，對手會反擊'}
                     </p>
                   </div>
                 ) : (
@@ -1004,15 +999,15 @@ export function BossActorView({
                 {activeBattle.status === 'victory' && (
                   <div className="outcome-alert victory-alert">
                     <div className="outcome-icon">🏆</div>
-                    <h3>{activeBattle.exam ? '考核通過！' : 'VICTORY!'}</h3>
-                    {!activeBattle.exam && <p>Boss has been defeated.</p>}
+                    <h3>{activeBattle.exam ? '考核通過！' : '挑戰成功！'}</h3>
+                    {!activeBattle.exam && <p>{bossLabel(activeBattle.bossName)}被打敗了。</p>}
                     {activeBattle.exam ? (
                       <p>請到公會櫃檯刷卡，申請升 {rankLabel(activeBattle.exam.rank.name)}。</p>
                     ) : activeBattle.reward ? (
                       <div className="rewards-granted">
-                        <span>+{activeBattle.reward.gold} Gold</span>
-                        <span>+{activeBattle.reward.merit} Merit</span>
-                        {activeBattle.reward.item && <span>{activeBattle.reward.item}</span>}
+                        <span>+{activeBattle.reward.gold} 金幣</span>
+                        <span>+{activeBattle.reward.merit} 功績</span>
+                        {activeBattle.reward.item && <span>{bossLabel(activeBattle.reward.item)}</span>}
                       </div>
                     ) : (
                       <p>今天的獎勵領過了，這次沒有獎勵。</p>
@@ -1069,9 +1064,9 @@ export function BossActorView({
                 {activeBattle.status === 'defeat' && (
                   <div className="outcome-alert defeat-alert">
                     <div className="outcome-icon">💀</div>
-                    <h3>DEFEAT</h3>
+                    <h3>挑戰失敗</h3>
                     {!activeBattle.exam ? (
-                      <p>Challenger HP dropped to 0.</p>
+                      <p>冒險者的 HP 歸零了。</p>
                     ) : (
                       <p>{activeBattle.playerHp > 0 ? '回合用完了' : 'HP 歸零了'}，可以馬上再挑戰一次。</p>
                     )}
@@ -1108,7 +1103,7 @@ export function BossActorView({
                     mazeFight?.onDone();
                   }}
                 >
-                  {mazeFight ? '🧭 繼續冒險' : training ? '🔄 下一位' : '🔄 Reset for Next Challenger'}
+                  {mazeFight ? '🧭 繼續冒險' : training ? '🔄 下一位' : '🔄 下一位'}
                 </button>
               </div>
             )}
@@ -1117,10 +1112,10 @@ export function BossActorView({
 
         {/* 4. ACTIVITY TELEMETRY LOG */}
         <section className="actor-card section-telemetry" hidden={!!mazeFight}>
-          <div className="section-title">TERMINAL ACTION LOG</div>
+          <div className="section-title">操作紀錄</div>
           <div className="telemetry-log-box">
             {actionLog.length === 0 ? (
-              <div className="log-empty">No actions logged yet.</div>
+              <div className="log-empty">還沒有操作紀錄</div>
             ) : (
               actionLog.map((line, idx) => (
                 <div key={idx} className="log-line">

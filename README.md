@@ -32,7 +32,7 @@ Adventure Platform (`adventure-platform`) 是一個**實體 RPG 遊戲平台／�
   - **即時通訊中樞**：WebSocket Gateway（`@nestjs/platform-ws`），統一規格推播 `player.scanned`、`battle.*`、`reward.*`、`quest.*`（Shop 切片新增 `shop.purchase_completed`、`equipment.changed`；Action Card 切片新增 `card.scanned`、`skill.cast`、`skill.fizzled`；Progression 切片新增 `adventurer.level_up`）。
   - **Server 決定權威**：戰鬥數值、HP 扣減、勝負判定、金幣與功績發放均由後端權威計算與寫入資料庫及 MeritLedger。
 - **已完成：Guild + Quest Vertical Slice MVP (首個完整 RPG Gameplay Loop)**：
-  - 串起第一個端到端可玩遊戲循環：**Adventure Card → 公會掃 QR (`/guild`) → 顯示角色狀態 → 接任務 (`POST /api/v1/player-quests`) → 前往 Boss 討伐場 (`/actor/boss` + `/display/boss-01`) → 擊敗黑騎士 → Server 權威自動累加進度並切換至 `completed` (`quest.completed`) → 回公會再次掃卡 (`POST /api/v1/guild/scan`) → 顯示 QUEST COMPLETE → 點擊 Claim Reward (`POST /api/v1/player-quests/:id/claim`) → 獲得 Gold / Merit / MeritLedger 寫入**。
+  - 串起第一個端到端可玩遊戲循環：**Adventure Card → 公會掃 QR (`/guild`) → 顯示角色狀態 → 接任務 (`POST /api/v1/player-quests`) → 前往 Boss 討伐場 (`/actor/boss` + `/display/boss-01`) → 擊敗黑騎士 → Server 權威自動累加進度並切換至 `completed` (`quest.completed`) → 回公會再次掃卡 (`POST /api/v1/guild/scan`) → 顯示「委託完成」→ 點擊「領取報酬」(`POST /api/v1/player-quests/:id/claim`) → 獲得 Gold / Merit / MeritLedger 寫入**。
   - **公會實體終端機 (Guild Terminal)**：`/guild`（適合平板、筆電與固定 Kiosk 終端，相機 QR 掃描與測試卡片切換、冒險者狀態、任務接取、進度條與華麗任務完成領獎動效）。
   - **Server 決定權威與解耦架構**：Boss 戰鬥模組、Boss Actor 與 Boss Display 完全不包含 Quest 規則；戰鬥勝利經由 Domain Handler 自動更新任務進度並推播 WebSocket 事件。
   - **獎勵所有權明確分離 (Reward Ownership)**：明確劃分 Battle Reward（擊敗 Boss 直接獲得）與 Quest Reward（公會委託達成領取）。
@@ -52,7 +52,7 @@ Adventure Platform (`adventure-platform`) 是一個**實體 RPG 遊戲平台／�
   - **技能依等級解鎖**：元素斬 Lv2、火焰龍捲 Lv3、治癒之雨 Lv4、蒸氣爆發 Lv5。Boss 戰開戰時快照等級，尚未學會的組合改放元素彈並提示。
   - **`/status` 自助終端**：小朋友刷 ID 卡看等級、升級進度、已學會與未解鎖的技能卡；升級後第一次刷卡播放 LEVEL UP 演出並標示 NEW。
 - **已完成：Staff Console Vertical Slice MVP (一人一機扮演所有崗位)**：規格見 [docs/specs/staff-console.md](docs/specs/staff-console.md)。
-  - **工作人員總控台 `/staff`**：`STAFF` 帳號登入後，以手機切換扮演公會、商店、Boss 與狀態查詢四個崗位，各崗位沿用既有操作畫面並內建測試卡，同時作為統一測試入口。
+  - **工作人員總控台 `/staff`**：`STAFF` 帳號登入後，以手機切換扮演公會、商店、Boss 與狀態查詢四個崗位，各崗位沿用既有操作畫面；開發與示範環境另有測試卡按鈕，可作為統一測試入口。
   - **跟隨模式大螢幕 `/display`**：伺服器記錄目前崗位（`GET`／`PUT /api/v1/stage`），切換時推送 `stage.changed`，大螢幕同步切到該崗位畫面；重新整理或斷線重連後以伺服器狀態為準，未選崗位時顯示「冒險者世界」待機畫面。
   - **新增大螢幕**：公會 `/display/guild-01`（委託告示板；刷卡後顯示冒險者狀態、裝備與委託進度；接任務／完成委託／升級演出）與狀態查詢 `/display/status-01`（等級與技能卡牆，資料來自 `status.viewed`）。
   - **大螢幕待機時也顯示完整資訊**：冒險者先看大螢幕再決定，所以待機畫面不再只是等待：商店顯示完整商品一覽（價格、數值、階級需求），公會顯示委託告示板，Boss 關顯示 Boss 數值與行動卡技能組合表，狀態查詢顯示各等級的功績門檻與解鎖技能（`GET /api/v1/status/levels`）。
@@ -242,7 +242,7 @@ Adventure Platform (`adventure-platform`) 是一個**實體 RPG 遊戲平台／�
 
 | 路由路徑 | 存取權限 | 頁面功能與規格說明 |
 | :--- | :--- | :--- |
-| `/login` | 公開 | 公會身分驗證登入表單，附開發測試帳號一鍵代入按鈕 |
+| `/login` | 公開 | 公會身分驗證登入表單，附開發測試帳號一鍵代入按鈕（僅開發與示範環境） |
 | `/user` | `USER` | 行動優先冒險者首頁（像素 RPG 風格）：名稱、階級、目前功績與晉升進度、選單、裝備與背包（唯讀）、公會公告、冒險者證；回到此頁時重新讀取功績與階級 |
 | `/user/profile` | `USER` | 冒險者個人詳細檔案：帳號 ID、階級詳細門檻、綁定憑證清單與登出功能 |
 | `/user/quests` | `USER` | 公會委託告示欄（唯讀）：讀取 `GET /api/v1/quests` 顯示任務與金幣／功績報酬，並提示前往 `/guild` 掃卡接取與領獎 |
@@ -250,7 +250,7 @@ Adventure Platform (`adventure-platform`) 是一個**實體 RPG 遊戲平台／�
 | `/admin` | `ADMIN` | 公會管理控制台：總覽數據卡片、冒險者名冊、階級門檻清單、憑證管理、工作人員、任務管理、迷宮地城、晉升審核與獎勵設定 |
 | `/c/player/:value`、`/c/action/:value` | 公開 | **卡片網址**：手機直接開啟 NFC 或 QR 卡片時顯示的說明頁，不讀取冒險者資料 |
 | `/status` | 公開 / 現場 | **冒險者狀態終端 (Status Terminal)**：給小朋友自助刷 ID 卡的平板／大螢幕畫面，待機時顯示各等級解鎖的技能，顯示等級徽章、升級進度、技能卡牆（已學會／未解鎖），升級後播放 LEVEL UP 演出；20 秒無操作回到待機 |
-| `/staff` | `STAFF`、`ADMIN` | **工作人員總控台 (Staff Console)**：一支手機扮演所有崗位，上方崗位切換列（公會、商店、練功、Boss、狀態、排行榜、兌換所），切換時大螢幕 `/display` 同步切換；各崗位保留畫面狀態（進行中的 Boss 戰不中斷），內建測試卡，兼作統一測試入口 |
+| `/staff` | `STAFF`、`ADMIN` | **工作人員總控台 (Staff Console)**：一支手機扮演所有崗位，上方崗位切換列（公會、商店、練功、Boss、狀態、排行榜、兌換所），切換時大螢幕 `/display` 同步切換；各崗位保留畫面狀態（進行中的 Boss 戰不中斷），開發與示範環境有測試卡按鈕，兼作統一測試入口 |
 | `/staff/maze` | `STAFF`、`ADMIN` | **迷宮據點**：選擇手機所在的地點，掃冒險者卡抵達，再顯示故事、打開小寶箱或戰鬥；不影響總控台的崗位與大螢幕 |
 | `/guild` | `STAFF`、`ADMIN` | **公會實體終端機 (Guild Terminal)**：平板/Kiosk 終端，QR 或 NFC 掃卡、檢視冒險者狀態、接取委託、任務完成領獎結算、階級晉升申請與審核、裝備與卸下裝備 |
 | `/actor/boss` | `STAFF`、`ADMIN` | **世界角色終端 (World Actor)**：Boss 操偶師專用，手機單手操作，相機或 NFC 掃卡辨識、發起戰鬥或晉升考核；可切換按鈕攻擊或行動卡攻擊（相機連續掃描、Web NFC、手動卡片） |
@@ -504,7 +504,7 @@ cp .env.example .env
 
 | 變數 | 開發 | 正式環境 |
 | :--- | :--- | :--- |
-| `SEED_DEMO_DATA` | `true`：建立測試帳號與測試卡，登入頁顯示一鍵代入按鈕 | `false`（未設定時也是 `false`） |
+| `SEED_DEMO_DATA` | `true`：建立測試帳號與測試卡，登入頁顯示一鍵代入按鈕，各崗位顯示測試卡按鈕 | `false`（未設定時也是 `false`） |
 | `ADMIN_USERNAME` / `ADMIN_PASSWORD` | 可留空 | 必填（密碼至少 8 個字元）。僅在資料庫沒有任何 `ADMIN` 帳號時用來建立第一位管理員，之後請在管理後台更改密碼 |
 | `CARD_BASE_URL` | 可留空：使用目前開啟的網址 | 正式網域，例如 `https://adventure.example.com`。會寫在每張實體卡片上，大量製卡前請先確定 |
 | `JWT_SECRET` | 可用範例值 | 必填自己的隨機值（至少 32 個字元，可用 `openssl rand -hex 32` 產生），否則 API 不會啟動 |
@@ -667,7 +667,7 @@ PWA 功能（Web App Manifest 安裝、Service Worker 快取）嚴格要求在�
 - **（測試）迷宮**：王城遠征（`maze-demo`），有風之鎮、廢棄礦坑、迷霧森林與王城四個地點；史萊姆地下城（`maze-demo-screen`），在大螢幕上走的地圖。
 - **世界 Boss**：`boss-01` Black Knight（HP 150，勝利獎勵 120 Gold / 10 功績）。
 - **迷宮敵人**：`slime` 史萊姆與 `dungeon-king` 地城之王。
-- **任務**：`公會新手報到 (First Steps in the Guild)`（`quest-starter-001`，現場確認，每人 1 次，50 功績）與 `討伐黑騎士 (Defeat the Black Knight)`（`quest-defeat-black-knight`，目標 `boss-01`，報酬 200 Gold / 20 功績）。
+- **任務**：`公會新手報到`（`quest-starter-001`，現場確認，每人 1 次，50 功績）與 `討伐黑騎士`（`quest-defeat-black-knight`，目標 `boss-01`，報酬 200 Gold / 20 功績）。
 - **初始獎勵骨架**：`Guild Welcome Badge`（`virtual_item` 類型，演示擴充點）。
 
 > ⚠️ 上述帳號與憑證僅供本地開發與測試使用。

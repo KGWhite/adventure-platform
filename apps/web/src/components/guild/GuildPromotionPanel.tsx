@@ -3,6 +3,8 @@ import { useAuth } from '../../context/AuthContext.js';
 import type { PromotionResult, PromotionStatus } from '../../types/promotion.js';
 import { promotionStep } from '../../utils/promotionStep.js';
 import { apiFetch } from '../../utils/apiFetch.js';
+import { rankLabel } from '../../utils/rankLabel.js';
+import { stationErrorMessage } from '../../utils/stationError.js';
 
 interface GuildPromotionPanelProps {
   adventurerId: string;
@@ -43,7 +45,7 @@ export function GuildPromotionPanel({
       });
       if (!res.ok) {
         const errData = await res.json().catch(() => ({}));
-        throw new Error(errData.message || `晉升處理失敗 (${res.status})`);
+        throw new Error(stationErrorMessage(errData, `晉升處理失敗 (${res.status})`));
       }
       const result: PromotionResult = await res.json();
       setRejecting(false);
@@ -58,7 +60,7 @@ export function GuildPromotionPanel({
     }
   };
 
-  const promotedNotice = (result: PromotionResult) => `🎖️ 晉升成功！現在是 ${result.promotion.rank.name}。`;
+  const promotedNotice = (result: PromotionResult) => `🎖️ 晉升成功！現在是 ${rankLabel(result.promotion.rank.name)}。`;
   const submit = () => send('', { adventurerId }, () => '📨 已送出晉升申請，等待公會管理員審核。');
   const promoteNow = () =>
     send('', { adventurerId, approve: true, displayId: 'guild-01' }, promotedNotice);
@@ -87,7 +89,7 @@ export function GuildPromotionPanel({
   return (
     <div className="promotion-panel">
       <div className="promotion-head">
-        <strong>🎖️ 晉升 {nextRank.name}</strong>
+        <strong>🎖️ 晉升 {rankLabel(nextRank.name)}</strong>
         <span>
           {merit} / {nextRank.promotionThreshold} 功績
         </span>
@@ -184,7 +186,7 @@ export function GuildPromotionPanel({
                   disabled={isBusy || !waiverReason.trim()}
                   onClick={promoteWithoutExam}
                 >
-                  確認晉升 {nextRank.name}
+                  確認晉升 {rankLabel(nextRank.name)}
                 </button>
                 <button
                   type="button"
@@ -205,7 +207,7 @@ export function GuildPromotionPanel({
           disabled={isBusy}
           onClick={canApprove ? promoteNow : submit}
         >
-          {canApprove ? `確認晉升 ${nextRank.name}` : '送出晉升申請'}
+          {canApprove ? `確認晉升 ${rankLabel(nextRank.name)}` : '送出晉升申請'}
         </button>
       ) : (
         <p className="promotion-hint">還差 {nextRank.promotionThreshold - merit} 功績</p>

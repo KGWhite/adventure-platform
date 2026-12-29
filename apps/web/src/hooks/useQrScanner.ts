@@ -2,6 +2,19 @@ import jsQR from 'jsqr';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { playScanFeedback } from '../utils/scanFeedback.js';
 
+function cameraProblem(error: unknown): string {
+  switch (error instanceof DOMException ? error.name : '') {
+    case 'NotAllowedError':
+      return '相機沒有權限，請在瀏覽器設定中允許使用相機，再試一次。';
+    case 'NotFoundError':
+      return '找不到這台裝置的相機。';
+    case 'NotReadableError':
+      return '相機正被其他程式使用，請關閉後再試一次。';
+    default:
+      return '無法開啟相機，請確認瀏覽器允許使用相機，再試一次。';
+  }
+}
+
 interface QrScannerOptions {
   /** Keep the camera running after a detection (action card mode). */
   continuous?: boolean;
@@ -113,8 +126,8 @@ export function useQrScanner(
       });
       setCameraActive(true);
       startDetection();
-    } catch (err: any) {
-      setCameraError(err?.message || '無法開啟相機，請確認瀏覽器相機權限或使用手動輸入。');
+    } catch (err) {
+      setCameraError(cameraProblem(err));
       setCameraActive(false);
     }
   };

@@ -3,6 +3,7 @@ import { useGameEvents } from '../../hooks/useGameEvents.js';
 import type { PrizeOffer, PrizeRedeemedData, PrizeScanResponse } from '../../types/prize.js';
 import { apiFetch } from '../../utils/apiFetch.js';
 import { prizeIcon, prizeLockLabel } from '../../utils/prizes.js';
+import { rankLabel } from '../../utils/rankLabel.js';
 import { newRequestId } from '../../utils/requestId.js';
 import { stationErrorMessage } from '../../utils/stationError.js';
 import { StaffCardScanner } from './StaffCardScanner.js';
@@ -149,7 +150,7 @@ export function PrizeStationControl({ nodeId, active }: { nodeId: string; active
         <div className="staff-prize-player">
           <div>
             <div className="staff-status-name">{player.name}</div>
-            <div className="staff-status-meta">{player.rank}</div>
+            <div className="staff-status-meta">{rankLabel(player.rank)}</div>
           </div>
           <strong className="staff-prize-gold">🪙 {player.gold}</strong>
           <button type="button" className="staff-link" onClick={resetForNext} disabled={isLoading}>
