@@ -1,4 +1,5 @@
 import type { ActionCardType } from '@prisma/client';
+import type { MazeFight } from '../mazes/mazes.types.js';
 import type { PromotionStatus, RankSummary } from '../promotions/promotions.types.js';
 import type { LevelUp } from '../progression/levels.js';
 import type { ResolvedPlayer } from '../credentials/credentials.service.js';
@@ -10,7 +11,7 @@ export type BattleStatus = 'active' | 'victory' | 'defeat' | 'completed' | 'aban
 export interface BattleReward {
   gold: number;
   merit: number;
-  /** null for training */
+  /** null when the enemy has none */
   item: string | null;
   levelUp?: LevelUp | null;
   /** A chest the boss dropped, still to be opened */
@@ -60,7 +61,9 @@ export interface BattleState {
   learnedSecrets: SecretSkillId[];
   bossHp: number;
   bossMaxHp: number;
-  /** Boss payout snapshot at battle start */
+  /** Boss snapshot at battle start */
+  bossAttackPower: number;
+  bossTrophy: string | null;
   bossRewardGold: number;
   bossRewardMerit: number;
   status: BattleStatus;
@@ -71,6 +74,8 @@ export interface BattleState {
   reward: BattleReward | null;
   exam: BattleExam | null;
   training: BattleTraining | null;
+  /** Set when this is fought at a place in a maze */
+  maze: MazeFight | null;
   castSlot: CastSlotEntry[];
   comboDeadline: string | null;
 }
@@ -120,6 +125,12 @@ export interface StartExamInput {
 export interface StartTrainingInput {
   credentialValue: string;
   displayId?: string;
+  requestId: string;
+}
+
+export interface StartMazeFightInput {
+  credentialValue: string;
+  placeId: string;
   requestId: string;
 }
 

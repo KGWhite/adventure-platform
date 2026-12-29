@@ -11,6 +11,7 @@ import { ActionCardsService } from '../action-cards/action-cards.service.js';
 import { GoldService } from '../gold/gold.service.js';
 import { ChestsService } from '../chests/chests.service.js';
 import { InventoryService } from '../inventory/inventory.service.js';
+import { MazesService } from '../mazes/mazes.service.js';
 import { ProgressionService } from '../progression/progression.service.js';
 import { PromotionsService } from '../promotions/promotions.service.js';
 import { QuestsService } from '../quests/quests.service.js';
@@ -85,6 +86,7 @@ describe('BattlesService (Vertical Slice MVP)', () => {
         BattlesService,
         { provide: GoldService, useValue: { change: vi.fn() } },
         { provide: ChestsService, useValue: chestsService },
+        { provide: MazesService, useValue: {} },
         { provide: InventoryService, useValue: inventoryService },
         { provide: ActionCardsService, useValue: actionCardsService },
         { provide: ProgressionService, useValue: progressionService },

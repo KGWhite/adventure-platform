@@ -165,7 +165,7 @@ Every change to an adventurer's gold.
 - `id`: Increasing number; entries of one adventurer are in balance order
 - `adventurerId`: Foreign key to `AdventurerProfile` (cascade delete)
 - `amount`, `balanceAfter`: Signed change and the balance after it
-- `sourceType`, `sourceId`: What caused it, unique together, so a source is paid or charged once: `BATTLE_VICTORY` and `TRAINING` (battle ID), `QUEST_REWARD` (`PlayerQuest` ID), `CHEST` (`Chest` ID), `SHOP_PURCHASE` (`Purchase` ID), `PRIZE_REDEMPTION` / `PRIZE_CANCELLATION` (`PrizeRedemption` ID), `ADMIN_ADJUSTMENT` (`requestId`), `OPENING_BALANCE` (gold from before the ledger, or of a demo adventurer)
+- `sourceType`, `sourceId`: What caused it, unique together, so a source is paid or charged once: `BATTLE_VICTORY` and `TRAINING` (battle ID), `QUEST_REWARD` (`PlayerQuest` ID), `CHEST` (`Chest` ID), `MAZE_CHEST` (`MazeVisit` ID), `SHOP_PURCHASE` (`Purchase` ID), `PRIZE_REDEMPTION` / `PRIZE_CANCELLATION` (`PrizeRedemption` ID), `ADMIN_ADJUSTMENT` (`requestId`), `OPENING_BALANCE` (gold from before the ledger, or of a demo adventurer)
 - `note`: Boss, quest, item or prize name at the time, or the admin's reason
 - `operatorId`: Staff member or admin who did it; for a battle, the one who started it. Empty when that account is deleted
 - **Rules**: `GoldService.change` is the only code that changes `AdventurerProfile.gold`. Entries are never edited or deleted; a mistake is corrected with an `ADMIN_ADJUSTMENT`. A change of `0` writes no entry.
@@ -210,8 +210,10 @@ Represents a World Boss adversary encountered at physical challenge nodes.
 - `name`: Display name (e.g., "Black Knight")
 - `hp`: Current baseline health points (e.g. `150`)
 - `maxHp`: Maximum health points (e.g. `150`)
-- `attackPower`: Base attack damage capacity (e.g. `15`)
-- `rewardGold`, `rewardMerit`: Paid for each victory (defaults `120` / `10`), editable at `/admin/rewards`. A battle uses the values from when it started.
+- `attackPower`: Counter-attacks deal 4/5 to 4/3 of it before armor (`15` gives 12–20)
+- `rewardGold`, `rewardMerit`: Paid for each victory (defaults `120` / `10`), editable at `/admin/rewards` with `maxHp` and `attackPower`. A battle uses the values from when it started.
+- `trophy`: Shown with the reward (e.g. `Black Knight Medal`); null for none
+- `mazeOnly`: Only met in mazes: `POST /battles` refuses it (`400` `MAZE_ONLY_BOSS`)
 - `createdAt`, `updatedAt`: Timestamps
 
 ### Battle (`battles` table)
@@ -222,7 +224,7 @@ Represents an authoritative combat session between an Adventurer (Player) and a 
 - `displayId`: Station the battle runs at
 - `operatorId`: Staff member who started it (set to null if the account is deleted)
 - `turnNumber`: Turns played so far
-- `state`: The full battle after the last turn as JSON, including the equipment, level and boss reward snapshots and the exam's turn limit. A charging element card is left out
+- `state`: The full battle after the last turn as JSON, including the equipment, level and boss snapshots and the exam's turn limit. A charging element card is left out
 - `playerHp`: Current player health in battle
 - `bossHp`: Current boss health in battle
 - `status`: Combat state string (`active`, `victory`, `defeat`, `completed` for training, `abandoned`)
@@ -230,11 +232,12 @@ Represents an authoritative combat session between an Adventurer (Player) and a 
 - `endedAt`: Battle termination timestamp (null while active)
 - `rewardGold`, `rewardMerit`: Granted upon victory or for a paid training run (`0` otherwise)
 - `paidTraining`: A finished training run that counts toward the daily paid runs
+- `inMaze`: Fought at a place in a maze; not counted for chest drops
 - `rewardItem`: Text/item reward descriptor (e.g. `Black Knight Medal`)
 - **Saved Every Turn**: A turn is computed on a copy and saved before anything is shown, so a turn that cannot be saved never happened (`503` `BATTLE_NOT_SAVED`). The final blow shares one transaction with the gold, merit, level and quest progress, or with the exam pass. After an API restart the battle goes on from the last turn; only a charging element card is lost.
 - **One Per Station**: At most one `active` battle per `displayId` (partial unique index, defined only in the migration SQL). Starting another returns `409` `BATTLE_IN_PROGRESS`. Abandoning an unfinished battle pays and costs nothing.
 - **Training**: A battle against a dummy that has no HP and never hits back, so it cannot be won or lost. It ends as `completed` after its turn limit; skills and levels work as in any battle. The state's `training` holds the turns left, total damage and best single hit. The last turn locks the adventurer, counts today's paid runs (a day in Taiwan, UTC+8) and pays if one is left. It advances no quest.
-- **Equipment Stats**: When a battle starts, the player's equipped weapon `attack` and armor `defense` are snapshotted into the battle state. Player damage is `32–45 + attack`; boss counter damage is `max(1, 12–20 − defense)`.
+- **Equipment Stats**: When a battle starts, the player's equipped weapon `attack` and armor `defense` are snapshotted into the battle state. Player damage is `32–45 + attack`; boss counter damage is `max(1, roll − defense)`, with a roll around the boss's `attackPower`.
 - **Action Card Combos**: In card mode, each battle keeps an in-memory cast slot (at most one pending element card), a 6-second combo deadline with a server timer, and a 2-second cooldown per physical card. Skills scale the base damage (`element-slash` / `steam-burst` ×1.5, `fire-tornado` ×2) or heal 30 HP (`healing-rain`); `steam-burst` skips the boss counter and a same-element pair fizzles, unless the adventurer learned its secret skill from a chest: `flame-burst` (fire, ×1.75), `water-shield` (water, half the counter) or `gale-step` (wind, no counter). Rules are code constants in `apps/api/src/battles/skills.ts`; each card's result is kept as a `BattleAction`.
 - **Skill Level Locks**: The adventurer's level is snapshotted at battle start (`playerLevel`). Each skill has a required level (`apps/api/src/progression/levels.ts`); a combo the adventurer has not learned is cast as `element-bolt` instead and reported as `lockedSkill`. Strike, element bolt and fizzles are always available.
 - **Server Authoritative Rule**: Damage, counterattacks, victory, and reward payouts are strictly calculated on the Game Server. Frontend displays and mobile actor terminals act purely as presentation and command triggers.
@@ -259,7 +262,7 @@ Rules for training, edited at `/admin/rewards`. A single row, created on the fir
 A chest an adventurer received, opened by staff at once or at a later guild scan.
 - `id`: CUID primary key
 - `adventurerId`: Foreign key to `AdventurerProfile` (cascade delete)
-- `sourceType`, `sourceId`: `BATTLE_VICTORY` (battle ID) or `QUEST_REWARD` (`PlayerQuest` ID), unique together, so a source gives one chest
+- `sourceType`, `sourceId`: `BATTLE_VICTORY` (battle ID), `QUEST_REWARD` (`PlayerQuest` ID) or `MAZE_KING` (`MazeVisit` ID), unique together, so a source gives one chest
 - `skillId`, `itemId`, `gold`: What it held, decided when it is opened; exactly one is set by then
 - `openedAt`, `openedById`: Null until opened; the staff member is set to null if the account is deleted
 - **Drops**: The first boss victory always drops one; later ones by chance, and surely after `maxDryWins` victories without. Saved in the same transaction as the victory or the quest reward. Training and exams drop nothing, and chests are never sold.
@@ -273,6 +276,20 @@ Edited at `/admin/rewards`. A single row, created on the first save; until then 
 - `maxDryWins`: Victories without a chest before a sure one (default `3`)
 - `skillPercent`, `itemPercent`: Chance of a secret skill or an item (defaults `30` / `30`, at most 100 together); the rest is gold
 - `gold`: Gold in a chest (default `50`)
+
+### Maze (`mazes` table) and MazePlace (`maze_places` table)
+A maze or dungeon set up at the venue, managed at `/admin/mazes`. A staff phone at `/staff/maze` is one place; scanning an adventurer's card there means they arrived.
+- `name`, `story`, `enabled`: Closed mazes are hidden from staff and accept no arrivals
+- `kingLast`: The king can only be challenged after every other place is done (default `true`)
+- `rewardsPerDay`: Runs per adventurer and day that pay (default `1`); later ones are for fun
+- Places have `name`, `story`, `sortOrder` and one `event`: `STORY`, `CHEST` (holds `gold`), `ENEMY` or `KING` (`bossId`; at most one king). Places may be visited in any order.
+
+### MazeRun (`maze_runs` table) and MazeVisit (`maze_visits` table)
+One adventurer's way through a maze, and the places they arrived at.
+- `MazeRun`: `paid` is decided when the run starts, at the first scan of the day (Taiwan, UTC+8) or on starting over after completing it; `completedAt` is set when every place is done
+- `MazeVisit`: One per run and place; `doneAt` is set when the story is shown, the chest is opened or the enemy is beaten
+- **Pays Once**: `doneAt` changes only once, in the same transaction as the gold, merit and chest. An unpaid run gives nothing. A defeat changes nothing, so the adventurer can try again with full HP.
+- **Battles**: Each place is its own station (`maze-<placeId>`), so phones at different places fight at the same time and never touch the stage. Beating the king of a paid run always gives a chest; other maze enemies drop none. Maze victories count for `defeat_boss` quests on that enemy.
 
 ### Stage (`stage` table)
 The station the staff phone is operating, so `/display` returns to it after a restart. A single row.
@@ -427,11 +444,20 @@ The platform implements a lightweight token-based authentication mechanism desig
 | `DELETE` | `/api/v1/players/:playerId/equipment/:slot` | **STAFF / ADMIN** | Unequip `WEAPON` or `ARMOR` |
 | `GET` | `/api/v1/bosses` | Public | List bosses |
 | `GET` | `/api/v1/bosses/:id` | Public | Get boss details |
+| `PATCH` | `/api/v1/bosses/:id` | **ADMIN only** | Set `maxHp`, `attackPower`, `rewardGold` and `rewardMerit`, from the next battle on |
 | `POST` | `/api/v1/battles/scan` | **STAFF / ADMIN** | Resolve a player and announce the scan to a display |
 | `POST` | `/api/v1/battles` | **STAFF / ADMIN** | Start a battle; needs a `requestId`. `409` `BATTLE_IN_PROGRESS` while the station has an unfinished one |
 | `GET` | `/api/v1/battles/active` | **STAFF / ADMIN** | The unfinished battle at `displayId`, or `null` |
 | `POST` | `/api/v1/battles/exam` | **STAFF / ADMIN** | Start the exam for the adventurer's next rank (`409` `MERIT_TOO_LOW`, `EXAM_NOT_REQUIRED`, `EXAM_PASSED`, `PROMOTION_PENDING`, `MAX_RANK`) |
 | `POST` | `/api/v1/battles/training` | **STAFF / ADMIN** | Start a training run at the dummy; needs a `requestId` |
+| `POST` | `/api/v1/battles/maze` | **STAFF / ADMIN** | Fight the enemy at a `placeId` the adventurer arrived at; needs a `requestId` (`409` `NOT_ARRIVED`, `PLACE_DONE`, `NO_ENEMY_HERE`) |
+| `GET` | `/api/v1/mazes` | **STAFF / ADMIN** | Open mazes with their places |
+| `POST` | `/api/v1/mazes/places/:id/arrive` | **STAFF / ADMIN** | An adventurer showed their card at a place; returns `ready`, `done`, `locked` or `completed` with the progress. `startOver` begins a new run after a completed one |
+| `POST` | `/api/v1/mazes/visits/:id/open-chest` | **STAFF / ADMIN** | Open the small chest at a place; opening it again pays nothing more |
+| `GET` | `/api/v1/admin/mazes` | **ADMIN only** | Every maze, closed ones included |
+| `POST` | `/api/v1/admin/mazes` | **ADMIN only** | Create a maze with its places |
+| `PUT` | `/api/v1/admin/mazes/:id` | **ADMIN only** | Save a maze; places with an `id` keep their visits, places left out are removed |
+| `DELETE` | `/api/v1/admin/mazes/:id` | **ADMIN only** | Delete a maze and its progress |
 | `GET` | `/api/v1/training/settings` | Public | Training rules (`turnLimit`, `rewardGold`, `rewardMerit`, `paidRunsPerDay`) |
 | `PUT` | `/api/v1/training/settings` | **ADMIN only** | Change them; turns and rewards from the next run on, the daily limit at once |
 | `POST` | `/api/v1/chests/:id/open` | **STAFF / ADMIN** | Open a chest and publish `chest.opened` to `displayId` (query, default `guild-01`); opening again returns the same contents |
@@ -480,8 +506,9 @@ The platform implements a lightweight token-based authentication mechanism desig
 - `/login`: Public login form with quick demo autofill buttons.
 - `/user`: Mobile-first Adventurer Dashboard. Displays display name, rank, guild merit, credential status, and read-only equipment / backpack.
 - `/user/profile`, `/user/quests`, `/user/rewards`: Adventurer sub-pages (rewards lists prizes and the adventurer's own redemptions).
-- `/admin`: Guild Administration Console with sidebar navigation for Dashboard, Adventurers, Ranks, Credentials, Staff, Quests, Promotions, and Rewards.
+- `/admin`: Guild Administration Console with sidebar navigation for Dashboard, Adventurers, Ranks, Credentials, Staff, Quests, Mazes, Promotions, and Rewards.
 - `/staff`: Staff console (`STAFF` / `ADMIN`): one phone switches between the guild, shop, training, boss, status, leaderboard and prize stations.
+- `/staff/maze`: A phone that is one place in a maze (`STAFF` / `ADMIN`).
 - `/guild`, `/actor/boss`, `/actor/shop/:shopId`: On-site staff terminals (`STAFF` / `ADMIN`).
 - `/status`, `/display`, `/display/:displayId`: Public on-site screens (no login required). `/display` follows the staff console's station; `/display/guild-01`, `/display/training-01`, `/display/status-01`, `/display/leaderboard-01` and `/display/prize-01` are the guild, training, status, leaderboard and prize big screens.
 

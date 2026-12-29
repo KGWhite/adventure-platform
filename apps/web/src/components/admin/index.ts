@@ -8,3 +8,4 @@ export * from './AdminQuestsView.js';
 export * from './AdminRewardsView.js';
 export * from './AdminShopView.js';
 export * from './AdminPrizesView.js';
+export * from './AdminMazesView.js';

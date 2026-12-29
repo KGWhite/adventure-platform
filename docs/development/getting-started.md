@@ -154,6 +154,8 @@ Accounts, profiles, credentials and example prizes need `SEED_DEMO_DATA=true` an
 - **Demo Adventurers**: `username: aria` and `username: leon`, both with `password: adventurer123` (Role: `USER`)
 - **Sample Credentials**: `ADV-DEV-001-QR` (QRCODE) and `ADV-DEV-001-NFC` (NFC) for Rookie Adventurer; `cred-demo-001` (Aria) and `cred-demo-002` (Leon), both QRCODE
 - **World Boss**: `boss-01` Black Knight (HP 150)
+- **Maze Enemies**: `slime` 史萊姆 (HP 60) and `dungeon-king` 地城之王 (HP 220)
+- **Demo Maze**: `maze-demo` 王城遠征, four places for `/staff/maze`
 - **Quests**: `公會新手報到 (First Steps in the Guild)` (`quest-starter-001`, confirmed by staff, once per adventurer, 50 merit) and `Defeat the Black Knight` (`quest-defeat-black-knight`, target `boss-01`, 200 gold / 20 merit)
 - **Reward Skeleton**: `Guild Welcome Badge` (type: `virtual_item`)
 
@@ -182,7 +184,7 @@ You can run services individually using pnpm workspace filtering:
   # or
   pnpm --filter @adventure-platform/api test
   ```
-- **API Integration Tests** (Shop + Equipment, Action Card Battle, Adventurer Progression, Staff Console, Quest Claim, Staff Accounts, Boss Reward, Rank Up, Quest Admin, Adventurer Registration, Lost Cards, Shop Admin, Leaderboard, Prizes, Production Hardening, Promotion Exam, Gold Ledger, Battle Recovery, Screens; requires a migrated database seeded with `SEED_DEMO_DATA=true`, including the `staff` account the suites log in with):
+- **API Integration Tests** (Shop + Equipment, Action Card Battle, Adventurer Progression, Staff Console, Quest Claim, Staff Accounts, Boss Reward, Rank Up, Quest Admin, Adventurer Registration, Lost Cards, Shop Admin, Leaderboard, Prizes, Production Hardening, Promotion Exam, Gold Ledger, Battle Recovery, Screens, Mazes; requires a migrated database seeded with `SEED_DEMO_DATA=true`, including the `staff` account the suites log in with):
   ```bash
   DATABASE_URL=postgresql://adventure_user:adventure_password@localhost:5432/adventure_platform_test \
     pnpm --filter @adventure-platform/api test:e2e

@@ -1,7 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { requireDatabase } from '../prisma/database-errors.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import type { BossData, UpdateBossRewardDto } from './bosses.types.js';
+import type { BossData, UpdateBossDto } from './bosses.types.js';
 
 const DEFAULT_BOSS: BossData = {
   id: 'boss-01',
@@ -11,6 +11,8 @@ const DEFAULT_BOSS: BossData = {
   attackPower: 15,
   rewardGold: 120,
   rewardMerit: 10,
+  trophy: 'Black Knight Medal',
+  mazeOnly: false,
 };
 
 @Injectable()
@@ -24,7 +26,7 @@ export class BossesService {
 
   async findAll(): Promise<BossData[]> {
     try {
-      const dbBosses = await (this.prisma as any).boss?.findMany?.();
+      const dbBosses = await (this.prisma as any).boss?.findMany?.({ orderBy: { createdAt: 'asc' } });
       if (dbBosses && dbBosses.length > 0) {
         return dbBosses.map((b: any) => ({
           id: b.id,
@@ -34,6 +36,8 @@ export class BossesService {
           attackPower: b.attackPower,
           rewardGold: b.rewardGold,
           rewardMerit: b.rewardMerit,
+          trophy: b.trophy,
+          mazeOnly: b.mazeOnly,
         }));
       }
     } catch {
@@ -43,9 +47,15 @@ export class BossesService {
   }
 
   /** Applies to battles started from now on. */
-  async updateReward(id: string, { rewardGold, rewardMerit }: UpdateBossRewardDto): Promise<BossData> {
+  async update(
+    id: string,
+    { maxHp, attackPower, rewardGold, rewardMerit }: UpdateBossDto,
+  ): Promise<BossData> {
     const updated = await requireDatabase(() =>
-      this.prisma.boss.updateMany({ where: { id }, data: { rewardGold, rewardMerit } }),
+      this.prisma.boss.updateMany({
+        where: { id },
+        data: { hp: maxHp, maxHp, attackPower, rewardGold, rewardMerit },
+      }),
     );
     if (updated.count === 0) {
       throw new NotFoundException(`Boss with ID '${id}' not found`);
@@ -67,6 +77,8 @@ export class BossesService {
           attackPower: dbBoss.attackPower,
           rewardGold: dbBoss.rewardGold,
           rewardMerit: dbBoss.rewardMerit,
+          trophy: dbBoss.trophy,
+          mazeOnly: dbBoss.mazeOnly,
         };
       }
     } catch {

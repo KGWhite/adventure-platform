@@ -631,7 +631,7 @@ export function GuildCounter({ active = true }: { active?: boolean } = {}) {
                       <p>
                         {needsConfirm
                           ? staffNote || '請依委託說明，當面確認冒險者已經完成。'
-                          : '持卡前往 Boss 戰鬥區域。Boss 操偶師（/actor/boss）掃描卡片進入戰鬥並擊敗黑騎士後，伺服器將自動認證討伐進度！'}
+                          : '持卡前往戰鬥區域。工作人員掃描卡片進入戰鬥，擊敗目標後會自動計算討伐進度！'}
                       </p>
                     </div>
                   </div>

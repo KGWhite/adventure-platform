@@ -48,11 +48,20 @@ enum GoldSource {
   ADMIN_ADJUSTMENT
   TRAINING
   CHEST
+  MAZE_CHEST
 }
 
 enum ChestSource {
   BATTLE_VICTORY
   QUEST_REWARD
+  MAZE_KING
+}
+
+enum MazeEvent {
+  STORY
+  CHEST
+  ENEMY
+  KING
 }
 
 enum ItemType {
@@ -140,6 +149,7 @@ model AdventurerProfile {
   playerItems        PlayerItem[]
   purchases          Purchase[]
   prizeRedemptions   PrizeRedemption[]
+  mazeRuns           MazeRun[]
 
   @@map("adventurer_profiles")
 }
@@ -309,9 +319,14 @@ model Boss {
   attackPower Int
   rewardGold  Int      @default(120)
   rewardMerit Int      @default(10)
+  /// Shown with the reward of a victory; null for none
+  trophy      String?
+  /// Only met in mazes: not offered at the boss station
+  mazeOnly    Boolean  @default(false)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
   battles     Battle[]
+  mazePlaces  MazePlace[]
 
   @@map("bosses")
 }
@@ -341,6 +356,8 @@ model Battle {
   rewardItem   String?
   /// A finished training run that counts toward the daily paid runs
   paidTraining Boolean           @default(false)
+  /// Fought at a place in a maze, which has its own chests
+  inMaze       Boolean           @default(false)
   player       AdventurerProfile @relation(fields: [playerId], references: [id], onDelete: Cascade)
   boss         Boss?             @relation(fields: [bossId], references: [id], onDelete: Cascade)
   operator     User?             @relation(fields: [operatorId], references: [id], onDelete: SetNull)
@@ -565,4 +582,72 @@ model ChestSettings {
   gold         Int
 
   @@map("chest_settings")
+}
+
+/// A maze or dungeon: places an adventurer visits, each with one event.
+model Maze {
+  id            String      @id @default(cuid())
+  name          String
+  story         String      @default("")
+  enabled       Boolean     @default(true)
+  /// The king can only be challenged after every other place is done
+  kingLast      Boolean     @default(true)
+  /// Runs a day that pay an adventurer; later ones are for fun
+  rewardsPerDay Int         @default(1)
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+  places        MazePlace[]
+  runs          MazeRun[]
+
+  @@map("mazes")
+}
+
+model MazePlace {
+  id        String      @id @default(cuid())
+  mazeId    String
+  name      String
+  story     String      @default("")
+  sortOrder Int
+  event     MazeEvent
+  /// What a CHEST place holds
+  gold      Int         @default(0)
+  /// Who waits at an ENEMY or KING place
+  bossId    String?
+  maze      Maze        @relation(fields: [mazeId], references: [id], onDelete: Cascade)
+  boss      Boss?       @relation(fields: [bossId], references: [id], onDelete: Restrict)
+  visits    MazeVisit[]
+
+  @@index([mazeId])
+  @@map("maze_places")
+}
+
+/// One adventurer's way through a maze. A new day starts a new run.
+model MazeRun {
+  id           String            @id @default(cuid())
+  mazeId       String
+  adventurerId String
+  /// Whether this run pays; decided when it starts
+  paid         Boolean
+  startedAt    DateTime          @default(now())
+  completedAt  DateTime?
+  maze         Maze              @relation(fields: [mazeId], references: [id], onDelete: Cascade)
+  adventurer   AdventurerProfile @relation(fields: [adventurerId], references: [id], onDelete: Cascade)
+  visits       MazeVisit[]
+
+  @@index([mazeId, adventurerId, startedAt])
+  @@map("maze_runs")
+}
+
+model MazeVisit {
+  id        String    @id @default(cuid())
+  runId     String
+  placeId   String
+  arrivedAt DateTime  @default(now())
+  /// Set once the event is over: read, opened or won
+  doneAt    DateTime?
+  run       MazeRun   @relation(fields: [runId], references: [id], onDelete: Cascade)
+  place     MazePlace @relation(fields: [placeId], references: [id], onDelete: Cascade)
+
+  @@unique([runId, placeId])
+  @@map("maze_visits")
 }

@@ -7,7 +7,8 @@ export type GoldSource =
   | 'PRIZE_CANCELLATION'
   | 'ADMIN_ADJUSTMENT'
   | 'TRAINING'
-  | 'CHEST';
+  | 'CHEST'
+  | 'MAZE_CHEST';
 
 export interface GoldEntry {
   id: number;

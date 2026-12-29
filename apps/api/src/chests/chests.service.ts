@@ -94,6 +94,7 @@ export class ChestsService {
           playerId: battle.playerId,
           status: 'victory',
           bossId: { not: null },
+          inMaze: false,
           endedAt: { gt: last.createdAt },
         },
       })) >= maxDryWins;

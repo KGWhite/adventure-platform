@@ -27,6 +27,7 @@ const SOURCE_LABELS: Record<GoldSource, string> = {
   QUEST_REWARD: '任務獎勵',
   TRAINING: '練功',
   CHEST: '打開寶箱',
+  MAZE_CHEST: '迷宮寶箱',
   SHOP_PURCHASE: '商店購買',
   PRIZE_REDEMPTION: '兌換獎品',
   PRIZE_CANCELLATION: '取消兌換',

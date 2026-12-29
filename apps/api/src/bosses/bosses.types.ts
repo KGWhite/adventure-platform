@@ -12,9 +12,26 @@ export interface BossData {
   /** Paid for each victory */
   rewardGold: number;
   rewardMerit: number;
+  /** Shown with the reward of a victory */
+  trophy: string | null;
+  /** Only met in mazes: not offered at the boss station */
+  mazeOnly: boolean;
 }
 
-export class UpdateBossRewardDto {
+export const MAX_BOSS_HP = 10_000;
+export const MAX_ATTACK_POWER = 1_000;
+
+export class UpdateBossDto {
+  @IsInt()
+  @Min(1)
+  @Max(MAX_BOSS_HP)
+  maxHp!: number;
+
+  @IsInt()
+  @Min(0)
+  @Max(MAX_ATTACK_POWER)
+  attackPower!: number;
+
   @IsInt()
   @Min(0)
   @Max(MAX_PAYOUT)

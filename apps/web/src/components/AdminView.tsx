@@ -16,6 +16,7 @@ import {
   AdminRewardsView,
   AdminShopView,
   AdminPrizesView,
+  AdminMazesView,
   type AdminSummaryMetrics,
 } from './admin/index.js';
 
@@ -32,6 +33,7 @@ export function AdminView() {
     if (p.includes('/quests')) return 'quests';
     if (p.includes('/shop')) return 'shop';
     if (p.includes('/prizes')) return 'prizes';
+    if (p.includes('/mazes')) return 'mazes';
     if (p.includes('/promotions')) return 'promotions';
     if (p.includes('/rewards')) return 'rewards';
     return 'dashboard';
@@ -159,6 +161,8 @@ export function AdminView() {
         return <AdminShopView apiUrl={apiUrl} token={token} ranks={ranks} />;
       case 'prizes':
         return <AdminPrizesView apiUrl={apiUrl} token={token} ranks={ranks} />;
+      case 'mazes':
+        return <AdminMazesView apiUrl={apiUrl} token={token} />;
       case 'promotions':
         return <AdminPromotionsView apiUrl={apiUrl} token={token} onReviewed={loadData} />;
       case 'rewards':

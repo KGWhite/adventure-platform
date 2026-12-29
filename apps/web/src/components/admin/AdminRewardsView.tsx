@@ -11,84 +11,20 @@ import type { ChestSettings } from '../../types/chest.js';
 import { EmptyState, ErrorState, LoadingState, PageHeader } from '../common/index.js';
 import { MAX_PAYOUT, isWholeNumber } from './payout.js';
 
-interface BossRewardFormProps {
-  boss: BossInfo;
-  apiUrl: string;
-  token: string | null;
-}
-
-function BossRewardForm({ boss, apiUrl, token }: BossRewardFormProps) {
-  const [gold, setGold] = useState(String(boss.rewardGold));
-  const [merit, setMerit] = useState(String(boss.rewardMerit));
-  const [result, setResult] = useState<{ severity: 'success' | 'error'; text: string } | null>(null);
-  const [isSaving, setIsSaving] = useState(false);
-
-  const handleSubmit = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!isWholeNumber(gold, 0, MAX_PAYOUT) || !isWholeNumber(merit, 0, MAX_PAYOUT)) {
-      setResult({ severity: 'error', text: `金幣與功績需為 0 到 ${MAX_PAYOUT} 的整數` });
-      return;
-    }
-    setIsSaving(true);
-    setResult(null);
-    try {
-      const res = await fetch(`${apiUrl}/api/v1/bosses/${boss.id}/reward`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ rewardGold: Number(gold), rewardMerit: Number(merit) }),
-      });
-      if (!res.ok) throw new Error(`儲存失敗 (HTTP ${res.status})`);
-      setResult({ severity: 'success', text: '已儲存，從下一場戰鬥開始生效。' });
-    } catch (err) {
-      setResult({ severity: 'error', text: err instanceof Error ? err.message : '儲存失敗' });
-    } finally {
-      setIsSaving(false);
-    }
-  };
-
-  return (
-    <Paper
-      component="form"
-      variant="outlined"
-      noValidate
-      onSubmit={handleSubmit}
-      sx={{ p: 3, borderRadius: 3, borderColor: 'divider' }}
-    >
-      <Typography variant="h6" component="h2" sx={{ fontWeight: 800, mb: 2 }}>
-        擊敗 {boss.name}
-      </Typography>
-      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
-        <TextField
-          label="金幣"
-          value={gold}
-          onChange={(e) => setGold(e.target.value)}
-          slotProps={{ htmlInput: { inputMode: 'numeric' } }}
-        />
-        <TextField
-          label="功績"
-          value={merit}
-          onChange={(e) => setMerit(e.target.value)}
-          slotProps={{ htmlInput: { inputMode: 'numeric' } }}
-        />
-        <Button type="submit" variant="contained" disabled={isSaving}>
-          {isSaving ? '儲存中...' : '儲存'}
-        </Button>
-      </Stack>
-      {result && (
-        <Alert severity={result.severity} sx={{ mt: 2 }}>
-          {result.text}
-        </Alert>
-      )}
-    </Paper>
-  );
-}
-
 interface SettingsField<T> {
   key: keyof T & string;
   label: string;
   min: number;
   max: number;
 }
+
+// Same limits as the API
+const BOSS_FIELDS: SettingsField<BossInfo>[] = [
+  { key: 'maxHp', label: 'HP', min: 1, max: 10_000 },
+  { key: 'attackPower', label: '攻擊力', min: 0, max: 1_000 },
+  { key: 'rewardGold', label: '金幣', min: 0, max: MAX_PAYOUT },
+  { key: 'rewardMerit', label: '功績', min: 0, max: MAX_PAYOUT },
+];
 
 const TRAINING_FIELDS: SettingsField<TrainingSettings>[] = [
   { key: 'turnLimit', label: '每次回合數', min: 1, max: 20 },
@@ -111,8 +47,8 @@ interface SettingsFormProps<T> {
   savedText: string;
   fields: SettingsField<T>[];
   settings: T;
-  /** Saves with PUT */
   url: string;
+  method?: 'PUT' | 'PATCH';
   token: string | null;
   validate?: (settings: T) => string | null;
 }
@@ -124,6 +60,7 @@ function SettingsForm<T extends object>({
   fields,
   settings,
   url,
+  method = 'PUT',
   token,
   validate,
 }: SettingsFormProps<T>) {
@@ -148,7 +85,7 @@ function SettingsForm<T extends object>({
     setResult(null);
     try {
       const res = await fetch(url, {
-        method: 'PUT',
+        method,
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify(next),
       });
@@ -241,7 +178,7 @@ export function AdminRewardsView({ apiUrl, token, onOpenQuests }: AdminRewardsVi
     <Box sx={{ width: '100%' }}>
       <PageHeader
         title="獎勵設定 (Rewards)"
-        subtitle="設定擊敗 Boss 與練功的獎勵，以及寶箱的機率。委託的報酬請在任務管理設定。"
+        subtitle="設定每個敵人的強度和獎勵、練功的獎勵，以及寶箱的機率。委託的報酬請在任務管理設定。"
         action={
           <Button variant="outlined" onClick={onOpenQuests} sx={{ borderRadius: 2 }}>
             前往任務管理
@@ -255,10 +192,20 @@ export function AdminRewardsView({ apiUrl, token, onOpenQuests }: AdminRewardsVi
       ) : (
         <Stack spacing={2.5}>
           {bosses.length === 0 && (
-            <EmptyState title="尚無 Boss" description="目前沒有可以設定獎勵的 Boss。" />
+            <EmptyState title="尚無 Boss" description="目前沒有可以設定的 Boss。" />
           )}
           {bosses.map((boss) => (
-            <BossRewardForm key={boss.id} boss={boss} apiUrl={apiUrl} token={token} />
+            <SettingsForm
+              key={boss.id}
+              title={boss.mazeOnly ? `${boss.name}（迷宮）` : boss.name}
+              note="每次反擊的傷害是攻擊力的 0.8 到 1.33 倍，再扣掉冒險者的防禦。"
+              savedText="已儲存，從下一場戰鬥開始生效。"
+              fields={BOSS_FIELDS}
+              settings={boss}
+              url={`${apiUrl}/api/v1/bosses/${boss.id}`}
+              method="PATCH"
+              token={token}
+            />
           ))}
           {training && (
             <SettingsForm
