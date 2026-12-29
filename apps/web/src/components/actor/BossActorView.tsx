@@ -77,6 +77,7 @@ interface MazeFight {
   enemyName: string;
   // The battle is over and the adventurer moves on
   onDone: () => void;
+  onFighting?: (fighting: boolean) => void;
 }
 
 export function BossActorView({
@@ -126,6 +127,9 @@ export function BossActorView({
   const addLog = (msg: string) => {
     setActionLog((prev) => [`[${new Date().toLocaleTimeString()}] ${msg}`, ...prev.slice(0, 9)]);
   };
+
+  const inBattle = activeBattle !== null;
+  useEffect(() => mazeFight?.onFighting?.(inBattle), [inBattle]);
 
   // Fetch bosses list on mount
   useEffect(() => {

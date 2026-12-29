@@ -134,7 +134,7 @@ describe('Screens (e2e)', () => {
         hp: missed.playerHp,
         maxHp: missed.playerMaxHp,
       },
-      boss: { name: missed.bossName, hp: missed.bossHp, maxHp: missed.bossMaxHp },
+      boss: { id: 'boss-01', name: missed.bossName, hp: missed.bossHp, maxHp: missed.bossMaxHp },
       turnNumber: 2,
       exam: null,
       training: null,

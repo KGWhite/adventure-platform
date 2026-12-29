@@ -1,6 +1,6 @@
 import type { CSSProperties, ReactNode } from 'react';
 import { useViewport } from '../../hooks/useViewport.js';
-import { drawLand } from './art.js';
+import { drawLand, rect } from './art.js';
 import { PixelScene } from './PixelScene.js';
 import './PixelScreen.css';
 
@@ -18,6 +18,8 @@ interface PixelScreenProps {
   connected?: boolean;
   audio?: { enabled: boolean; onToggle: () => void };
   sunset?: boolean;
+  /** Underground: no scenery, and more room for the content. */
+  dark?: boolean;
   /** Draws figures into the scenery; the numbers are art pixels. */
   draw?: (g: CanvasRenderingContext2D, stage: Stage) => void;
   className?: string;
@@ -31,6 +33,7 @@ export function PixelScreen({
   connected = true,
   audio,
   sunset = false,
+  dark = false,
   draw,
   className = '',
   children,
@@ -49,13 +52,17 @@ export function PixelScreen({
   const ground = height - FOOT;
 
   return (
-    <div className={`pixel-screen ${className}`} style={{ '--px': `${px}px`, '--w': width } as CSSProperties}>
+    <div
+      className={`pixel-screen ${dark ? 'dark' : ''} ${className}`}
+      style={{ '--px': `${px}px`, '--w': width } as CSSProperties}
+    >
       <PixelScene
         width={width}
         height={height}
         className="pixel-screen-scene"
         draw={(g) => {
-          drawLand(g, width, height, ground, sunset);
+          if (dark) rect(g, '#14121f', 0, 0, width, height);
+          else drawLand(g, width, height, ground, sunset);
           draw?.(g, { width, ground });
         }}
       />

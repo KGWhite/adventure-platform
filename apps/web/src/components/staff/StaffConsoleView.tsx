@@ -6,6 +6,7 @@ import { BossActorView } from '../actor/BossActorView.js';
 import { ShopActorView } from '../actor/ShopActorView.js';
 import { GuildCounter } from '../guild/GuildCounter.js';
 import { LeaderboardStationControl } from './LeaderboardStationControl.js';
+import { MazeStationControl } from './MazeStationControl.js';
 import { PrizeStationControl } from './PrizeStationControl.js';
 import { StatusStationControl } from './StatusStationControl.js';
 import './StaffConsoleView.css';
@@ -29,6 +30,8 @@ function StationControl({ nodeId, active }: { nodeId: StationNodeId; active: boo
       return <LeaderboardStationControl />;
     case 'prize-01':
       return <PrizeStationControl nodeId={nodeId} active={active} />;
+    case 'maze-01':
+      return <MazeStationControl nodeId={nodeId} active={active} />;
   }
 }
 
@@ -79,7 +82,7 @@ export function StaffConsoleView() {
         </div>
         <div className="staff-topbar-actions">
           <a href="/staff/maze" className="staff-link">
-            🧭 迷宮
+            🧭 據點
           </a>
           <a href="/display" target="_blank" rel="noreferrer" className="staff-link">
             📺 大螢幕

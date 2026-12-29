@@ -8,6 +8,7 @@ export const STATIONS = [
   { nodeId: 'status-01', icon: '🛡️', label: '狀態' },
   { nodeId: 'leaderboard-01', icon: '🏆', label: '排行榜' },
   { nodeId: 'prize-01', icon: '🎁', label: '兌換所' },
+  { nodeId: 'maze-01', icon: '🗺️', label: '迷宮' },
 ] as const;
 
 export type StationNodeId = (typeof STATIONS)[number]['nodeId'];

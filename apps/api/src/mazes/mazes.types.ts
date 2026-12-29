@@ -1,4 +1,4 @@
-import { MazeEvent } from '@prisma/client';
+import { MazeEvent, MazeMode } from '@prisma/client';
 import { Transform, Type } from 'class-transformer';
 import {
   ArrayMaxSize,
@@ -6,6 +6,7 @@ import {
   IsArray,
   IsBoolean,
   IsEnum,
+  IsIn,
   IsInt,
   IsNotEmpty,
   IsOptional,
@@ -17,6 +18,7 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { MAX_PAYOUT } from '../bosses/bosses.types.js';
+import { DIRECTIONS, type Direction, MAZE_MAPS, type MazeMap } from './maze-maps.js';
 
 const MAX_PLACES = 30;
 
@@ -77,6 +79,16 @@ export class SaveMazeDto {
   @Max(100)
   rewardsPerDay!: number;
 
+  @IsEnum(MazeMode)
+  mode!: MazeMode;
+
+  @ValidateIf((maze: SaveMazeDto) => maze.mode === 'SCREEN')
+  @IsIn(MAZE_MAPS.map((map) => map.id))
+  mapId?: string | null;
+
+  @IsBoolean()
+  keepHp!: boolean;
+
   /** In the order they are shown; places left out are removed */
   @IsArray()
   @ArrayMinSize(1)
@@ -97,6 +109,16 @@ export class ArriveDto {
   startOver?: boolean;
 }
 
+export class MoveDto {
+  /** Where the phone thinks the adventurer stands, so a resent move counts once */
+  @IsInt()
+  @Min(0)
+  from!: number;
+
+  @IsIn(DIRECTIONS)
+  direction!: Direction;
+}
+
 export interface MazePlaceView {
   id: string;
   name: string;
@@ -113,6 +135,9 @@ export interface MazeView {
   enabled: boolean;
   kingLast: boolean;
   rewardsPerDay: number;
+  mode: MazeMode;
+  mapId: string | null;
+  keepHp: boolean;
   places: MazePlaceView[];
 }
 
@@ -148,4 +173,29 @@ export interface MazeFight {
   placeName: string;
   king: boolean;
   paid: boolean;
+  /** HP the adventurer starts with; null is full */
+  hp: number | null;
+}
+
+/**
+ * An adventurer walking a maze on the big screen. Anyone can open a screen, so
+ * card values and player ids stay out.
+ */
+export interface MazeWalk {
+  runId: string;
+  maze: { name: string; story: string };
+  player: { name: string; rank: string; level: number; hp: number; maxHp: number };
+  map: MazeMap;
+  /** Cells are counted from the top left, row by row */
+  position: number;
+  trail: number[];
+  /** Cells passed by the last move, for the walking animation */
+  path: number[];
+  places: { name: string; event: MazeEvent; bossId: string | null; cell: number; done: boolean }[];
+  /** The place the adventurer stands at, if any */
+  here: { status: ArrivalStatus; visitId: string | null; place: MazePlaceView } | null;
+  paid: boolean;
+  /** Collected on this run */
+  gold: number;
+  completed: boolean;
 }

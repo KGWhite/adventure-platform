@@ -1,0 +1,42 @@
+/* Maze Display Node: additions to PixelScreen.css */
+
+.maze-board {
+  display: grid;
+  grid-template-columns: calc(336 * var(--px)) minmax(0, 1fr);
+  gap: calc(8 * var(--px));
+  align-items: start;
+}
+
+.maze-board .maze-map {
+  width: 100%;
+}
+
+.maze-side {
+  display: grid;
+  gap: calc(10 * var(--px));
+  overflow-wrap: anywhere;
+}
+
+.maze-side section {
+  display: grid;
+  gap: calc(3 * var(--px));
+}
+
+.pixel-screen .maze-done {
+  position: absolute;
+  top: calc(40 * var(--px));
+  left: calc(184 * var(--px));
+  width: max-content;
+  margin: 0;
+  transform: translateX(-50%);
+}
+
+@media (orientation: portrait) {
+  .maze-board {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .pixel-screen .maze-done {
+    left: 50%;
+  }
+}

@@ -1,4 +1,5 @@
 import type { BattleExam, BattleTraining } from '../battles/battles.types.js';
+import type { MazeWalk } from '../mazes/mazes.types.js';
 import type { PromotionStatus, RankUpData } from '../promotions/promotions.types.js';
 
 export type GameEventType =
@@ -35,7 +36,9 @@ export type GameEventType =
   | 'shop.scanned'
   | 'shop.item_previewed'
   | 'guild.scanned'
-  | 'station.cleared';
+  | 'station.cleared'
+  | 'maze.walked'
+  | 'maze.updated';
 
 export interface GameEvent<T = any> {
   type: GameEventType;
@@ -105,6 +108,8 @@ export interface BattleVictoryData {
   bossId: string;
   bossName: string;
   exam: BattleExam | null;
+  /** False on a run through a maze that no longer pays */
+  rewarded: boolean;
 }
 
 export interface BattleDefeatData {
@@ -263,4 +268,9 @@ export interface PrizePreviewedData {
 
 export interface StationClearedData {
   nodeId: string;
+}
+
+/** walk is null when the adventurer left. */
+export interface MazeWalkData {
+  walk: MazeWalk | null;
 }

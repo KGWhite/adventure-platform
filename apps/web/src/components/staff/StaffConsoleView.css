@@ -58,7 +58,7 @@
   top: 0;
   z-index: 20;
   display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 0.35rem;
   padding: 0.75rem;
   background: rgba(9, 13, 22, 0.96);
@@ -430,4 +430,46 @@
 
 .staff-maze-arrival .actor-main-content {
   padding: 0;
+}
+
+/* Maze on the big screen (station maze-01) */
+
+.staff-maze-pad {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 6rem));
+  gap: 0.5rem;
+  justify-content: center;
+}
+
+.staff-maze-pad button {
+  min-height: 4.5rem;
+  background: #1e293b;
+  border: 2px solid #fbbf24;
+  border-radius: 0.75rem;
+  color: #fff;
+  font-size: 1.75rem;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.staff-maze-pad button:disabled {
+  border-color: rgba(148, 163, 184, 0.2);
+  color: #475569;
+  cursor: default;
+}
+
+.staff-maze-pad .up {
+  grid-column: 2;
+}
+
+.staff-maze-pad .left {
+  grid-column: 1;
+}
+
+.staff-maze-pad .down {
+  grid-column: 2;
+}
+
+.staff-maze-pad .right {
+  grid-column: 3;
 }

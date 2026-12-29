@@ -8,6 +8,8 @@ import { AppModule } from './../src/app.module.js';
 import { AuthService } from './../src/auth/auth.service.js';
 import { BattlesService } from './../src/battles/battles.service.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
+import type { Direction } from './../src/mazes/maze-maps.js';
+import type { MazeWalk } from './../src/mazes/mazes.types.js';
 import { UsersService } from './../src/users/users.service.js';
 import { endActiveBattles } from './helpers/battles.js';
 import { staffAuthHeader } from './helpers/staff-auth.js';
@@ -26,6 +28,8 @@ const MAZE = {
   enabled: true,
   kingLast: true,
   rewardsPerDay: 1,
+  mode: 'ON_SITE',
+  keepHp: false,
   places: [TOWN, MINE, FOREST, CASTLE],
 };
 
@@ -88,6 +92,7 @@ describe('Mazes (e2e)', () => {
       data: { gold: 50, merit: 20, level: 2, lastSeenLevel: 2 },
     });
     await prisma.boss.update({ where: { id: 'slime' }, data: { attackPower: 6 } });
+    await prisma.boss.update({ where: { id: 'dungeon-king' }, data: { attackPower: 15 } });
   };
 
   beforeAll(async () => {
@@ -286,5 +291,171 @@ describe('Mazes (e2e)', () => {
       displayId: 'maze-e2e-station',
       requestId: randomUUID(),
     }).expect(400);
+  });
+
+  describe('on the big screen', () => {
+    const SCREEN = { mode: 'SCREEN', mapId: 'forest', keepHp: true, kingLast: false };
+    // On the forest map: spot 1 is the mine, 2 the forest, K the castle
+    const PLACES = [MINE, FOREST, CASTLE];
+
+    const enter = (maze: { id: string }, body: object = {}) =>
+      call(staff, 'post', `/mazes/${maze.id}/enter`, { credentialValue: ARIA, ...body });
+    const walk = async (): Promise<MazeWalk> =>
+      (await call(staff, 'get', '/mazes/walk').expect(200)).body.walk;
+    const move = (from: number, direction: Direction) =>
+      call(staff, 'post', '/mazes/walk/move', { from, direction });
+
+    /** Presses direction keys along the shortest way to a mark on the map. */
+    const walkTo = async (mark: string): Promise<MazeWalk> => {
+      let state = await walk();
+      const cells = state.map.rows.join('');
+      const columns = state.map.rows[0].length;
+      const steps: [Direction, number][] = [
+        ['UP', -columns],
+        ['DOWN', columns],
+        ['LEFT', -1],
+        ['RIGHT', 1],
+      ];
+      const goal = cells.indexOf(mark);
+      const toGoal = new Map([[goal, 0]]);
+      for (const [cell, distance] of toGoal) {
+        for (const [, step] of steps) {
+          const next = cell + step;
+          if (cells[next] !== '#' && !toGoal.has(next)) toGoal.set(next, distance + 1);
+        }
+      }
+      while (state.position !== goal) {
+        const { position } = state;
+        const [direction] = steps.find(
+          ([, step]) => toGoal.get(position + step) === toGoal.get(position)! - 1,
+        )!;
+        state = (await move(position, direction).expect(200)).body;
+        expect(state.position).not.toBe(position);
+      }
+      return state;
+    };
+
+    it('needs a map with room for every place', async () => {
+      const refuse = (changes: object) =>
+        call(admin, 'post', '/admin/mazes', { ...MAZE, ...SCREEN, ...changes }).expect(400);
+      await refuse({ mapId: undefined });
+      await refuse({ mapId: 'nowhere' });
+      await refuse({ places: Array(6).fill(TOWN) });
+      const { body } = await call(admin, 'get', '/admin/mazes/maps').expect(200);
+      expect(body.map(({ id, spots }: any) => [id, spots])).toEqual([
+        ['forest', 5],
+        ['dungeon', 7],
+        ['castle', 9],
+      ]);
+    });
+
+    it('walks to the king and shows what the run brought', async () => {
+      const maze = await create({ ...SCREEN, places: PLACES });
+      const entrance = (await enter(maze).expect(200)).body;
+      expect(entrance).toMatchObject({ here: null, trail: [entrance.position], gold: 0 });
+      expect(entrance.player).toMatchObject({ name: 'Aria' });
+      expect(entrance.player.id).toBeUndefined();
+
+      // A wall, then the same press sent twice
+      expect((await move(entrance.position, 'UP').expect(200)).body.position).toBe(
+        entrance.position,
+      );
+      const first = (await move(entrance.position, 'DOWN').expect(200)).body;
+      expect(first.position).not.toBe(entrance.position);
+      expect((await move(entrance.position, 'DOWN').expect(200)).body).toMatchObject({
+        position: first.position,
+        path: [],
+      });
+
+      const mine = await walkTo('1');
+      expect(mine.here).toMatchObject({ status: 'ready', place: { name: '礦坑' } });
+      await openChest(mine.here!.visitId!).expect(200);
+      expect(await walk()).toMatchObject({ gold: 20, here: { status: 'done' } });
+
+      // The king is the end, with the slime left behind
+      const castle = await walkTo('K');
+      expect(castle).toMatchObject({ completed: false, here: { status: 'ready' } });
+      await win(maze.places[2]);
+      expect(await walk()).toMatchObject({ completed: true, gold: 140, paid: true });
+      expect((await enter(maze).expect(200)).body).toMatchObject({ completed: true });
+      expect((await enter(maze, { startOver: true }).expect(200)).body).toMatchObject({
+        completed: false,
+        paid: false,
+        position: entrance.position,
+      });
+    });
+
+    it('carries wounds to the next battle and heals a loser', async () => {
+      const maze = await create({ ...SCREEN, places: PLACES });
+      await enter(maze).expect(200);
+      await walkTo('2');
+      baseDamage.mockReturnValue(1);
+      const { body: started } = await fight(maze.places[1]).expect(201);
+      expect(started).toMatchObject({ displayId: 'maze-01', playerHp: started.playerMaxHp });
+
+      // Nobody moves or leaves while fighting; the same adventurer may come back
+      const { position } = await walk();
+      await move(position, 'UP').expect(409);
+      await call(staff, 'post', '/mazes/walk/leave').expect(409);
+      await enter(maze, { credentialValue: LEON }).expect(409);
+      await enter(maze).expect(200);
+
+      const { playerHp } = await attack(started.id);
+      expect(playerHp).toBeLessThan(started.playerMaxHp);
+      baseDamage.mockReturnValue(999);
+      expect((await attack(started.id)).status).toBe('victory');
+      expect((await walk()).player.hp).toBe(playerHp);
+
+      await walkTo('K');
+      await prisma.boss.update({ where: { id: 'dungeon-king' }, data: { attackPower: 900 } });
+      baseDamage.mockReturnValue(1);
+      const { body: king } = await fight(maze.places[2]).expect(201);
+      expect(king.playerHp).toBe(playerHp);
+      expect((await attack(king.id)).status).toBe('defeat');
+      expect((await walk()).player.hp).toBe(king.playerMaxHp);
+      expect((await fight(maze.places[2]).expect(201)).body.playerHp).toBe(king.playerMaxHp);
+    });
+
+    it('shows one adventurer at a time and lets each continue where they left', async () => {
+      const maze = await create({ ...SCREEN, places: PLACES });
+      await enter(maze).expect(200);
+      const { position, trail } = await walkTo('2');
+      await enter(maze, { credentialValue: LEON }).expect(200);
+      expect((await walk()).player.name).toBe('Leon');
+      await fight(maze.places[1]).expect(409);
+
+      expect((await enter(maze).expect(200)).body).toMatchObject({ position, trail });
+      await call(staff, 'post', '/mazes/walk/leave').expect(204);
+      expect(await walk()).toBeNull();
+      await move(position, 'UP').expect(409);
+      expect((await enter(maze).expect(200)).body).toMatchObject({ position, trail });
+    });
+
+    it('starts at the entrance again on a new map, with the places already done', async () => {
+      const maze = await create({ ...SCREEN, places: PLACES });
+      await enter(maze).expect(200);
+      const mine = await walkTo('1');
+      await openChest(mine.here!.visitId!).expect(200);
+      const { places } = maze;
+      await call(admin, 'put', `/admin/mazes/${maze.id}`, {
+        ...MAZE,
+        ...SCREEN,
+        mapId: 'castle',
+        places: PLACES.map((place, i) => ({ ...place, id: places[i].id })),
+      }).expect(200);
+      await move(mine.position, 'UP').expect(409);
+      const { body } = await enter(maze).expect(200);
+      expect(body).toMatchObject({ map: { id: 'castle' }, gold: 20, trail: [body.position] });
+      expect(body.places.map(({ done }: any) => done)).toEqual([true, false, false]);
+    });
+
+    it('keeps the two ways of playing apart', async () => {
+      const screen = await create({ ...SCREEN, places: PLACES });
+      const onSite = await create({ places: PLACES });
+      await call(staff, 'post', `/mazes/places/${screen.places[0].id}/arrive`, {
+        credentialValue: ARIA,
+      }).expect(409);
+      await enter(onSite).expect(409);
+    });
   });
 });

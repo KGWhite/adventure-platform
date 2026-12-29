@@ -1,35 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Maze, MazeArrival, OpenedMazeChest } from '../../types/maze.js';
-import { apiFetch } from '../../utils/apiFetch.js';
 import { MAZE_EVENTS } from '../../utils/mazeEvents.js';
+import { mazeRequest } from '../../utils/mazeRequest.js';
 import { rankLabel } from '../../utils/rankLabel.js';
-import { stationErrorMessage } from '../../utils/stationError.js';
 import { BossActorView } from '../actor/BossActorView.js';
 import { StaffCardScanner } from './StaffCardScanner.js';
 import './StaffConsoleView.css';
 
 // The phone stays at its place when the page is reloaded
 const PLACE_KEY = 'staff-maze-place';
-
-/** Every request here can be sent again without counting twice. */
-async function request<T>(path: string, body?: object): Promise<T> {
-  let res: Response;
-  try {
-    res = await apiFetch(
-      `/api/v1/mazes${path}`,
-      body && {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-      },
-    );
-  } catch {
-    throw new Error('網路不穩，請再試一次。');
-  }
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(stationErrorMessage(data, `操作失敗 (${res.status})`));
-  return data as T;
-}
 
 // /staff/maze: this phone is a place in a maze. Adventurers arrive by showing
 // their card. It never touches the stage, so many phones can do this at once.
@@ -55,7 +34,14 @@ export function StaffMazeView() {
     }
   };
 
-  const loadMazes = useCallback(() => run(async () => setMazes(await request<Maze[]>(''))), []);
+  const loadMazes = useCallback(
+    () =>
+      run(async () => {
+        const all = await mazeRequest<Maze[]>('');
+        setMazes(all.filter(({ mode }) => mode === 'ON_SITE'));
+      }),
+    [],
+  );
 
   useEffect(() => {
     loadMazes();
@@ -84,7 +70,7 @@ export function StaffMazeView() {
 
   const arrive = (credentialValue: string, startOver = false) =>
     run(async () => {
-      const next = await request<MazeArrival>(`/places/${placeId}/arrive`, {
+      const next = await mazeRequest<MazeArrival>(`/places/${placeId}/arrive`, {
         credentialValue,
         startOver,
       });
@@ -95,7 +81,7 @@ export function StaffMazeView() {
 
   const openChest = () =>
     run(async () => {
-      const opened = await request<OpenedMazeChest>(`/visits/${arrival!.visitId}/open-chest`, {});
+      const opened = await mazeRequest<OpenedMazeChest>(`/visits/${arrival!.visitId}/open-chest`, {});
       setChest(opened);
       setArrival((current) => {
         if (!current) return current;
@@ -112,7 +98,7 @@ export function StaffMazeView() {
   const renderPlaces = () => {
     if (!mazes) return null;
     if (mazes.length === 0) {
-      return <p className="staff-status-meta">目前沒有開放的迷宮，請管理員到後台建立或開放。</p>;
+      return <p className="staff-status-meta">目前沒有開放的現場迷宮，請管理員到後台建立或開放。用大螢幕走的迷宮在總控台的「迷宮」。</p>;
     }
     return mazes.map(({ id, name, places }) => (
       <section key={id} className="staff-panel">

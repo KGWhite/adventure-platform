@@ -98,10 +98,32 @@ const CHEST_OPEN = [
   'kddwddddddwddk',
   'kkkkkkkkkkkkkk',
 ];
+const SLIME = [
+  '....gggg....',
+  '..gggggggg..',
+  '.ggwgggggg..',
+  '.gwggggggggg',
+  'gggkggggkggg',
+  'gggkggggkggg',
+  'gggggggggggg',
+  'dggggggggggd',
+  '.dddddddddd.',
+];
+const SIGN = [
+  '..dddddddd..',
+  '.dwwwwwwwwd.',
+  '.dwkkkkkkwd.',
+  '.dwwwwwwwwd.',
+  '.dwkkkkwwwd.',
+  '..dddddddd..',
+  '.....dd.....',
+  '.....dd.....',
+  '.....dd.....',
+];
 export const HERO_SCALE = 3;
 export const HERO_HEIGHT = HERO.length * HERO_SCALE;
 
-function rect(g: Draw, color: string, x: number, y: number, w: number, h: number) {
+export function rect(g: Draw, color: string, x: number, y: number, w: number, h: number) {
   g.fillStyle = color;
   g.fillRect(Math.round(x), Math.round(y), w, h);
 }
@@ -149,6 +171,37 @@ export function drawHero(
 export function drawKnight(g: Draw, centerX: number, y: number, scale = HERO_SCALE) {
   const colors = { k: '#26263a', g: '#5b5b78', r: '#d8392b', y: '#ffd23e', m: '#dfe8f0' };
   drawFigure(g, KNIGHT, colors, centerX, y, scale);
+}
+
+/** An enemy by its id: the slime, the king with his crown, or a knight. */
+export function drawEnemy(
+  g: Draw,
+  bossId: string | null,
+  centerX: number,
+  y: number,
+  scale = HERO_SCALE,
+) {
+  if (bossId === 'slime') {
+    const colors = { g: '#64c14d', w: '#dff7c8', k: '#10173d', d: '#3f9a4a' };
+    drawFigure(g, SLIME, colors, centerX, y, scale);
+    return;
+  }
+  drawKnight(g, centerX, y, scale);
+  if (bossId === 'dungeon-king') drawCrown(g, centerX, y - 17 * scale, scale);
+}
+
+/** A crown standing on y. */
+export function drawCrown(g: Draw, centerX: number, y: number, scale = HERO_SCALE) {
+  const part = (x: number, top: number, w: number, h: number) =>
+    rect(g, '#ffd23e', centerX + x * scale, y - top * scale, w * scale, h * scale);
+  part(-4, 3, 8, 3);
+  for (const x of [-4, -1, 2]) part(x, 5, 2, 2);
+}
+
+/** A wooden sign standing on y. */
+export function drawSign(g: Draw, centerX: number, y: number, scale = HERO_SCALE) {
+  const colors = { d: '#5a3a22', w: '#e7c68a', k: '#8a5a2e' };
+  drawFigure(g, SIGN, colors, centerX, y, scale);
 }
 
 /** The guild examiner standing on y, in silver armour and the colour of the rank. */

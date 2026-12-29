@@ -278,7 +278,10 @@ Edited at `/admin/rewards`. A single row, created on the first save; until then 
 - `gold`: Gold in a chest (default `50`)
 
 ### Maze (`mazes` table) and MazePlace (`maze_places` table)
-A maze or dungeon set up at the venue, managed at `/admin/mazes`. A staff phone at `/staff/maze` is one place; scanning an adventurer's card there means they arrived.
+A maze or dungeon, managed at `/admin/mazes`.
+- `mode`: `ON_SITE` (default): the venue is the map; a staff phone at `/staff/maze` is one place, and scanning an adventurer's card there means they arrived. `SCREEN`: the map is on the big screen, walked from the `maze-01` station
+- `mapId`: The map of a `SCREEN` maze, one of the three in `apps/api/src/mazes/maze-maps.ts`. Places take its spots in order, from the entrance on; the king gets the king's room
+- `keepHp`: HP left after a battle is what the next one starts with, until a defeat fills it up (default `false`; the admin form suggests `true` for `SCREEN`)
 - `name`, `story`, `enabled`: Closed mazes are hidden from staff and accept no arrivals
 - `kingLast`: The king can only be challenged after every other place is done (default `true`)
 - `rewardsPerDay`: Runs per adventurer and day that pay (default `1`); later ones are for fun
@@ -286,10 +289,11 @@ A maze or dungeon set up at the venue, managed at `/admin/mazes`. A staff phone 
 
 ### MazeRun (`maze_runs` table) and MazeVisit (`maze_visits` table)
 One adventurer's way through a maze, and the places they arrived at.
-- `MazeRun`: `paid` is decided when the run starts, at the first scan of the day (Taiwan, UTC+8) or on starting over after completing it; `completedAt` is set when every place is done
-- `MazeVisit`: One per run and place; `doneAt` is set when the story is shown, the chest is opened or the enemy is beaten
+- `MazeRun`: `paid` is decided when the run starts, at the first scan of the day (Taiwan, UTC+8) or on starting over after completing it; `completedAt` is set when every place is done, on a `SCREEN` maze already when its king is beaten. `hp` is what `keepHp` carries over (`null` is full)
+- `MazeRun` on a map: `position` and `trail` are cells counted from the top left, saved with every move, so the adventurer continues there after a disconnect or another player's turn. `mapId` is the map they belong to; when an admin chose another one, the run starts at its entrance with the places kept. `shownAt` is set on the one run the big screen shows
+- `MazeVisit`: One per run and place; `doneAt` is set when the story is shown, the chest is opened or the enemy is beaten; `gold` is what it paid
 - **Pays Once**: `doneAt` changes only once, in the same transaction as the gold, merit and chest. An unpaid run gives nothing. A defeat changes nothing, so the adventurer can try again with full HP.
-- **Battles**: Each place is its own station (`maze-<placeId>`), so phones at different places fight at the same time and never touch the stage. Beating the king of a paid run always gives a chest; other maze enemies drop none. Maze victories count for `defeat_boss` quests on that enemy.
+- **Battles**: Each place is its own station (`maze-<placeId>`), so phones at different places fight at the same time and never touch the stage. A `SCREEN` maze fights at `maze-01`, only with the adventurer on the screen; nobody else can enter until that battle ends. Beating the king of a paid run always gives a chest; other maze enemies drop none. Maze victories count for `defeat_boss` quests on that enemy.
 
 ### Stage (`stage` table)
 The station the staff phone is operating, so `/display` returns to it after a restart. A single row.
@@ -454,7 +458,12 @@ The platform implements a lightweight token-based authentication mechanism desig
 | `GET` | `/api/v1/mazes` | **STAFF / ADMIN** | Open mazes with their places |
 | `POST` | `/api/v1/mazes/places/:id/arrive` | **STAFF / ADMIN** | An adventurer showed their card at a place; returns `ready`, `done`, `locked` or `completed` with the progress. `startOver` begins a new run after a completed one |
 | `POST` | `/api/v1/mazes/visits/:id/open-chest` | **STAFF / ADMIN** | Open the small chest at a place; opening it again pays nothing more |
+| `POST` | `/api/v1/mazes/:id/enter` | **STAFF / ADMIN** | Bring an adventurer to the big screen, at the entrance or where they left; `startOver` as above (`409` `BATTLE_IN_PROGRESS`, `WRONG_MAZE_MODE`) |
+| `GET` | `/api/v1/mazes/walk` | **STAFF / ADMIN** | The adventurer on the big screen, or `null` |
+| `POST` | `/api/v1/mazes/walk/move` | **STAFF / ADMIN** | Walk in a `direction` to the next junction, place or wall. A `from` that is not the current position changes nothing, so a resent move counts once (`409` `NOBODY_WALKING`, `MAP_CHANGED`, `BATTLE_IN_PROGRESS`) |
+| `POST` | `/api/v1/mazes/walk/leave` | **STAFF / ADMIN** | Free the big screen; the adventurer can continue later that day |
 | `GET` | `/api/v1/admin/mazes` | **ADMIN only** | Every maze, closed ones included |
+| `GET` | `/api/v1/admin/mazes/maps` | **ADMIN only** | The maps and how many places fit on each |
 | `POST` | `/api/v1/admin/mazes` | **ADMIN only** | Create a maze with its places |
 | `PUT` | `/api/v1/admin/mazes/:id` | **ADMIN only** | Save a maze; places with an `id` keep their visits, places left out are removed |
 | `DELETE` | `/api/v1/admin/mazes/:id` | **ADMIN only** | Delete a maze and its progress |
@@ -485,7 +494,7 @@ The platform implements a lightweight token-based authentication mechanism desig
 | `GET` | `/api/v1/admin/gold-audit` | **ADMIN only** | Adventurers whose balance does not match the ledger |
 | `GET` | `/api/v1/leaderboard` | Public | Top ten adventurers by accumulated merit (place, display name, rank, level, merit) |
 | `GET` | `/api/v1/stage` | Public | Station the staff console is operating (`nodeId` or `null`) |
-| `PUT` | `/api/v1/stage` | **STAFF / ADMIN** | Switch station (`guild-01`, `shop-01`, `training-01`, `boss-01`, `status-01`, `leaderboard-01`, `prize-01` or `null`); broadcasts `stage.changed` |
+| `PUT` | `/api/v1/stage` | **STAFF / ADMIN** | Switch station (`guild-01`, `shop-01`, `training-01`, `boss-01`, `status-01`, `leaderboard-01`, `prize-01`, `maze-01` or `null`); broadcasts `stage.changed` |
 | `POST` | `/api/v1/stage/clear` | **STAFF / ADMIN** | Return one station's big screen to idle (`station.cleared`); does not change the current station |
 | `GET` | `/api/v1/battles/:id` | Public (terminal) | Get battle state |
 | `GET` | `/api/v1/promotions/mine` | Authenticated | The caller's own promotion and exam status |
@@ -510,7 +519,7 @@ The platform implements a lightweight token-based authentication mechanism desig
 - `/staff`: Staff console (`STAFF` / `ADMIN`): one phone switches between the guild, shop, training, boss, status, leaderboard and prize stations.
 - `/staff/maze`: A phone that is one place in a maze (`STAFF` / `ADMIN`).
 - `/guild`, `/actor/boss`, `/actor/shop/:shopId`: On-site staff terminals (`STAFF` / `ADMIN`).
-- `/status`, `/display`, `/display/:displayId`: Public on-site screens (no login required). `/display` follows the staff console's station; `/display/guild-01`, `/display/training-01`, `/display/status-01`, `/display/leaderboard-01` and `/display/prize-01` are the guild, training, status, leaderboard and prize big screens.
+- `/status`, `/display`, `/display/:displayId`: Public on-site screens (no login required). `/display` follows the staff console's station; `/display/guild-01`, `/display/training-01`, `/display/status-01`, `/display/leaderboard-01`, `/display/prize-01` and `/display/maze-01` are the guild, training, status, leaderboard, prize and maze big screens.
 
 ### Routing Guard Logic
 - Unauthenticated users accessing `/user`, `/admin`, `/staff`, `/guild` or `/actor/*` are redirected to `/login`; staff pages add `?next=` so login returns there.

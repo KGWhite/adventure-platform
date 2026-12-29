@@ -39,7 +39,11 @@ export function ChestMoment({ chest, revealed }: { chest: OpenedChest; revealed:
       {content.type === 'GOLD' && (
         <>
           <PixelIcon icon="🪙" size={40} />
-          <p className="px-24 px-gold">+{content.gold} 金幣</p>
+          {content.gold > 0 ? (
+            <p className="px-24 px-gold">+{content.gold} 金幣</p>
+          ) : (
+            <p>今天的獎勵領過了，這次沒有金幣</p>
+          )}
         </>
       )}
     </div>

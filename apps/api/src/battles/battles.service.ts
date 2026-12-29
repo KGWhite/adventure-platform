@@ -239,16 +239,17 @@ export class BattlesService {
     });
   }
 
-  /** The enemy at a place in a maze. Every place is a station of its own. */
+  /** The enemy at a place in a maze, fought at that place or on the big screen. */
   async startMazeFight(input: StartMazeFightInput, operatorId?: string): Promise<BattleState> {
-    const displayId = `maze-${input.placeId}`;
+    const replay = await this.findAction(input.requestId, 'START');
+    if (replay) return this.getBattle(replay.battleId);
+    const player = await this.credentialsService.resolvePlayerByCredential(input.credentialValue);
+    const { bossId, displayId, fight } = await this.mazesService.findFight(input.placeId, player.id);
 
     return this.startOnce(displayId, 'START', input.requestId, async () => {
-      const player = await this.credentialsService.resolvePlayerByCredential(input.credentialValue);
-      const { bossId, fight } = await this.mazesService.findFight(input.placeId, player.id);
       const boss = await this.bossesService.findById(bossId);
-
-      return this.startBattle(player, boss, displayId, { maze: fight }, input.requestId, operatorId);
+      const challenger = { ...player, hp: fight.hp ?? player.hp };
+      return this.startBattle(challenger, boss, displayId, { maze: fight }, input.requestId, operatorId);
     });
   }
 
@@ -653,6 +654,9 @@ export class BattlesService {
     try {
       await this.prisma.$transaction(async (tx) => {
         if (next.status === 'victory') quest = await this.settleVictory(tx, next);
+        if (next.status === 'defeat' && next.maze) {
+          await this.mazesService.saveHp(tx, next.maze.visitId, null);
+        }
         if (next.status === 'completed') await this.settleTraining(tx, next);
         await tx.battle.update({
           // Fails when this turn does not follow the saved one
@@ -712,7 +716,9 @@ export class BattlesService {
     }
     if (battle.maze) {
       const { visitId, king, paid } = battle.maze;
-      const settled = await this.mazesService.finishVisit(tx, visitId, battle.playerId);
+      const gold = paid ? battle.reward!.gold : 0;
+      const settled = await this.mazesService.finishVisit(tx, visitId, battle.playerId, gold);
+      await this.mazesService.saveHp(tx, visitId, battle.playerHp);
       if (settled && paid) {
         battle.reward!.chestId = king
           ? await this.chestsService.award(tx, battle.playerId, 'MAZE_KING', visitId)
@@ -771,7 +777,7 @@ export class BattlesService {
 
     const result = { battleId, playerId, playerName, bossId, bossName, exam };
     if (battle.status === 'victory') {
-      this.eventsService.emitBattleVictory(displayId, result);
+      this.eventsService.emitBattleVictory(displayId, { ...result, rewarded: battle.reward !== null });
       if (battle.reward) this.announceReward(battle);
       if (quest) this.questsService.announceBossProgress(quest, bossId);
     } else if (battle.status === 'defeat') {
@@ -780,6 +786,14 @@ export class BattlesService {
       this.eventsService.emitTrainingCompleted(displayId, { battleId, playerId, playerName, training });
       if (battle.reward) this.announceReward(battle);
     }
+    if (battle.maze && battle.status !== 'active') this.announceMazeProgress();
+  }
+
+  /** The turn is saved already, so a screen that misses this only shows old HP. */
+  private announceMazeProgress() {
+    this.mazesService
+      .announceProgress()
+      .catch((err: Error) => this.logger.error(`Maze progress not shown: ${err.message}`));
   }
 
   private announceReward(battle: BattleState) {

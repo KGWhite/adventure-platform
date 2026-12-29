@@ -13,6 +13,7 @@ import type {
   EquipmentChangedData,
   GameEvent,
   GameEventType,
+  MazeWalkData,
   PlayerScannedData,
   PrizePreviewedData,
   QuestAbandonedData,
@@ -80,6 +81,14 @@ export class EventsService {
 
   emitRewardReceived(displayId: string, data: RewardReceivedData) {
     return this.emit('reward.received', displayId, data);
+  }
+
+  emitMazeWalked(displayId: string, data: MazeWalkData) {
+    return this.emit('maze.walked', displayId, data);
+  }
+
+  emitMazeUpdated(displayId: string, data: MazeWalkData) {
+    return this.emit('maze.updated', displayId, data);
   }
 
   emitChestOpened(displayId: string, data: OpenedChest) {

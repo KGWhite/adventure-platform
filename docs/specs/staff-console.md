@@ -57,6 +57,7 @@
 | 🏆 排行榜 | `leaderboard-01` | 顯示與大螢幕相同的名單（不需刷卡） | 後續新增：累計功績前十名 |
 | 🎯 練功 | `training-01` | 沿用 `BossActorView`，對手為木人 | 後續新增：沿用 `BossDisplayView`，顯示總傷害與最高一擊 |
 | 🎁 兌換所 | `prize-01` | 刷卡、選獎品、確認兌換 | 後續新增：獎品一覽、可兌換的獎品與兌換成功畫面 |
+| 🗺️ 迷宮 | `maze-01` | 刷卡進入地圖、方向鍵、開箱、戰鬥 | 後續新增：地圖、開箱與戰鬥畫面 |
 
 - 崗位清單以程式常數定義，前後端各一份（`apps/api/src/stage/stations.ts`、`apps/web/src/types/stage.ts`），本切片不建資料表與後台。
 - `nodeId` 同時是事件的 `displayId`，沿用現有的事件路由。

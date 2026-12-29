@@ -57,6 +57,12 @@ enum ChestSource {
   MAZE_KING
 }
 
+/// ON_SITE: places at the venue, one phone each. SCREEN: a map on the big screen
+enum MazeMode {
+  ON_SITE
+  SCREEN
+}
+
 enum MazeEvent {
   STORY
   CHEST
@@ -594,6 +600,11 @@ model Maze {
   kingLast      Boolean     @default(true)
   /// Runs a day that pay an adventurer; later ones are for fun
   rewardsPerDay Int         @default(1)
+  mode          MazeMode    @default(ON_SITE)
+  /// One of MAZE_MAPS; set when mode is SCREEN
+  mapId         String?
+  /// Wounds stay until the adventurer loses, instead of full HP every battle
+  keepHp        Boolean     @default(false)
   createdAt     DateTime    @default(now())
   updatedAt     DateTime    @updatedAt
   places        MazePlace[]
@@ -630,6 +641,14 @@ model MazeRun {
   paid         Boolean
   startedAt    DateTime          @default(now())
   completedAt  DateTime?
+  /// HP left for the next battle; null is full
+  hp           Int?
+  /// Where the adventurer stands on this map, and every cell they walked
+  mapId        String?
+  position     Int?
+  trail        Int[]
+  /// Set on the one run the big screen shows
+  shownAt      DateTime?
   maze         Maze              @relation(fields: [mazeId], references: [id], onDelete: Cascade)
   adventurer   AdventurerProfile @relation(fields: [adventurerId], references: [id], onDelete: Cascade)
   visits       MazeVisit[]
@@ -645,6 +664,8 @@ model MazeVisit {
   arrivedAt DateTime  @default(now())
   /// Set once the event is over: read, opened or won
   doneAt    DateTime?
+  /// What it paid
+  gold      Int       @default(0)
   run       MazeRun   @relation(fields: [runId], references: [id], onDelete: Cascade)
   place     MazePlace @relation(fields: [placeId], references: [id], onDelete: Cascade)
 
