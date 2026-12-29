@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
   Logger,
@@ -15,6 +16,8 @@ import { CredentialsService, type ResolvedPlayer } from '../credentials/credenti
 import { EventsService } from '../events/events.service.js';
 import { GoldService } from '../gold/gold.service.js';
 import { InventoryService } from '../inventory/inventory.service.js';
+import { MazesService } from '../mazes/mazes.service.js';
+import type { MazeFight } from '../mazes/mazes.types.js';
 import { isSkillUnlocked, levelForMerit, requiredLevel } from '../progression/levels.js';
 import { ProgressionService } from '../progression/progression.service.js';
 import { PromotionsService } from '../promotions/promotions.service.js';
@@ -37,6 +40,7 @@ import type {
   ScanPlayerInput,
   ScanPlayerResult,
   StartExamInput,
+  StartMazeFightInput,
   StartTrainingInput,
 } from './battles.types.js';
 import {
@@ -49,8 +53,8 @@ import {
   resolveCard,
 } from './skills.js';
 
-const EXAMINER = { id: 'promotion-examiner', name: '公會考核官' };
-const DUMMY = { id: 'training-dummy', name: '木人' };
+const EXAMINER = { id: 'promotion-examiner', name: '公會考核官', attackPower: 15, trophy: null };
+const DUMMY = { id: 'training-dummy', name: '木人', attackPower: 0, trophy: null };
 
 interface TurnAction {
   playerDamage: number;
@@ -63,6 +67,7 @@ interface TurnAction {
 interface BattleRules {
   exam?: BattleExam | null;
   training?: BattleTraining | null;
+  maze?: MazeFight | null;
 }
 
 interface NewAction {
@@ -86,7 +91,10 @@ function fromSavedState(state: Prisma.JsonValue): BattleState {
   const saved = state as unknown as SavedBattleState;
   return {
     ...saved,
-    // Battles saved before training and chests existed do not have these
+    // Battles saved before training, chests and mazes existed do not have these
+    maze: saved.maze ?? null,
+    bossAttackPower: saved.bossAttackPower ?? 15,
+    bossTrophy: saved.bossTrophy === undefined ? 'Black Knight Medal' : saved.bossTrophy,
     training: saved.training ?? null,
     learnedSecrets: saved.learnedSecrets ?? [],
     castSlot: [],
@@ -122,6 +130,7 @@ export class BattlesService {
     private readonly goldService: GoldService,
     private readonly trainingService: TrainingService,
     private readonly chestsService: ChestsService,
+    private readonly mazesService: MazesService,
   ) {}
 
   async scanPlayer(input: ScanPlayerInput): Promise<ScanPlayerResult> {
@@ -169,6 +178,13 @@ export class BattlesService {
 
       // 2. Validate boss
       const boss = await this.bossesService.findById(input.bossId);
+      if (boss.mazeOnly) {
+        throw new BadRequestException({
+          statusCode: 400,
+          code: 'MAZE_ONLY_BOSS',
+          message: '這個敵人只會在迷宮裡出現。',
+        });
+      }
 
       return this.startBattle(player, boss, displayId, {}, input.requestId, operatorId);
     });
@@ -223,6 +239,19 @@ export class BattlesService {
     });
   }
 
+  /** The enemy at a place in a maze. Every place is a station of its own. */
+  async startMazeFight(input: StartMazeFightInput, operatorId?: string): Promise<BattleState> {
+    const displayId = `maze-${input.placeId}`;
+
+    return this.startOnce(displayId, 'START', input.requestId, async () => {
+      const player = await this.credentialsService.resolvePlayerByCredential(input.credentialValue);
+      const { bossId, fight } = await this.mazesService.findFight(input.placeId, player.id);
+      const boss = await this.bossesService.findById(bossId);
+
+      return this.startBattle(player, boss, displayId, { maze: fight }, input.requestId, operatorId);
+    });
+  }
+
   /** A repeated request gets the battle it started; a busy station is refused. */
   private async startOnce(
     displayId: string,
@@ -244,9 +273,9 @@ export class BattlesService {
 
   private async startBattle(
     player: ResolvedPlayer,
-    boss: Omit<BossData, 'attackPower'>,
+    boss: Omit<BossData, 'mazeOnly'>,
     displayId: string,
-    { exam = null, training = null }: BattleRules,
+    { exam = null, training = null, maze = null }: BattleRules,
     requestId: string,
     operatorId?: string,
   ): Promise<BattleState> {
@@ -272,6 +301,8 @@ export class BattlesService {
       learnedSecrets,
       bossHp: boss.hp,
       bossMaxHp: boss.maxHp,
+      bossAttackPower: boss.attackPower,
+      bossTrophy: boss.trophy,
       bossRewardGold: boss.rewardGold,
       bossRewardMerit: boss.rewardMerit,
       status: 'active',
@@ -282,6 +313,7 @@ export class BattlesService {
       reward: null,
       exam,
       training,
+      maze,
       castSlot: [],
       comboDeadline: null,
     };
@@ -293,6 +325,7 @@ export class BattlesService {
           id: battle.id,
           playerId: battle.playerId,
           bossId: exam || training ? null : battle.bossId,
+          inMaze: maze !== null,
           displayId,
           operatorId,
           playerHp: battle.playerHp,
@@ -577,12 +610,16 @@ export class BattlesService {
         battle.reward = {
           gold: battle.bossRewardGold,
           merit: battle.bossRewardMerit,
-          item: 'Black Knight Medal',
+          item: battle.bossTrophy,
         };
       }
     } else if (action.counterRate > 0) {
-      // Boss counter-attacks (12 to 20 damage), reduced by armor defense (min 1)
-      const counter = Math.max(1, Math.floor(Math.random() * 9) + 12 - battle.playerDefense);
+      // Counter-attacks vary around the attack power (12 to 20 for 15) and are
+      // reduced by armor defense (min 1)
+      const weakest = Math.floor((battle.bossAttackPower * 4) / 5);
+      const strongest = Math.floor((battle.bossAttackPower * 4) / 3);
+      const roll = weakest + Math.floor(Math.random() * (strongest - weakest + 1));
+      const counter = Math.max(1, roll - battle.playerDefense);
       bossDamage = Math.ceil(counter * action.counterRate);
       battle.playerHp = Math.max(0, battle.playerHp - bossDamage);
       if (battle.playerHp <= 0) {
@@ -673,13 +710,29 @@ export class BattlesService {
       await this.promotionsService.recordExamPass(tx, battle.playerId, rankId, turnLimit - turnsLeft);
       return null;
     }
-    battle.reward!.levelUp = await this.payReward(
-      tx,
-      battle,
-      'BATTLE_VICTORY',
-      `討伐勝利：黑騎士 (Battle ${battle.id})`,
-    );
-    battle.reward!.chestId = await this.chestsService.dropFromVictory(tx, battle);
+    if (battle.maze) {
+      const { visitId, king, paid } = battle.maze;
+      const settled = await this.mazesService.finishVisit(tx, visitId, battle.playerId);
+      if (settled && paid) {
+        battle.reward!.chestId = king
+          ? await this.chestsService.award(tx, battle.playerId, 'MAZE_KING', visitId)
+          : null;
+      } else {
+        // Later runs of the day are for fun
+        battle.reward = null;
+      }
+    } else {
+      battle.reward!.chestId = await this.chestsService.dropFromVictory(tx, battle);
+    }
+    if (battle.reward) {
+      const enemy = battle.bossName === 'Black Knight' ? '黑騎士' : battle.bossName;
+      battle.reward.levelUp = await this.payReward(
+        tx,
+        battle,
+        'BATTLE_VICTORY',
+        `討伐勝利：${enemy} (Battle ${battle.id})`,
+      );
+    }
     return this.questsService.onBossDefeated(tx, battle.playerId, battle.bossId);
   }
 

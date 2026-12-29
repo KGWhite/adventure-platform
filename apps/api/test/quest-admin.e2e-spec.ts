@@ -78,7 +78,7 @@ describe('Quest and reward admin (e2e)', () => {
     await prisma.quest.deleteMany({ where: { title: TITLE } });
     await prisma.boss.update({
       where: { id: 'boss-01' },
-      data: { rewardGold: 120, rewardMerit: 10 },
+      data: { hp: 150, maxHp: 150, attackPower: 15, rewardGold: 120, rewardMerit: 10 },
     });
   };
 
@@ -138,7 +138,7 @@ describe('Quest and reward admin (e2e)', () => {
   });
 
   it('is limited to admins', async () => {
-    const reward = { rewardGold: 1, rewardMerit: 1 };
+    const boss = { maxHp: 1, attackPower: 1, rewardGold: 1, rewardMerit: 1 };
     for (const [auth, status] of [
       [{}, 401],
       [staff, 403],
@@ -148,7 +148,7 @@ describe('Quest and reward admin (e2e)', () => {
       await call(auth, 'put', '/quests/quest-starter-001', DRAFT).expect(
         status,
       );
-      await call(auth, 'patch', '/bosses/boss-01/reward', reward).expect(
+      await call(auth, 'patch', '/bosses/boss-01', boss).expect(
         status,
       );
     }
@@ -380,7 +380,9 @@ describe('Quest and reward admin (e2e)', () => {
 
   it('pays the boss reward set when the battle started', async () => {
     const setReward = (rewardGold: number, rewardMerit: number) =>
-      call(admin, 'patch', '/bosses/boss-01/reward', {
+      call(admin, 'patch', '/bosses/boss-01', {
+        maxHp: 150,
+        attackPower: 15,
         rewardGold,
         rewardMerit,
       });
@@ -398,7 +400,9 @@ describe('Quest and reward admin (e2e)', () => {
     expect(aria).toMatchObject({ gold: 350, merit: 45 });
 
     await setReward(-1, 0).expect(400);
-    await call(admin, 'patch', '/bosses/nope/reward', {
+    await call(admin, 'patch', '/bosses/nope', {
+      maxHp: 1,
+      attackPower: 1,
       rewardGold: 1,
       rewardMerit: 1,
     }).expect(404);

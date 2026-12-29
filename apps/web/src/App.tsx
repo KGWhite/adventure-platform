@@ -23,6 +23,7 @@ import { ShopDisplayView } from './components/display/ShopDisplayView.js';
 import { StatusDisplayView } from './components/display/StatusDisplayView.js';
 import { GuildTerminalView } from './components/guild/GuildTerminalView.js';
 import { StaffConsoleView } from './components/staff/StaffConsoleView.js';
+import { StaffMazeView } from './components/staff/StaffMazeView.js';
 import { StatusTerminalView } from './components/status/StatusTerminalView.js';
 import './App.css';
 
@@ -70,6 +71,11 @@ function MainRouter() {
   // Card links opened directly by a phone (/c/player/..., /c/action/...)
   if (path.startsWith('/c/')) {
     return <CardLandingView path={path} />;
+  }
+
+  // A phone that is a place in a maze
+  if (path.startsWith('/staff/maze')) {
+    return <StaffMazeView />;
   }
 
   // 2. Staff Console: one phone operating every station (/staff)

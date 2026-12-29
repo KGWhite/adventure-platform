@@ -33,6 +33,7 @@ interface BossOption {
   hp: number;
   maxHp: number;
   attackPower: number;
+  mazeOnly?: boolean;
 }
 
 const DEFAULT_BOSSES: BossOption[] = [
@@ -61,18 +62,33 @@ interface StationAction {
 }
 
 interface BossActorViewProps {
-  // Fixed boss post or training ground when embedded in the /staff console
+  // Fixed boss post, training ground or place in a maze when embedded in /staff
   nodeId?: string;
   embedded?: boolean;
   // False while another /staff station is shown: cameras and NFC are released
   active?: boolean;
+  // The enemy where this adventurer arrived; replaces choosing a boss and scanning
+  mazeFight?: MazeFight;
 }
 
-export function BossActorView({ nodeId, embedded = false, active = true }: BossActorViewProps = {}) {
+interface MazeFight {
+  placeId: string;
+  credentialValue: string;
+  enemyName: string;
+  // The battle is over and the adventurer moves on
+  onDone: () => void;
+}
+
+export function BossActorView({
+  nodeId,
+  embedded = false,
+  active = true,
+  mazeFight,
+}: BossActorViewProps = {}) {
   const [bosses, setBosses] = useState<BossOption[]>(DEFAULT_BOSSES);
   const [selectedBossId, setSelectedBossId] = useState<string>(nodeId ?? 'boss-01');
   const training = nodeId === 'training-01';
-  const stationId = training ? nodeId : selectedBossId;
+  const stationId = nodeId && (training || mazeFight) ? nodeId : selectedBossId;
   const [credentialInput, setCredentialInput] = useState<string>('cred-demo-001');
   const [scannerMode, setScannerMode] = useState<'manual' | 'camera' | 'nfc'>('manual');
 
@@ -116,9 +132,11 @@ export function BossActorView({ nodeId, embedded = false, active = true }: BossA
     fetch('/api/v1/bosses')
       .then((res) => res.json())
       .then((data) => {
-        if (Array.isArray(data) && data.length > 0) {
-          setBosses(data);
-          setSelectedBossId(data[0].id);
+        if (!Array.isArray(data)) return;
+        const stationed = data.filter((boss: BossOption) => !boss.mazeOnly);
+        if (stationed.length > 0) {
+          setBosses(stationed);
+          setSelectedBossId(stationed[0].id);
         }
       })
       .catch(() => {
@@ -325,7 +343,9 @@ export function BossActorView({ nodeId, embedded = false, active = true }: BossA
       addLog(
         battle.reward
           ? `🎉 VICTORY! Granted +${battle.reward.gold} Gold, +${battle.reward.merit} Merit!`
-          : '🎉 通過晉升考核！',
+          : battle.exam
+            ? '🎉 通過晉升考核！'
+            : '🎉 VICTORY!',
       );
     } else if (battle.training && battle.status === 'completed') {
       addLog(`練功完成，總傷害 ${battle.training.totalDamage}`);
@@ -401,16 +421,18 @@ export function BossActorView({ nodeId, embedded = false, active = true }: BossA
     return () => clearTimeout(timer);
   }, [comboDeadline, activeBattle?.id]);
 
-  // Start Battle Flow: the selected boss, the exam for the next rank or the dummy
-  const startBattle = (kind: 'boss' | 'exam' | 'training') => {
-    if (!scannedPlayer) return;
+  // Start Battle Flow: the selected boss, the exam for the next rank, the dummy
+  // or the enemy at a place in a maze
+  const startBattle = (kind: 'boss' | 'exam' | 'training' | 'maze') => {
+    if (!scannedPlayer && !mazeFight) return;
     return runButtonAction({
       path: kind === 'boss' ? '/api/v1/battles' : `/api/v1/battles/${kind}`,
       body: {
         requestId: newRequestId(),
-        credentialValue: credentialInput.trim(),
+        ...(mazeFight
+          ? { credentialValue: mazeFight.credentialValue, placeId: mazeFight.placeId }
+          : { credentialValue: credentialInput.trim(), displayId: stationId }),
         ...(kind === 'boss' && { bossId: selectedBossId }),
-        displayId: stationId,
       },
       onDone: (battle: BattleState) => {
         applyBattle(battle);
@@ -531,7 +553,7 @@ export function BossActorView({ nodeId, embedded = false, active = true }: BossA
         )}
 
         {/* 1. BOSS SELECTION */}
-        {!training && (
+        {!training && !mazeFight && (
           <section className="actor-card section-boss-select">
             <label className="section-title" htmlFor="boss-select-input">
               1. ACTIVE BOSS POST
@@ -592,8 +614,19 @@ export function BossActorView({ nodeId, embedded = false, active = true }: BossA
           </section>
         )}
 
+        {mazeFight && !activeBattle && !unfinishedBattle && (
+          <button
+            type="button"
+            className="actor-btn actor-btn-danger actor-btn-lg start-battle-btn"
+            onClick={() => startBattle('maze')}
+            disabled={isLoading || !!failedAction}
+          >
+            ⚔️ 挑戰{mazeFight.enemyName}
+          </button>
+        )}
+
         {/* 2. PLAYER SCANNER SECTION (If no active battle) */}
-        {!activeBattle && !unfinishedBattle && (
+        {!mazeFight && !activeBattle && !unfinishedBattle && (
           <section className="actor-card section-scanner">
             <div className="section-header-row">
               <span className="section-title">{training ? '刷冒險者卡' : '2. SCAN ADVENTURE CARD'}</span>
@@ -971,12 +1004,14 @@ export function BossActorView({ nodeId, embedded = false, active = true }: BossA
                     {!activeBattle.exam && <p>Boss has been defeated.</p>}
                     {activeBattle.exam ? (
                       <p>請到公會櫃檯刷卡，申請升 {rankLabel(activeBattle.exam.rank.name)}。</p>
-                    ) : (
+                    ) : activeBattle.reward ? (
                       <div className="rewards-granted">
-                        <span>+{activeBattle.reward?.gold} Gold</span>
-                        <span>+{activeBattle.reward?.merit} Merit</span>
-                        <span>{activeBattle.reward?.item}</span>
+                        <span>+{activeBattle.reward.gold} Gold</span>
+                        <span>+{activeBattle.reward.merit} Merit</span>
+                        {activeBattle.reward.item && <span>{activeBattle.reward.item}</span>}
                       </div>
+                    ) : (
+                      <p>今天的獎勵領過了，這次沒有獎勵。</p>
                     )}
                   </div>
                 )}
@@ -1050,12 +1085,26 @@ export function BossActorView({ nodeId, embedded = false, active = true }: BossA
                   </button>
                 )}
 
+                {activeBattle.status === 'defeat' && mazeFight && (
+                  <button
+                    type="button"
+                    className="actor-btn actor-btn-danger actor-btn-lg"
+                    onClick={() => startBattle('maze')}
+                    disabled={isLoading || !!failedAction}
+                  >
+                    ⚔️ 補滿 HP 再挑戰一次
+                  </button>
+                )}
+
                 <button
                   type="button"
                   className="actor-btn actor-btn-primary actor-btn-lg reset-next-btn"
-                  onClick={handleResetForNext}
+                  onClick={() => {
+                    handleResetForNext();
+                    mazeFight?.onDone();
+                  }}
                 >
-                  {training ? '🔄 下一位' : '🔄 Reset for Next Challenger'}
+                  {mazeFight ? '🧭 繼續冒險' : training ? '🔄 下一位' : '🔄 Reset for Next Challenger'}
                 </button>
               </div>
             )}
@@ -1063,7 +1112,7 @@ export function BossActorView({ nodeId, embedded = false, active = true }: BossA
         )}
 
         {/* 4. ACTIVITY TELEMETRY LOG */}
-        <section className="actor-card section-telemetry">
+        <section className="actor-card section-telemetry" hidden={!!mazeFight}>
           <div className="section-title">TERMINAL ACTION LOG</div>
           <div className="telemetry-log-box">
             {actionLog.length === 0 ? (

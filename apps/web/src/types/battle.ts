@@ -27,12 +27,14 @@ export interface BossInfo {
   attackPower: number;
   rewardGold: number;
   rewardMerit: number;
+  /** Only met in mazes: not offered at the boss station */
+  mazeOnly: boolean;
 }
 
 export interface BattleReward {
   gold: number;
   merit: number;
-  /** null for training */
+  /** null when the enemy has none */
   item: string | null;
   levelUp?: LevelUp | null;
   /** A chest the boss dropped, still to be opened */
@@ -93,6 +95,8 @@ export interface BattleState {
   reward: BattleReward | null;
   exam: BattleExam | null;
   training: BattleTraining | null;
+  /** Set when this is fought at a place in a maze */
+  maze: { mazeName: string; placeName: string; king: boolean; paid: boolean } | null;
   castSlot: { type: ActionCardKind; cardValue: string; scannedAt: string }[];
   comboDeadline: string | null;
 }

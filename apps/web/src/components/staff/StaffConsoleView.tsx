@@ -78,6 +78,9 @@ export function StaffConsoleView() {
           <span className="staff-brand-user">@{user?.username}</span>
         </div>
         <div className="staff-topbar-actions">
+          <a href="/staff/maze" className="staff-link">
+            🧭 迷宮
+          </a>
           <a href="/display" target="_blank" rel="noreferrer" className="staff-link">
             📺 大螢幕
           </a>

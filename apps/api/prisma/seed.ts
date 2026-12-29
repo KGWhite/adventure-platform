@@ -1,4 +1,4 @@
-import { ActionCardType, CredentialType, ItemType, PrismaClient, Role } from '@prisma/client';
+import { ActionCardType, CredentialType, ItemType, type Prisma, PrismaClient, Role } from '@prisma/client';
 import bcryptjs from 'bcryptjs';
 
 const prisma = new PrismaClient();
@@ -44,25 +44,24 @@ async function main() {
   }
   await ensureAdminAccount();
 
-  // 6. Test Boss: Black Knight
-  if ((prisma as any).boss) {
-    await (prisma as any).boss.upsert({
-      where: { id: 'boss-01' },
-      update: {
-        name: 'Black Knight',
-        hp: 150,
-        maxHp: 150,
-        attackPower: 15,
-      },
-      create: {
-        id: 'boss-01',
-        name: 'Black Knight',
-        hp: 150,
-        maxHp: 150,
-        attackPower: 15,
-      },
-    });
+  // 6. Bosses are tuned in the admin console: only create them, never reset edits
+  const bosses = [
+    { id: 'boss-01', name: 'Black Knight', maxHp: 150, attackPower: 15, trophy: 'Black Knight Medal' },
+    { id: 'slime', name: '史萊姆', maxHp: 60, attackPower: 6, rewardGold: 10, rewardMerit: 0, mazeOnly: true },
+    {
+      id: 'dungeon-king',
+      name: '地城之王',
+      maxHp: 220,
+      attackPower: 15,
+      rewardGold: 120,
+      rewardMerit: 20,
+      mazeOnly: true,
+    },
+  ];
+  for (const boss of bosses) {
+    await prisma.boss.upsert({ where: { id: boss.id }, update: {}, create: { ...boss, hp: boss.maxHp } });
   }
+  if (seedDemoData) await seedDemoMaze();
 
   // Quests are managed in the admin console: only create them, never reset edits
   // 7. Starter Quest Skeleton (Rank F)
@@ -323,6 +322,38 @@ async function seedDemoPrizes() {
       create: { ...prize, sortOrder: index + 1 },
     });
   }
+}
+
+/** A maze whose places are set up at the venue. */
+async function seedDemoMaze() {
+  const places: Prisma.MazePlaceCreateWithoutMazeInput[] = [
+    { name: '風之鎮', story: '鎮長說，有怪物擋住了往王城的路。', event: 'STORY', sortOrder: 0 },
+    { name: '廢棄礦坑', story: '礦車後面好像藏著什麼。', event: 'CHEST', gold: 20, sortOrder: 1 },
+    {
+      name: '迷霧森林',
+      story: '草叢裡傳來黏黏的聲音。',
+      event: 'ENEMY',
+      boss: { connect: { id: 'slime' } },
+      sortOrder: 2,
+    },
+    {
+      name: '王城',
+      story: '城門慢慢打開了。',
+      event: 'KING',
+      boss: { connect: { id: 'dungeon-king' } },
+      sortOrder: 3,
+    },
+  ];
+  await prisma.maze.upsert({
+    where: { id: 'maze-demo' },
+    update: {},
+    create: {
+      id: 'maze-demo',
+      name: '王城遠征',
+      story: '走遍四個地點，打敗地城之王。',
+      places: { create: places },
+    },
+  });
 }
 
 /** Creates the first administrator from the environment when there is none. */

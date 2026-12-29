@@ -14,6 +14,7 @@ import { GoldModule } from './gold/gold.module.js';
 import { LeaderboardModule } from './leaderboard/leaderboard.module.js';
 import { HealthModule } from './health/health.module.js';
 import { InventoryModule } from './inventory/inventory.module.js';
+import { MazesModule } from './mazes/mazes.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 import { PrizesModule } from './prizes/prizes.module.js';
 import { ProgressionModule } from './progression/progression.module.js';
@@ -52,6 +53,7 @@ import { UsersModule } from './users/users.module.js';
     GoldModule,
     TrainingModule,
     ChestsModule,
+    MazesModule,
   ],
   controllers: [AppController],
   providers: [AppService],

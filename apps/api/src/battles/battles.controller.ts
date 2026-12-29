@@ -7,6 +7,7 @@ import type {
   CreateBattleInput,
   ScanPlayerInput,
   StartExamInput,
+  StartMazeFightInput,
   StartTrainingInput,
 } from './battles.types.js';
 
@@ -62,6 +63,16 @@ class StartTrainingDto extends BattleActionDto implements StartTrainingInput {
   displayId?: string;
 }
 
+class StartMazeFightDto extends BattleActionDto implements StartMazeFightInput {
+  @IsString()
+  @IsNotEmpty()
+  credentialValue!: string;
+
+  @IsString()
+  @IsNotEmpty()
+  placeId!: string;
+}
+
 class PlayCardDto extends BattleActionDto {
   @IsString()
   @IsNotEmpty()
@@ -96,6 +107,13 @@ export class BattlesController {
   @Post('training')
   async startTraining(@Body() dto: StartTrainingDto, @CurrentUser() operator: RequestUser) {
     return this.battlesService.startTraining(dto, operator.id);
+  }
+
+  /** Starts the fight at the place in a maze where the adventurer arrived */
+  @StaffOnly()
+  @Post('maze')
+  async startMazeFight(@Body() dto: StartMazeFightDto, @CurrentUser() operator: RequestUser) {
+    return this.battlesService.startMazeFight(dto, operator.id);
   }
 
   @StaffOnly()
