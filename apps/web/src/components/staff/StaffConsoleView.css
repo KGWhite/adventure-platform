@@ -503,3 +503,42 @@
 .staff-maze-pad .right {
   grid-column: 3;
 }
+
+/* Surprise in a maze */
+
+.staff-surprise h3 {
+  margin: 0.75rem 0 0;
+  color: #fbbf24;
+  font-size: 1rem;
+}
+
+.staff-maze-arrival .staff-surprise-task {
+  margin: 0.5rem 0 0.75rem;
+  font-size: 1.75rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.staff-surprise-boxes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+.staff-surprise-boxes .staff-btn {
+  display: grid;
+  justify-items: center;
+  gap: 0.25rem;
+  padding: 0.75rem 0;
+}
+
+.staff-surprise-boxes .staff-btn span {
+  font-size: 2rem;
+}
+
+.staff-surprise-more {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}

@@ -142,7 +142,12 @@ Adventure Platform (`adventure-platform`) 是一個**實體 RPG 遊戲平台／�
   - **探索**：沒走過的地方是暗的，只看得到王的房間在哪裡。碰到寶箱會切到開箱畫面，碰到敵人切到戰鬥畫面，結束後回到地圖原本的位置；打贏王就通關，並顯示本次收穫。
   - **HP**：預設會帶到下一場戰鬥，打輸才補滿（可關閉）。
   - **進度**：每一步都會儲存，斷線、重新整理或換人玩之後，當天刷卡就從原地繼續。同一時間一位冒險者、一台大螢幕。
+- **已完成：迷宮奇遇（第一批）**：
+  - **「？」地點**：迷宮的地點事件可以選「奇遇」，每一趟從管理員勾選的內容抽一個，約 30 秒，抽到後不會變。目前有「三個箱子」（三選一）與「勇者動作」（照題目做動作，可換一題）。
+  - **獎勵**：每個人拿到的金幣都一樣（建議 15），玩得好另外得到勇者祝福：這一趟的下一場戰鬥，敵人一開始少 20 HP。工作人員可以跳過，金幣照給。
+  - **兩種走法都能玩**：現場據點顯示在工作人員手機上，螢幕走位顯示在大螢幕的地圖上。
 - **下一步候選**：
+  - 迷宮奇遇第二批：史萊姆猜拳與元素謎題。
   - 實機測試與正式網域設定。
 
 ---
@@ -228,7 +233,7 @@ Adventure Platform (`adventure-platform`) 是一個**實體 RPG 遊戲平台／�
 - **獎品與兌換紀錄端點**：`/api/v1/admin/prizes` 與 `/api/v1/admin/prize-redemptions` 僅限 `ADMIN`；`GET /api/v1/prizes/redemptions/mine` 需登入，只回傳自己的紀錄。
 - **金幣帳本端點**：`/api/v1/admin/adventurers/:id/gold` 與 `/api/v1/admin/gold-audit` 僅限 `ADMIN`。
 - **晉升審核端點**：`POST /api/v1/promotions` 送出申請僅限 `STAFF` 或 `ADMIN`；核准與退回（`/:id/approve`、`/:id/reject`）僅限 `ADMIN` 或 `isGuildManager` 的 `STAFF`，其他工作人員回傳 `403 GUILD_MANAGER_REQUIRED`；`GET /api/v1/promotions` 僅限 `ADMIN`，`GET /api/v1/promotions/mine` 需登入，只回傳自己的晉升進度。需要考核而未通過時回傳 `409 EXAM_REQUIRED`；免考核（`examWaiverReason`）需有審核權限。考核難度 `PATCH /api/v1/ranks/:id/exam` 僅限 `ADMIN`。
-- **世界節點寫入端點**：會改變遊戲狀態的端點僅限 `STAFF` 或 `ADMIN`（`@StaffOnly()`；未帶 Token 回傳 `401`，`USER` 回傳 `403`）：`POST /battles/scan`、`POST /battles`、`POST /battles/exam`、`POST /battles/training`、`POST /battles/maze`、`POST /mazes/places/:id/arrive`、`POST /mazes/:id/enter`、`POST /mazes/walk/move`、`POST /mazes/walk/leave`、`POST /mazes/visits/:id/open-chest`、`POST /battles/:id/attack`、`POST /battles/:id/cards`、`POST /battles/:id/abandon`、`POST /shops/:shopId/scan`、`POST /shops/:shopId/purchases`、`POST /guild/scan`、`POST /player-quests`、`POST /player-quests/:id/claim`、`POST /player-quests/:id/confirm`、`POST /player-quests/:id/abandon`、`POST /players/:playerId/equipment`、`DELETE /players/:playerId/equipment/:slot`、`POST /shops/:shopId/preview`、`POST /prizes/scan`、`POST /prizes/preview`、`POST /prizes/redemptions`、`PUT /stage`、`POST /stage/clear`。`POST /status/scan`、`GET` 查詢端點（`GET /battles/active`、`GET /mazes` 與 `GET /mazes/walk` 除外，僅限 `STAFF`、`ADMIN`）與即時事件維持公開。
+- **世界節點寫入端點**：會改變遊戲狀態的端點僅限 `STAFF` 或 `ADMIN`（`@StaffOnly()`；未帶 Token 回傳 `401`，`USER` 回傳 `403`）：`POST /battles/scan`、`POST /battles`、`POST /battles/exam`、`POST /battles/training`、`POST /battles/maze`、`POST /mazes/places/:id/arrive`、`POST /mazes/:id/enter`、`POST /mazes/walk/move`、`POST /mazes/walk/leave`、`POST /mazes/visits/:id/open-chest`、`POST /mazes/visits/:id/surprise`、`POST /mazes/visits/:id/another-task`、`POST /battles/:id/attack`、`POST /battles/:id/cards`、`POST /battles/:id/abandon`、`POST /shops/:shopId/scan`、`POST /shops/:shopId/purchases`、`POST /guild/scan`、`POST /player-quests`、`POST /player-quests/:id/claim`、`POST /player-quests/:id/confirm`、`POST /player-quests/:id/abandon`、`POST /players/:playerId/equipment`、`DELETE /players/:playerId/equipment/:slot`、`POST /shops/:shopId/preview`、`POST /prizes/scan`、`POST /prizes/preview`、`POST /prizes/redemptions`、`PUT /stage`、`POST /stage/clear`。`POST /status/scan`、`GET` 查詢端點（`GET /battles/active`、`GET /mazes` 與 `GET /mazes/walk` 除外，僅限 `STAFF`、`ADMIN`）與即時事件維持公開。
 - **請求驗證**：API 啟用全域 `ValidationPipe`（`whitelist` + `forbidNonWhitelisted` + `transform`），所有 Request Body DTO 以 `class-validator` 宣告規則；缺漏必填欄位或夾帶未宣告欄位一律回傳 `400 Bad Request`。
 - **前端路由守衛**：
   - 未登入使用者訪問 `/user`、`/admin`、`/staff`、`/guild` 或 `/actor/*` 自動跳轉至 `/login`；工作人員頁面會帶上 `?next=`，登入後回到原頁。
@@ -367,7 +372,7 @@ Phase 4 完成了核心遊戲領域模型的資料庫與領域骨架。其後的
 | **`PromotionRequest`** | `id`, `adventurerId`, `fromRankId`, `toRankId`, `status`, `requestedBy`, `reviewedBy`, `reviewedAt`, `reviewNote`, `celebratedAt`, `examWaiverReason` | **嚴格禁止自動升階**：功績累積達標僅代表「具備晉升資格」，必須經由申請並由公會管理員審查核准後方能升階。 |
 | **`Item` / `Shop` / `ShopItem`** | `Item`: `id`, `name`, `type` (`WEAPON` / `ARMOR`), `attack`, `defense`, `iconKey`；`ShopItem`: `shopId`, `itemId`, `price`, `requiredRankId`, `sortOrder` | 物品定義與商店上架分離：同一物品可在不同商店以不同價格與階級限制販售。目前僅有裝備類物品，無消耗品。 |
 | **`Chest`** | `adventurerId`, `sourceType`, `sourceId`, `skillId`, `itemId`, `gold`, `openedAt`, `openedById` | 打開時才決定內容；`sourceType` 加 `sourceId` 唯一，同一次勝利或委託只給一個寶箱。學會的秘技就是開出秘技的寶箱紀錄。 |
-| **`Maze` / `MazePlace` / `MazeRun` / `MazeVisit`** | `Maze`: `enabled`, `kingLast`, `rewardsPerDay`, `mode` (`ON_SITE` / `SCREEN`), `mapId`, `keepHp`；`MazePlace`: `event` (`STORY` / `CHEST` / `ENEMY` / `KING`), `gold`, `bossId`；`MazeRun`: `paid`, `completedAt`, `hp`, `mapId`, `position`, `trail`, `shownAt`；`MazeVisit`: `doneAt`, `gold` | 迷宮定義與每個人的進度分開。每人每天從新的一趟開始，開始時就決定這趟有沒有獎勵；每趟的每個地點只有一筆抵達紀錄，所以不會重複給獎。 |
+| **`Maze` / `MazePlace` / `MazeRun` / `MazeVisit`** | `Maze`: `enabled`, `kingLast`, `rewardsPerDay`, `mode` (`ON_SITE` / `SCREEN`), `mapId`, `keepHp`；`MazePlace`: `event` (`STORY` / `CHEST` / `SURPRISE` / `ENEMY` / `KING`), `gold`, `surprises`, `bossId`；`MazeRun`: `paid`, `completedAt`, `hp`, `mapId`, `position`, `trail`, `shownAt`, `blessed`；`MazeVisit`: `doneAt`, `gold`, `surprise`, `draw`, `blessed` | 迷宮定義與每個人的進度分開。每人每天從新的一趟開始，開始時就決定這趟有沒有獎勵；每趟的每個地點只有一筆抵達紀錄，所以不會重複給獎。 |
 | **`PlayerItem` / `Purchase`** | `PlayerItem`: `playerId`, `itemId`, `equipped`；`Purchase`: `price`, `goldBefore`, `goldAfter`, `requestId` | 背包與裝備狀態合一（每種裝備最多持有一件，每個欄位最多一件 `equipped`）。`Purchase` 為金幣消費稽核紀錄，`requestId` 唯一以保證重送不重複扣款。 |
 | **`ActionCard`** | `id`, `value`, `type` (`STRIKE` / `FIRE` / `WATER` / `WIND`), `label`, `enabled` | 場地共用的實體行動卡（回答「我要做什麼」），與身分用的 `Credential`（回答「我是誰」）分開。技能組合規則以程式常數定義，不建資料表。 |
 | **`Reward`** | `id`, `name`, `description`, `type`, `config`, `enabled` | **可擴充獎勵骨架**：保留未來擴充各類型獎勵（`virtual_item`, `physical_reward`, `animation`, `device_action`, `custom`）之進入點。**本階段僅保留架構擴充點，未實作獎勵派發或動畫播放邏輯**。 |

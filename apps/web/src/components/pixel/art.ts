@@ -120,6 +120,20 @@ const SIGN = [
   '.....dd.....',
   '.....dd.....',
 ];
+const QUESTION = [
+  'wwwwwwwwwwww',
+  'wbbbbbbbbbbw',
+  'wbbbyyyybbbw',
+  'wbbyybbyybbw',
+  'wbbbbbbyybbw',
+  'wbbbbbyybbbw',
+  'wbbbbyybbbbw',
+  'wbbbbbbbbbbw',
+  'wbbbbyybbbbw',
+  'wbbbbyybbbbw',
+  'wbbbbbbbbbbw',
+  'wwwwwwwwwwww',
+];
 export const HERO_SCALE = 3;
 export const HERO_HEIGHT = HERO.length * HERO_SCALE;
 
@@ -188,6 +202,14 @@ export function drawEnemy(
   }
   drawKnight(g, centerX, y, scale);
   if (bossId === 'dungeon-king') drawCrown(g, centerX, y - 17 * scale, scale);
+}
+
+/** A block with a question mark standing on y; grey once it is used up. */
+export function drawQuestion(g: Draw, centerX: number, y: number, used: boolean, scale = HERO_SCALE) {
+  const colors = used
+    ? { w: '#6b7288', b: '#8c93a8', y: '#a5abbb' }
+    : { w: '#ffffff', b: '#1d2b73', y: '#ffd23e' };
+  drawFigure(g, QUESTION, colors, centerX, y, scale);
 }
 
 /** A crown standing on y. */

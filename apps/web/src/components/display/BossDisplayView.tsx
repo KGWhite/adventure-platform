@@ -274,6 +274,7 @@ export function BossDisplayView({ nodeId, onIdle }: { nodeId?: string; onIdle?: 
           training: d.training,
         });
         setDisplayState('BATTLE');
+        if (d.blessed) addFeed('勇者祝福讓敵人少了 20 HP');
         addFeed(d.training ? '練功開始' : `${bossLabel(d.boss.name)}出現了！`);
         // A run can follow the last one before its countdown ends
         setRewards(null);

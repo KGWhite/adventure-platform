@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { Direction, Maze, MazeWalk, OpenedMazeChest } from '../../types/maze.js';
-import { MAZE_EVENTS } from '../../utils/mazeEvents.js';
+import type { AnsweredSurprise, Direction, Maze, MazeWalk, OpenedMazeChest } from '../../types/maze.js';
+import { BLESSING_TEXT, MAZE_EVENTS } from '../../utils/mazeEvents.js';
 import { mazeRequest } from '../../utils/mazeRequest.js';
 import { rankLabel } from '../../utils/rankLabel.js';
 import { BossActorView } from '../actor/BossActorView.js';
 import { StaffCardScanner } from './StaffCardScanner.js';
+import { SurprisePanel } from './SurprisePanel.js';
 
 const PAD: { direction: Direction; icon: string; label: string }[] = [
   { direction: 'UP', icon: '▲', label: '往上走' },
@@ -36,6 +37,7 @@ export function MazeStationControl({ nodeId, active }: { nodeId: string; active:
   const [walker, setWalker] = useState<Walker | null>(null);
   const [walk, setWalk] = useState<MazeWalk | null>(null);
   const [chest, setChest] = useState<OpenedMazeChest | null>(null);
+  const [isAnswered, setIsAnswered] = useState(false);
   const [isFighting, setIsFighting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -78,6 +80,7 @@ export function MazeStationControl({ nodeId, active }: { nodeId: string; active:
       sessionStorage.setItem(WALKER_KEY, JSON.stringify(next));
       setWalker(next);
       setChest(null);
+      setIsAnswered(false);
       setWalk(entered);
     });
 
@@ -85,12 +88,29 @@ export function MazeStationControl({ nodeId, active }: { nodeId: string; active:
     run(async () => {
       setWalk(await mazeRequest<MazeWalk>('/walk/move', { from: walk!.position, direction }));
       setChest(null);
+      setIsAnswered(false);
     });
+
+  const refresh = async () =>
+    setWalk((await mazeRequest<{ walk: MazeWalk | null }>('/walk')).walk);
 
   const openChest = () =>
     run(async () => {
       setChest(await mazeRequest<OpenedMazeChest>(`/visits/${walk!.here!.visitId}/open-chest`, {}));
-      setWalk((await mazeRequest<{ walk: MazeWalk | null }>('/walk')).walk);
+      await refresh();
+    });
+
+  const answerSurprise = (answer: { box?: number; skip?: boolean }) =>
+    run(async () => {
+      await mazeRequest<AnsweredSurprise>(`/visits/${walk!.here!.visitId}/surprise`, answer);
+      setIsAnswered(true);
+      await refresh();
+    });
+
+  const changeTask = () =>
+    run(async () => {
+      await mazeRequest(`/visits/${walk!.here!.visitId}/another-task`, {});
+      await refresh();
     });
 
   const leave = () =>
@@ -171,7 +191,7 @@ export function MazeStationControl({ nodeId, active }: { nodeId: string; active:
     );
   }
 
-  const { player, here, completed, paid, gold } = walk;
+  const { player, here, completed, paid, gold, blessed } = walk;
   const place = here?.place;
   const boss = place?.boss;
 
@@ -192,6 +212,7 @@ export function MazeStationControl({ nodeId, active }: { nodeId: string; active:
           )}
         </div>
         {!paid && <p className="staff-status-meta">今天的獎勵領過了，這次是再玩一次。</p>}
+        {blessed && !isAnswered && <p className="staff-status-meta">✨ {BLESSING_TEXT}</p>}
         {error && <div className="staff-alert">{error}</div>}
       </section>
 
@@ -210,7 +231,7 @@ export function MazeStationControl({ nodeId, active }: { nodeId: string; active:
         </section>
       )}
 
-      {here && place && !completed && (here.status !== 'done' || chest || place.event === 'STORY') && (
+      {here && place && !completed && (here.status !== 'done' || chest || isAnswered || place.event === 'STORY') && (
         <section className="staff-panel">
           <h2 className="staff-panel-title">
             {MAZE_EVENTS[place.event].icon} {place.name}
@@ -221,6 +242,14 @@ export function MazeStationControl({ nodeId, active }: { nodeId: string; active:
             <button type="button" className="staff-btn staff-btn-wide" onClick={openChest} disabled={isLoading}>
               {isLoading ? '打開中⋯' : '🎁 打開寶箱'}
             </button>
+          )}
+          {here.surprise && (here.status === 'ready' || isAnswered) && (
+            <SurprisePanel
+              drawn={here.surprise}
+              isLoading={isLoading}
+              onAnswer={answerSurprise}
+              onChangeTask={changeTask}
+            />
           )}
           {here.status === 'ready' && boss && <p>⚔️ {boss.name}擋住了去路！</p>}
           {chest && (

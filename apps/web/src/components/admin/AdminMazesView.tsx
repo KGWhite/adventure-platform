@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
+import Checkbox from '@mui/material/Checkbox';
 import Dialog from '@mui/material/Dialog';
 import DialogActions from '@mui/material/DialogActions';
 import DialogContent from '@mui/material/DialogContent';
@@ -25,8 +26,8 @@ import ArrowDownwardOutlinedIcon from '@mui/icons-material/ArrowDownwardOutlined
 import ArrowUpwardOutlinedIcon from '@mui/icons-material/ArrowUpwardOutlined';
 import DeleteOutlinedIcon from '@mui/icons-material/DeleteOutlined';
 import type { BossInfo } from '../../types/battle.js';
-import type { Maze, MazeEvent, MazeMap, MazeMode } from '../../types/maze.js';
-import { MAZE_EVENTS } from '../../utils/mazeEvents.js';
+import type { Maze, MazeEvent, MazeMap, MazeMode, MazeSurprise } from '../../types/maze.js';
+import { MAZE_EVENTS, SURPRISES } from '../../utils/mazeEvents.js';
 import { EmptyState, ErrorState, LoadingState, PageHeader } from '../common/index.js';
 import { drawMaze, mazeSize } from '../pixel/mazeArt.js';
 import { PixelScene } from '../pixel/PixelScene.js';
@@ -53,6 +54,7 @@ interface PlaceForm {
   story: string;
   event: MazeEvent;
   gold: string;
+  surprises: MazeSurprise[];
   bossId: string;
 }
 
@@ -68,6 +70,8 @@ interface MazeForm {
   places: PlaceForm[];
 }
 
+const ALL_SURPRISES = Object.keys(SURPRISES) as MazeSurprise[];
+const hasGold = (event: MazeEvent) => event === 'CHEST' || event === 'SURPRISE';
 const hasEnemy = (event: MazeEvent) => event === 'ENEMY' || event === 'KING';
 
 let newRows = 0;
@@ -77,6 +81,7 @@ const newPlace = (event: MazeEvent = 'STORY', bossId = ''): PlaceForm => ({
   story: '',
   event,
   gold: '20',
+  surprises: ALL_SURPRISES,
   bossId,
 });
 
@@ -89,13 +94,14 @@ const toForm = (maze: Maze): MazeForm => ({
   mode: maze.mode,
   mapId: maze.mapId ?? '',
   keepHp: maze.keepHp,
-  places: maze.places.map(({ id, name, story, event, gold, boss }) => ({
+  places: maze.places.map(({ id, name, story, event, gold, surprises, boss }) => ({
     key: id,
     id,
     name,
     story,
     event,
     gold: String(gold || 20),
+    surprises: surprises.length > 0 ? surprises : ALL_SURPRISES,
     bossId: boss?.id ?? '',
   })),
 });
@@ -104,12 +110,13 @@ const toBody = (form: MazeForm) => ({
   ...form,
   rewardsPerDay: Number(form.rewardsPerDay),
   mapId: form.mode === 'SCREEN' ? form.mapId : null,
-  places: form.places.map(({ id, name, story, event, gold, bossId }) => ({
+  places: form.places.map(({ id, name, story, event, gold, surprises, bossId }) => ({
     id,
     name,
     story,
     event,
-    ...(event === 'CHEST' && { gold: Number(gold) }),
+    ...(hasGold(event) && { gold: Number(gold) }),
+    ...(event === 'SURPRISE' && { surprises }),
     ...(hasEnemy(event) && { bossId }),
   })),
 });
@@ -127,8 +134,11 @@ function validate(form: MazeForm, map: MapOption | undefined): string | null {
   for (const [index, place] of form.places.entries()) {
     const label = place.name.trim() || `第 ${index + 1} 個地點`;
     if (!place.name.trim()) return `請輸入${label}的名稱`;
-    if (place.event === 'CHEST' && !isWholeNumber(place.gold, 1, MAX_PAYOUT)) {
+    if (hasGold(place.event) && !isWholeNumber(place.gold, 1, MAX_PAYOUT)) {
       return `${label}的金幣需為 1 到 ${MAX_PAYOUT} 的整數`;
+    }
+    if (place.event === 'SURPRISE' && place.surprises.length === 0) {
+      return `請至少勾選一個${label}會抽到的內容`;
     }
     if (hasEnemy(place.event) && !place.bossId) return `請選擇${label}的敵人`;
   }
@@ -352,7 +362,11 @@ export function AdminMazesView({ apiUrl, token }: AdminMazesViewProps) {
               value={place.event}
               onChange={(e) => {
                 const event = e.target.value as MazeEvent;
-                changePlace(place.key, { event, bossId: hasEnemy(event) ? defaultBoss(event) : '' });
+                changePlace(place.key, {
+                  event,
+                  bossId: hasEnemy(event) ? defaultBoss(event) : '',
+                  ...(hasGold(event) && { gold: event === 'SURPRISE' ? '15' : '20' }),
+                });
               }}
             >
               {Object.entries(MAZE_EVENTS).map(([event, { icon, label: name }]) => (
@@ -361,7 +375,7 @@ export function AdminMazesView({ apiUrl, token }: AdminMazesViewProps) {
                 </MenuItem>
               ))}
             </TextField>
-            {place.event === 'CHEST' && (
+            {hasGold(place.event) && (
               <TextField
                 label="金幣"
                 fullWidth
@@ -386,6 +400,31 @@ export function AdminMazesView({ apiUrl, token }: AdminMazesViewProps) {
               </TextField>
             )}
           </Stack>
+          {place.event === 'SURPRISE' && (
+            <Box>
+              <Typography variant="body2" color="text.secondary">
+                每一趟從勾選的內容裡抽一個，約 30 秒，機會相等；只勾一個就是固定內容。每個人的金幣都一樣，玩得好另外得到勇者祝福，下一個敵人少 20 HP。
+              </Typography>
+              {ALL_SURPRISES.map((surprise) => (
+                <FormControlLabel
+                  key={surprise}
+                  label={SURPRISES[surprise]}
+                  control={
+                    <Checkbox
+                      checked={place.surprises.includes(surprise)}
+                      onChange={(e) =>
+                        changePlace(place.key, {
+                          surprises: ALL_SURPRISES.filter((option) =>
+                            option === surprise ? e.target.checked : place.surprises.includes(option),
+                          ),
+                        })
+                      }
+                    />
+                  }
+                />
+              ))}
+            </Box>
+          )}
           <TextField
             label="抵達時的故事"
             fullWidth
