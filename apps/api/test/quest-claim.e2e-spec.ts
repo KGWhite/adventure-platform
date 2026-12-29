@@ -10,7 +10,7 @@ import { ProgressionService } from './../src/progression/progression.service.js'
 import { staffAuthHeader } from './helpers/staff-auth.js';
 
 const ARIA = 'cred-demo-001';
-const QUEST = 'quest-defeat-black-knight'; // 200 gold, 20 merit
+const QUEST = 'quest-defeat-black-knight'; // 100 gold, 30 merit
 
 // Requires a migrated and seeded database at DATABASE_URL. Resets Aria.
 describe('Quest reward claim (e2e)', () => {
@@ -71,13 +71,13 @@ describe('Quest reward claim (e2e)', () => {
       success: true,
       alreadyClaimed: false,
       playerQuest: { id: quest.id, status: 'claimed' },
-      reward: { gold: 200, merit: 20 },
-      player: { id: ariaId, name: 'Aria', gold: 250, merit: 40 },
+      reward: { gold: 100, merit: 30 },
+      player: { id: ariaId, name: 'Aria', gold: 150, merit: 50 },
     });
     const again = await claim(quest.id).expect(201);
-    expect(again.body).toMatchObject({ alreadyClaimed: true, player: { gold: 250, merit: 40 } });
+    expect(again.body).toMatchObject({ alreadyClaimed: true, player: { gold: 150, merit: 50 } });
 
-    expect(await aria()).toMatchObject({ gold: 250, merit: 40 });
+    expect(await aria()).toMatchObject({ gold: 150, merit: 50 });
     expect(await payouts(quest.id)).toBe(1);
   });
 
@@ -90,7 +90,7 @@ describe('Quest reward claim (e2e)', () => {
 
     expect(claims.map((res) => res.status)).toEqual([201, 201, 201, 201, 201]);
     expect(claims.filter((res) => !res.body.alreadyClaimed)).toHaveLength(1);
-    expect(await aria()).toMatchObject({ gold: 250, merit: 40 });
+    expect(await aria()).toMatchObject({ gold: 150, merit: 50 });
     expect(await payouts(quest.id)).toBe(1);
     expect(emitSpy).toHaveBeenCalledTimes(1);
     expect(emitLeaderboard).toHaveBeenCalledTimes(1);
@@ -107,7 +107,7 @@ describe('Quest reward claim (e2e)', () => {
     expect(await payouts(quest.id)).toBe(0);
 
     await claim(quest.id).expect(201);
-    expect(await aria()).toMatchObject({ gold: 250, merit: 40 });
+    expect(await aria()).toMatchObject({ gold: 150, merit: 50 });
   });
 
   it('rejects unfinished and unknown quests', async () => {

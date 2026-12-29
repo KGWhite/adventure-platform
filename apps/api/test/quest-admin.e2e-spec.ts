@@ -78,7 +78,7 @@ describe('Quest and reward admin (e2e)', () => {
     await prisma.quest.deleteMany({ where: { title: TITLE } });
     await prisma.boss.update({
       where: { id: 'boss-01' },
-      data: { hp: 150, maxHp: 150, attackPower: 15, rewardGold: 120, rewardMerit: 10 },
+      data: { hp: 150, maxHp: 150, attackPower: 15, rewardGold: 30, rewardMerit: 5 },
     });
   };
 

@@ -17,7 +17,7 @@ type Entry = { amount: number; balanceAfter: number; sourceType: string; operato
 const ADMIN = 'e2e-gold-admin';
 const KIDS = 'E2E 帳本冒險者';
 const PRIZE = 'E2E 帳本獎品';
-const QUEST = 'quest-defeat-black-knight'; // 200 gold, 20 merit
+const QUEST = 'quest-defeat-black-knight'; // 100 gold, 30 merit
 
 // Requires a migrated and seeded database at DATABASE_URL.
 describe('Gold ledger (e2e)', () => {

@@ -9,8 +9,8 @@ const DEFAULT_BOSS: BossData = {
   hp: 150,
   maxHp: 150,
   attackPower: 15,
-  rewardGold: 120,
-  rewardMerit: 10,
+  rewardGold: 30,
+  rewardMerit: 5,
   trophy: 'Black Knight Medal',
   mazeOnly: false,
 };

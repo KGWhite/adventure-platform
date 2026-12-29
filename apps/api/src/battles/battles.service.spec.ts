@@ -164,8 +164,8 @@ describe('BattlesService (Vertical Slice MVP)', () => {
     if (currentBattle.status === 'victory') {
       expect(currentBattle.bossHp).toBe(0);
       expect(currentBattle.reward).not.toBeNull();
-      expect(currentBattle.reward?.gold).toBe(120);
-      expect(currentBattle.reward?.merit).toBe(10);
+      expect(currentBattle.reward?.gold).toBe(30);
+      expect(currentBattle.reward?.merit).toBe(5);
       expect(currentBattle.reward?.item).toBe('Black Knight Medal');
     }
   });

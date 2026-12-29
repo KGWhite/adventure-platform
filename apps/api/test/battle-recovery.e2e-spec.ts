@@ -118,8 +118,8 @@ describe('Battle recovery (e2e)', () => {
 
     await restart();
     const again = (await attack(id, winningRequest).expect(201)).body;
-    expect(again).toMatchObject({ status: 'victory', reward: { gold: 120, merit: 10 } });
-    expect(await aria()).toMatchObject({ gold: 170, merit: 110 });
+    expect(again).toMatchObject({ status: 'victory', reward: { gold: 30, merit: 5 } });
+    expect(await aria()).toMatchObject({ gold: 80, merit: 105 });
     expect(await prisma.goldLedger.count({ where: { sourceId: id } })).toBe(1);
   });
 

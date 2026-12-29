@@ -17,7 +17,7 @@ const ARIA = 'cred-demo-001';
 const QUEST = 'quest-defeat-black-knight';
 
 // Requires a migrated and seeded database at DATABASE_URL. Resets Aria.
-// A boss victory pays 120 gold and 10 merit.
+// A boss victory pays 30 gold and 5 merit.
 describe('Boss reward payout (e2e)', () => {
   let app: INestApplication<App>;
   let prisma: PrismaService;
@@ -87,18 +87,18 @@ describe('Boss reward payout (e2e)', () => {
   it('pays the reward and completes the quest', async () => {
     const id = await fightToLastBlow();
     const won = (await attack(id).expect(201)).body;
-    expect(won).toMatchObject({ status: 'victory', reward: { gold: 120, merit: 10 } });
-    expect(await aria()).toMatchObject({ gold: 170, merit: 30 });
+    expect(won).toMatchObject({ status: 'victory', reward: { gold: 30, merit: 5 } });
+    expect(await aria()).toMatchObject({ gold: 80, merit: 25 });
     expect((await quest()).status).toBe('COMPLETED');
     expect(await prisma.battle.findUnique({ where: { id } })).toMatchObject({
       status: 'victory',
       bossHp: 0,
-      rewardGold: 120,
-      rewardMerit: 10,
+      rewardGold: 30,
+      rewardMerit: 5,
     });
 
     await attack(id).expect(409);
-    expect(await aria()).toMatchObject({ gold: 170, merit: 30 });
+    expect(await aria()).toMatchObject({ gold: 80, merit: 25 });
   });
 
   it.each(['gold', 'level', 'quest'])(
@@ -124,7 +124,7 @@ describe('Boss reward payout (e2e)', () => {
 
       const won = (await attack(id, requestId).expect(201)).body;
       expect(won.status).toBe('victory');
-      expect(await aria()).toMatchObject({ gold: 170, merit: 30 });
+      expect(await aria()).toMatchObject({ gold: 80, merit: 25 });
       expect((await quest()).status).toBe('COMPLETED');
       expect(await prisma.meritLedger.count({ where: { sourceId: id } })).toBe(1);
       const types = emit.mock.calls.map(([type]) => type);

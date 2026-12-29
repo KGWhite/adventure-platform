@@ -119,7 +119,7 @@ describe('Adventurer Progression (e2e)', () => {
       state = (await attack.expect(201)).body;
     }
     expect(state.status).toBe('victory');
-    expect(state.reward.levelUp).toBeNull(); // merit 20 -> 30, still Lv2
+    expect(state.reward.levelUp).toBeNull(); // merit 20 -> 25, still Lv2
 
     const quest = await request(server).get(`/api/v1/player-quests/player/${ariaId}`).expect(200);
     const claim = await request(server)
@@ -136,7 +136,7 @@ describe('Adventurer Progression (e2e)', () => {
     expect(levelUps).toHaveLength(1);
     expect(levelUps[0][1]).toBe('guild-01');
     const profile = await prisma.adventurerProfile.findUniqueOrThrow({ where: { id: ariaId } });
-    expect(profile).toMatchObject({ merit: 50, level: 3 });
+    expect(profile).toMatchObject({ merit: 55, level: 3 });
   });
 
   it('AC6: celebrates new skills once after a level up', async () => {
